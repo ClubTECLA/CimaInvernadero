@@ -58,10 +58,15 @@
 
 .invernadero-img {
   border-radius: 1rem;
-  width: 80%;
+  display: block;
+  width: 100%;
   height: 14rem;
   aspect-ratio: 16/9;
+  object-fit: cover;
 }
+
+.home-location-reference { width: 100%; margin: 0; }
+.home-location-reference figcaption { margin-top: 0.45rem; color: var(--theme-muted, #537065); font-size: 0.78rem; line-height: 1.4; }
 
 .home-location-image-placeholder,
 .catalogos-location-image-placeholder {
@@ -396,6 +401,8 @@
     margin-top: 0.5rem;
   }
 
+  .home-location-reference figcaption { font-size: 0.75rem; }
+
   .home-plan-heading {
     flex-direction: column;
     align-items: stretch;
@@ -455,6 +462,7 @@
 .home-plan-section .home-node-marker.estado-inactivo { --node-status-color: #6c757d; background: var(--ui-surface, #fff); color: var(--ui-text, #183c30); }
 .home-plan-section .home-node-marker.estado-mantenimiento { --node-status-color: #c58a00; background: var(--ui-surface, #fff); color: var(--ui-text, #183c30); }
 .home-plan-section .home-node-marker.estado-fallando { --node-status-color: #dc3545; background: var(--ui-surface, #fff); color: var(--ui-text, #183c30); }
+.home-plan-section .home-node-marker.estado-sin-inicializar { --node-status-color: #718392; background: var(--ui-surface, #fff); color: var(--ui-text, #183c30); }
 
 .home-plan-section .home-node-marker:hover,
 .home-plan-section .home-node-marker:focus-visible {

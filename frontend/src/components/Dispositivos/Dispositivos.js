@@ -9,7 +9,7 @@ import DispositivosForm from "./DispositivoForm";
 
 import { AiFillEdit, AiFillDelete } from "react-icons/ai";
 
-import defaultImg from "../../Assets/icono_nodo_default.png";
+import FallbackImage from "../ui/FallbackImage";
 
 import { useAuth } from "../../context/AuthContext";
 import { useLocation } from "../../context/LocationContext";
@@ -188,6 +188,7 @@ function Dispositivos() {
                 <option value="INACTIVO">Inactivos</option>
                 <option value="EN MANTENIMIENTO">En mantenimiento</option>
                 <option value="FALLANDO">Problemas o fallas</option>
+                <option value="SIN INICIALIZAR">Sin inicializar</option>
               </select>
             </div>
         </section>
@@ -220,11 +221,11 @@ function Dispositivos() {
                     }
                   }}
                 >
-                  <img
-                    src={getAssetUrl(d?.image_path) || defaultImg}
-                    alt={d?.nombre}
+                  <FallbackImage
+                    src={getAssetUrl(d?.image_path) || null}
+                    alt={`Foto de ${d?.nombre}`}
                     className={`dispositivo-img-list${d?.image_path ? "" : " dispositivo-img--default"}`}
-                    loading="lazy"
+                    showLabel={false}
                   />
                   <span className="node-card-name">{d.nombre}</span>
                   {isAuthenticated && <small className="admin-record-id">ID del nodo: {d.id}</small>}
@@ -252,11 +253,10 @@ function Dispositivos() {
           ) : display ? (
             <div className="node-detail-layout">
               <div className="node-detail-photo">
-                <img
-                  src={getAssetUrl(display?.image_path) || defaultImg}
-                  alt={display?.nombre}
+                <FallbackImage
+                  src={getAssetUrl(display?.image_path) || null}
+                  alt={`Foto de ${display?.nombre}`}
                   className={`dispositivo-img${display?.image_path ? "" : " dispositivo-img--default"}`}
-                  loading="lazy"
                 />
               </div>
               <div className="actual-display-info">
@@ -320,7 +320,7 @@ function Dispositivos() {
         </Container>
         </div>
       </Container>
-      <DispositivosForm
+          <DispositivosForm
         show={mostrarForm}
         onHide={() => {
           setMostrarForm(false);
@@ -328,6 +328,7 @@ function Dispositivos() {
         }}
         onGuardado={handleGuardado}
         dispositivo={editarDispositivo}
+            ubicacionId={editarDispositivo?.ubicacion_id || filtroUbicacion}
       />
     </section>
   );

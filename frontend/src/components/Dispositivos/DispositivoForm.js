@@ -6,6 +6,8 @@ import { fetchAuth } from "../../utils/fetchAuth";
 import { API_URL, getAssetUrl } from "../../utils/api";
 import { mostrarPorcentajeBateria } from "../../utils/dispositivoFormatters";
 import { useSiteDimensions } from "../../context/SiteDimensionsContext";
+import { useLocation } from "../../context/LocationContext";
+import ilustracionTierra from "../../Assets/default-soil-illustration.svg";
 
 const estadoOpciones = [
   { value: "OPERATIVO", label: "Operativo" },
@@ -19,8 +21,20 @@ async function leerRespuesta(respuesta, mensajePredeterminado) {
   return datos;
 }
 
-function DispositivosForm({ show, onHide, onGuardado, dispositivo }) {
-  const { dimensions: dimensionesSitio, loading: cargandoDimensiones } = useSiteDimensions();
+function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }) {
+  const { dimensions: dimensionesActuales, loading: cargandoDimensiones } = useSiteDimensions();
+  const { ubicaciones, ubicacionActual } = useLocation();
+  const ubicacionFormulario = ubicaciones.find((ubicacion) =>
+    String(ubicacion.id) === String(dispositivo?.ubicacion_id || ubicacionId || ubicacionActual?.id),
+  ) || ubicacionActual;
+  const dimensionesSitio = ubicacionFormulario ? {
+    largo: Number(ubicacionFormulario.largo),
+    ancho: Number(ubicacionFormulario.ancho),
+    altura: Number(ubicacionFormulario.altura),
+  } : dimensionesActuales;
+  const ubicacionFormularioId = ubicacionFormulario?.id || ubicacionId || null;
+  const imagenPlano = getAssetUrl(ubicacionFormulario?.map_image_path) || ilustracionTierra;
+  const [imagenPlanoCargada, setImagenPlanoCargada] = useState(imagenPlano);
   const [nodoPersistidoId, setNodoPersistidoId] = useState(dispositivo?.id || null);
   const nodoActivoId = dispositivo?.id || nodoPersistidoId;
   const esEdicion = Boolean(nodoActivoId);
@@ -54,7 +68,11 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo }) {
   const errorRef = useRef(null);
   const opcionesEstadoNodo = estado?.value === "FALLANDO"
     ? [...estadoOpciones, { value: "FALLANDO", label: "Problemas o fallas (automático)", isDisabled: true }]
-    : estadoOpciones;
+    : estado?.value === "SIN INICIALIZAR"
+      ? [...estadoOpciones, { value: "SIN INICIALIZAR", label: "Sin inicializar (automático)", isDisabled: true }]
+      : estadoOpciones;
+
+  useEffect(() => setImagenPlanoCargada(imagenPlano), [imagenPlano]);
 
   useEffect(() => {
     if (!imagenSeleccionada) {
@@ -71,13 +89,15 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo }) {
     if ([largo, ancho, altura].some((valor) => valor === "") || coordenadas.some((valor) => !Number.isFinite(valor) || valor < 0)) {
       return null;
     }
-    const [x, y] = coordenadas;
+    const [x, y, z] = coordenadas;
     return zonas
       .filter((zona) =>
         zona.largo_inicio !== null && zona.largo_inicio !== undefined &&
         zona.ancho_inicio !== null && zona.ancho_inicio !== undefined &&
         x >= Number(zona.largo_inicio) && x <= Number(zona.largo_fin) &&
-        y >= Number(zona.ancho_inicio) && y <= Number(zona.ancho_fin),
+        y >= Number(zona.ancho_inicio) && y <= Number(zona.ancho_fin) &&
+        (zona.altura_inicio == null || z >= Number(zona.altura_inicio)) &&
+        (zona.altura_fin == null || z <= Number(zona.altura_fin)),
       )
       .sort((a, b) => Number(b.largo_inicio) - Number(a.largo_inicio))[0] || null;
   })();
@@ -111,7 +131,8 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo }) {
     setNuevoEstadoComponente("OPERATIVO");
     if (!dispositivo) limpiarForm();
 
-    fetch(`${API_URL}/api/catalogos/zonas?t=${Date.now()}`)
+    const filtroUbicacion = ubicacionFormularioId ? `&ubicacion_id=${encodeURIComponent(ubicacionFormularioId)}` : "";
+    fetch(`${API_URL}/api/catalogos/zonas?t=${Date.now()}${filtroUbicacion}`)
       .then((res) => res.json())
       .then(setZonas);
 
@@ -129,7 +150,9 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo }) {
         estadoOpciones.find((e) => e.value === estadoGuardado) ||
           (estadoGuardado === "FALLANDO"
             ? { value: "FALLANDO", label: "Problemas o fallas (automático)", isDisabled: true }
-            : null),
+            : estadoGuardado === "SIN INICIALIZAR"
+              ? { value: "SIN INICIALIZAR", label: "Sin inicializar (automático)", isDisabled: true }
+              : null),
       );
       setLargo(String(dispositivo.largo ?? 0));
       setAncho(String(dispositivo.ancho ?? 0));
@@ -140,7 +163,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo }) {
         .then((datos) => setMacAddress(datos.mac_address || ""))
         .catch((errorCarga) => setError(errorCarga.message));
     }
-  }, [show, dispositivo, cargarComponentes]);
+  }, [show, dispositivo, cargarComponentes, ubicacionFormularioId]);
 
   async function agregarComponente() {
     if (!nuevoTipoComponente || !nodoActivoId) return;
@@ -229,6 +252,10 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo }) {
       enfocarCampo(["largo", "ancho", "altura"][campoUbicacionInvalido], [largoRef, anchoRef, alturaRef][campoUbicacionInvalido]);
       return;
     }
+    if (ubicacionFormularioId && !zonaCalculada) {
+      setError("Coloque el marcador dentro de una zona del plano para asociar el nodo con esta ubicación.");
+      return;
+    }
     setGuardando(true);
     setError(null);
     let nuevaImagenSubida = null;
@@ -263,8 +290,9 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo }) {
             tipo_alimentacion: tipoAlimentacion,
             bateria_quimica: null,
             bateria_capacidad_mah: null,
-            estado: estado.value === "FALLANDO" ? undefined : estado.value,
+            estado: estado.value === "FALLANDO" ? undefined : estado.value === "SIN INICIALIZAR" ? "OPERATIVO" : estado.value,
             ubicacion: {
+              ubicacion_id: Number(ubicacionFormularioId || 1),
               largo: coordenadas[0],
               ancho: coordenadas[1],
               altura: coordenadas[2],
@@ -318,7 +346,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo }) {
     setDescripcion("");
     setMacAddress("");
     setTipoAlimentacion("BATERIA");
-    setEstado(null);
+    setEstado({ value: "SIN INICIALIZAR", label: "Sin inicializar (automático)", isDisabled: true });
     setLargo("0");
     setAltura("0");
     setAncho("0");
@@ -326,6 +354,26 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo }) {
     if (imagenInputRef.current) imagenInputRef.current.value = "";
     setQuitarImagen(false);
     setError(null);
+  }
+
+  function seleccionarPosicionMapa(event) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (!bounds.width || !bounds.height || !dimensionesSitio) return;
+    const x = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
+    const y = Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height));
+    setLargo((x * dimensionesSitio.largo).toFixed(2));
+    setAncho((y * dimensionesSitio.ancho).toFixed(2));
+    setError(null);
+    setCampoError(null);
+  }
+
+  function moverPosicionMapa(event) {
+    const pasos = { ArrowRight: [0.1, 0], ArrowLeft: [-0.1, 0], ArrowDown: [0, 0.1], ArrowUp: [0, -0.1] };
+    const paso = pasos[event.key];
+    if (!paso || !dimensionesSitio) return;
+    event.preventDefault();
+    setLargo((actual) => Math.min(dimensionesSitio.largo, Math.max(0, Number(actual || 0) + paso[0])).toFixed(2));
+    setAncho((actual) => Math.min(dimensionesSitio.ancho, Math.max(0, Number(actual || 0) + paso[1])).toFixed(2));
   }
 
   return (
@@ -392,26 +440,52 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo }) {
             options={opcionesEstadoNodo}
             value={estado}
             onChange={(value) => {
-              if (value?.value === "FALLANDO") return;
+              if (value?.value === "FALLANDO" || value?.value === "SIN INICIALIZAR") return;
               setEstado(value);
               if (campoError === "estado") setCampoError(null);
             }}
-            isOptionDisabled={(option) => option.value === "FALLANDO"}
+            isOptionDisabled={(option) => option.value === "FALLANDO" || option.value === "SIN INICIALIZAR"}
             isClearable={false}
             placeholder="Seleccione un estado"
             isValidNewOption={() => false}
           />
+          {!dispositivo && <small className="node-state-hint">Al guardarlo aparecerá como “Sin inicializar” hasta recibir la primera comunicación.</small>}
         </div>
 
         <div className="node-location-card">
           <div className="node-location-heading">
-            <p className="text-muted fw-bold mb-0">Ubicación del nodo *</p>
+            <div>
+              <p className="text-muted fw-bold mb-0">Ubicación del nodo *</p>
+              <small className="node-location-map-help">Haz clic en el plano para colocar el nodo; ajusta la altura con el campo de abajo.</small>
+            </div>
             <span className="node-location-size" title="Largo × ancho × altura">
               {dimensionesSitio
                 ? `${dimensionesSitio.largo.toFixed(2)} × ${dimensionesSitio.ancho.toFixed(2)} × ${dimensionesSitio.altura.toFixed(2)} m`
                 : cargandoDimensiones ? "Cargando medidas…" : "Medidas no disponibles"}
             </span>
           </div>
+          <button
+            type="button"
+            className="node-location-map"
+            style={{ aspectRatio: dimensionesSitio ? `${dimensionesSitio.largo} / ${dimensionesSitio.ancho}` : "4 / 3" }}
+            onClick={seleccionarPosicionMapa}
+            onKeyDown={moverPosicionMapa}
+            disabled={!dimensionesSitio}
+            aria-label={`Plano de ${ubicacionFormulario?.nombre || "la ubicación seleccionada"}. Haga clic o use las flechas para colocar el nodo.`}
+            title="Haga clic en el plano para marcar la ubicación del nodo"
+          >
+            <img className="node-location-map-background" src={imagenPlanoCargada} alt="" aria-hidden="true" onError={() => setImagenPlanoCargada(ilustracionTierra)} />
+            <span className="node-location-map-zones" aria-hidden="true">
+              {dimensionesSitio && zonas.filter((zona) => [zona.largo_inicio, zona.largo_fin, zona.ancho_inicio, zona.ancho_fin].every((valor) => valor !== null && valor !== undefined && valor !== "")).map((zona, index) => {
+                const left = Number(zona.largo_inicio) / dimensionesSitio.largo * 100;
+                const top = Number(zona.ancho_inicio) / dimensionesSitio.ancho * 100;
+                const width = (Number(zona.largo_fin) - Number(zona.largo_inicio)) / dimensionesSitio.largo * 100;
+                const height = (Number(zona.ancho_fin) - Number(zona.ancho_inicio)) / dimensionesSitio.ancho * 100;
+                return <span key={zona.id} className={`node-location-map-zone zone-color-${index % 5}`} style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}>{zona.zona}</span>;
+              })}
+            </span>
+            <span className="node-location-map-marker" style={{ left: `${Number(largo) / (dimensionesSitio?.largo || 1) * 100}%`, top: `${Number(ancho) / (dimensionesSitio?.ancho || 1) * 100}%` }} aria-hidden="true"><span /></span>
+          </button>
           <div className="node-coordinate-grid">
             <div>
               <label className="form-label">Desde la entrada (m)</label>

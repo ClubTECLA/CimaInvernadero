@@ -19,17 +19,21 @@ const categoriasComponente = {
 function validarUbicacion(ubicacion) {
   if (!ubicacion || typeof ubicacion !== "object") return null;
   const coordenadas = [ubicacion.largo, ubicacion.ancho, ubicacion.altura].map(Number);
+  const ubicacionId = ubicacion.ubicacion_id === undefined || ubicacion.ubicacion_id === null || ubicacion.ubicacion_id === ""
+    ? null
+    : Number(ubicacion.ubicacion_id);
   if (
     [ubicacion.largo, ubicacion.ancho, ubicacion.altura].some(
       (valor) => valor === undefined || valor === null || valor === "",
     ) || coordenadas.some((valor) => !Number.isFinite(valor) || valor < 0) ||
     coordenadas[0] > DIMENSIONES_SITIO.largo ||
     coordenadas[1] > DIMENSIONES_SITIO.ancho ||
-    coordenadas[2] > DIMENSIONES_SITIO.altura
+    coordenadas[2] > DIMENSIONES_SITIO.altura ||
+    (ubicacionId !== null && (!Number.isInteger(ubicacionId) || ubicacionId <= 0))
   ) {
     return null;
   }
-  return { largo: coordenadas[0], ancho: coordenadas[1], altura: coordenadas[2] };
+  return { ubicacion_id: ubicacionId, largo: coordenadas[0], ancho: coordenadas[1], altura: coordenadas[2] };
 }
 
 function normalizarMacAddress(valor) {
@@ -44,7 +48,10 @@ function estadoComponenteValido(estado, categoria) {
   return estadosValidos.includes(estado) || (categoria === "SENSOR" && estado === "RETIRADO");
 }
 
-async function buscarZonaPorUbicacion(connection, ubicacion) {
+async function buscarZonaPorUbicacion(connection, ubicacion, ubicacionId = ubicacion.ubicacion_id) {
+  const filtroUbicacion = ubicacionId ? "AND ubicacion_id = ?" : "";
+  const parametros = [ubicacion.largo, ubicacion.largo, ubicacion.ancho, ubicacion.ancho, ubicacion.altura, ubicacion.altura];
+  if (ubicacionId) parametros.push(ubicacionId);
   const [zonas] = await connection.query(
     `SELECT id, zona
      FROM zona
@@ -52,14 +59,12 @@ async function buscarZonaPorUbicacion(connection, ubicacion) {
        AND ancho_inicio IS NOT NULL AND ancho_fin IS NOT NULL
        AND ? >= largo_inicio AND ? <= largo_fin
        AND ? >= ancho_inicio AND ? <= ancho_fin
+       AND (altura_inicio IS NULL OR ? >= altura_inicio)
+       AND (altura_fin IS NULL OR ? <= altura_fin)
+       ${filtroUbicacion}
      ORDER BY largo_inicio DESC, ancho_inicio DESC
      LIMIT 1`,
-    [
-      ubicacion.largo,
-      ubicacion.largo,
-      ubicacion.ancho,
-      ubicacion.ancho,
-    ],
+    parametros,
   );
   return zonas[0] || null;
 }
@@ -410,8 +415,8 @@ router.get("/", async (req, res) => {
     d.id,
     CASE
       WHEN d.estado IN ('INACTIVO', 'EN MANTENIMIENTO') THEN d.estado
-      WHEN COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) IS NULL
-        OR COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
+      WHEN COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) IS NULL THEN 'SIN INICIALIZAR'
+      WHEN COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
         THEN 'FALLANDO'
       ELSE 'OPERATIVO'
     END AS estado,
@@ -510,8 +515,8 @@ router.get("/:id", async (req, res) => {
         d.id,
         CASE
           WHEN d.estado IN ('INACTIVO', 'EN MANTENIMIENTO') THEN d.estado
-          WHEN COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) IS NULL
-            OR COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
+          WHEN COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) IS NULL THEN 'SIN INICIALIZAR'
+          WHEN COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
             THEN 'FALLANDO'
           ELSE 'OPERATIVO'
         END AS estado,
@@ -542,6 +547,7 @@ router.get("/:id", async (req, res) => {
         e.ancho,
         e.largo,
         z.zona AS zona,
+        z.ubicacion_id AS ubicacion_id,
         t.nombre AS tipo_dispositivo,
         t.categoria AS tipo_categoria,
         t.descripcion

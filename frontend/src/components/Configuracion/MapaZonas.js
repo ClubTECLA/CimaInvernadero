@@ -1,5 +1,6 @@
 import React from "react";
 import { getAssetUrl } from "../../utils/api";
+import ilustracionTierra from "../../Assets/default-soil-illustration.svg";
 
 export function zonasConLimites(zonas) {
   return zonas
@@ -23,6 +24,10 @@ function MapaZonas({ zonas, seleccionadaId, onSeleccionar, imagenPlano, dimensio
     : null;
   const largoSitio = dimensions?.largo;
   const anchoSitio = dimensions?.ancho;
+  const imagenPlanoUrl = getAssetUrl(imagenPlano);
+  const fondoPlano = imagenPlanoUrl
+    ? `url("${imagenPlanoUrl}"), url("${ilustracionTierra}")`
+    : `url("${ilustracionTierra}")`;
 
   return (
     <div className="zone-map-card">
@@ -40,7 +45,7 @@ function MapaZonas({ zonas, seleccionadaId, onSeleccionar, imagenPlano, dimensio
         className="zone-map-canvas"
         style={{
           ...(largoSitio && anchoSitio ? { aspectRatio: `${largoSitio} / ${anchoSitio}` } : {}),
-          backgroundImage: getAssetUrl(imagenPlano) ? `url(${getAssetUrl(imagenPlano)})` : "none",
+          backgroundImage: fondoPlano,
         }}
       >
         <div className="zone-map-interior">

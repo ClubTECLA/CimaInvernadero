@@ -3,6 +3,7 @@ export const estadoClases = {
   INACTIVO: "estado-inactivo",
   "EN MANTENIMIENTO": "estado-mantenimiento",
   FALLANDO: "estado-fallando",
+  "SIN INICIALIZAR": "estado-sin-inicializar",
 };
 
 export const estadoEtiquetas = {
@@ -10,6 +11,7 @@ export const estadoEtiquetas = {
   INACTIVO: "Inactivo",
   "EN MANTENIMIENTO": "Mantenimiento",
   FALLANDO: "Problemas o fallas",
+  "SIN INICIALIZAR": "Sin inicializar",
 };
 
 export const propositoClases = {

@@ -346,6 +346,29 @@
   font-size: 0.88rem;
 }
 
+.node-location-map-help { display: block; margin-top: 0.2rem; color: #687b71; font-size: 0.8rem; }
+.node-state-hint { display: block; margin-top: 0.35rem; color: #687b71; }
+.node-location-map {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin: 0 0 0.8rem;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #cbded1;
+  border-radius: 0.75rem;
+  background: #f2f7f3;
+  cursor: crosshair;
+  appearance: none;
+}
+.node-location-map:focus-visible { outline: 3px solid #16804b; outline-offset: 2px; }
+.node-location-map:disabled { cursor: not-allowed; opacity: 0.7; }
+.node-location-map-background { position: absolute; z-index: 0; inset: 0; display: block; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.node-location-map-zones { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
+.node-location-map-zone { position: absolute; display: grid; place-items: center; border: 1px solid rgb(37 91 74 / 55%); color: #173d30; background: rgb(219 239 224 / 27%); font-size: clamp(0.55rem, 1.2vw, 0.8rem); font-weight: 700; text-align: center; text-shadow: 0 1px 2px #fff; }
+.node-location-map-marker { position: absolute; z-index: 2; display: grid; width: 1.2rem; height: 1.2rem; place-items: center; border: 3px solid #fff; border-radius: 50%; background: #d62728; box-shadow: 0 1px 7px rgb(0 0 0 / 65%), 0 0 0 2px #173d30; pointer-events: none; transform: translate(-50%, -50%); }
+.node-location-map-marker > span { width: 0.28rem; height: 0.28rem; border-radius: 50%; background: #fff; }
+
 .node-components-heading { margin-bottom: 0.8rem; }
 .node-components-heading h3 { margin: 0; color: var(--verde-secundario); font-size: 1.05rem; }
 .node-components-heading small { color: #687b71; }

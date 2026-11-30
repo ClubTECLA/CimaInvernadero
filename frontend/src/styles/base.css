@@ -58,4 +58,7 @@ h2 {
 .estado-fallando,
 .home-node-marker.estado-fallando,
 .home-status-legend__swatch.estado-fallando { background-color: #dc3545; color: #fff; }
+.estado-sin-inicializar,
+.home-node-marker.estado-sin-inicializar,
+.home-status-legend__swatch.estado-sin-inicializar { background-color: #e4ebef; color: #435461; }
 

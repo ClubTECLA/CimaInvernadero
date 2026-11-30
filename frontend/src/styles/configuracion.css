@@ -304,6 +304,7 @@
 .zone-list-color-3 { --zone-accent: #c691dc; --zone-tint: rgba(198, 145, 220, 0.18); }
 .zone-list-color-4 { --zone-accent: #eb8578; --zone-tint: rgba(235, 133, 120, 0.18); }
 .zone-map-segment.selected { border-color: var(--zone-accent) !important; box-shadow: 0 0 0 3px var(--zone-tint); }
+.zone-map-segment > span { padding: 0.2rem 0.45rem; border-radius: 999px; background: rgb(248 251 248 / 90%); box-shadow: 0 1px 4px rgb(31 51 39 / 18%); }
 
 .zone-map-caption {
   margin: 0.65rem 0 0;

@@ -8,8 +8,10 @@ import { useSiteDimensions } from "../../context/SiteDimensionsContext";
 import { useLocation } from "../../context/LocationContext";
 import LocationSelect from "../ui/LocationSelect";
 
-import { FiActivity, FiChevronLeft, FiChevronRight, FiCpu, FiMapPin } from "react-icons/fi";
-import defaultNodeImage from "../../Assets/icono_nodo_default.png";
+import { FiActivity, FiChevronLeft, FiChevronRight, FiCpu } from "react-icons/fi";
+import defaultNodeImage from "../../Assets/default-node-illustration.png";
+import defaultSoilMapImage from "../../Assets/default-soil-illustration.svg";
+import siteReferencePhoto from "../../Assets/invernadero.png";
 import {
   estadoClases,
   estadoEtiquetas,
@@ -61,6 +63,10 @@ function Home() {
   const promediosVisibles = lecturas.length > 3
     ? Array.from({ length: 3 }, (_, indice) => lecturas[(indicePromedios + indice) % lecturas.length])
     : [];
+  const imagenPlano = getAssetUrl(ubicacionActual?.map_image_path);
+  const fondoPlano = imagenPlano
+    ? `url("${imagenPlano}"), url("${defaultSoilMapImage}")`
+    : `url("${defaultSoilMapImage}")`;
 
   useEffect(() => setIndicePromedios(0), [ubicacionActual?.id]);
 
@@ -176,14 +182,14 @@ function Home() {
           </div>
           <Row className="g-3 align-items-stretch home-plan-row">
             <Col xl={7}>
-              <div className="home-plan-frame" style={{ backgroundImage: getAssetUrl(ubicacionActual?.map_image_path) ? `url(${getAssetUrl(ubicacionActual.map_image_path)})` : "none" }}>
+              <div className="home-plan-frame" style={{ backgroundImage: fondoPlano }}>
           <div className="home-node-layer" aria-label="Nodos del sitio">
                   {nodosConUbicacion.map((nodo) => {
                     const seleccionado = nodoSeleccionado?.id === nodo.id;
                     const estadoNormalizado = nodo.estado?.toUpperCase();
                     const claseEstado = estadoClases[estadoNormalizado] || "estado-inactivo";
                     const rutaImagenNodo = nodo.image_path_nodo || nodo.image_path;
-                    const imagenNodo = rutaImagenNodo ? getAssetUrl(rutaImagenNodo) : defaultNodeImage;
+                    const imagenNodo = rutaImagenNodo ? getAssetUrl(rutaImagenNodo) || defaultNodeImage : defaultNodeImage;
                     const left = Math.min(93, Math.max(7, (Number(nodo.largo) / dimensionesSeleccionadas.largo) * 100));
                     const top = Math.min(93, Math.max(7, (Number(nodo.ancho) / dimensionesSeleccionadas.ancho) * 100));
                     return (
@@ -259,6 +265,7 @@ function Home() {
             <span className="home-status-legend__item"><i className="home-status-legend__swatch estado-operativo" aria-hidden="true" />Operativo</span>
             <span className="home-status-legend__item"><i className="home-status-legend__swatch estado-inactivo" aria-hidden="true" />Inactivo</span>
             <span className="home-status-legend__item"><i className="home-status-legend__swatch estado-mantenimiento" aria-hidden="true" />En mantenimiento</span>
+            <span className="home-status-legend__item"><i className="home-status-legend__swatch estado-sin-inicializar" aria-hidden="true" />Sin inicializar</span>
             <span className="home-status-legend__item"><i className="home-status-legend__swatch estado-fallando" aria-hidden="true" />Problemas o fallas</span>
           </div>
           {nodosSinUbicacion.length > 0 && (
@@ -332,12 +339,18 @@ function Home() {
                   alt={`Imagen de ${ubicacionActual.nombre}`}
                   className="img-fluid invernadero-img"
                   loading="lazy"
+                  onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = siteReferencePhoto; event.currentTarget.alt = "Imagen general de referencia del invernadero."; }}
                 />
               ) : (
-                <div className="invernadero-img home-location-image-placeholder" role="img" aria-label={`Sin imagen de ${ubicacionActual?.nombre || "la ubicación seleccionada"}`}>
-                  <FiMapPin aria-hidden="true" />
-                  <span>Sin imagen registrada</span>
-                </div>
+                <figure className="home-location-reference">
+                  <img
+                    src={siteReferencePhoto}
+                    alt="Vista general de referencia del invernadero; no corresponde a una zona específica."
+                    className="img-fluid invernadero-img"
+                    loading="lazy"
+                  />
+                  <figcaption>Imagen general de referencia; esta ubicación no tiene una fotografía propia.</figcaption>
+                </figure>
               )}
             </Col>
           </Row>
