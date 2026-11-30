@@ -1,0 +1,8 @@
+{
+  "framework": "create-react-app",
+  "buildCommand": "pnpm run build",
+  "outputDirectory": "build",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

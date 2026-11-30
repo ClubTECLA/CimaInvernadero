@@ -48,25 +48,13 @@ app.use((req, res, next) => {
 
 app.get("/api/health", async (req, res) => {
   try {
-    const [lecturas] = await pool.query(
-      "SELECT COUNT(*) as total FROM lecturas",
-    );
-    const [dispositivos] = await pool.query(
-      "SELECT COUNT(*) as total FROM dispositivo WHERE estado = 'OPERATIVO'",
-    );
-    const [ultimaLectura] = await pool.query(
-      "SELECT created_at FROM lecturas ORDER BY created_at DESC LIMIT 1",
-    );
-
     res.json({
       status: "ok",
       servicio: "invernadero-uabc-backend",
-      total_lecturas: lecturas[0].total,
-      dispositivos_operativos: dispositivos[0].total,
-      ultima_lectura: ultimaLectura[0]?.created_at ?? null,
     });
   } catch (error) {
-    res.status(500).json({ status: "error", mensaje: error.message });
+    console.error("Health check failed:", error.message);
+    res.status(500).json({ status: "error", mensaje: "Servicio no disponible" });
   }
 });
 

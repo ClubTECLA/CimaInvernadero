@@ -11,4 +11,4 @@ COPY . .
 
 EXPOSE 4000
 
-CMD ["pnpm", "run", "dev"]
+CMD ["pnpm", "start"]
