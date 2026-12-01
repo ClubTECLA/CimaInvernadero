@@ -12,9 +12,12 @@ import LocationSelect from "../ui/LocationSelect";
 
 const INTERVALOS_PARA_MARCAR_SIN_CONEXION = 1;
 
-async function leerRespuesta(respuesta, mensaje) {
+export async function leerRespuesta(respuesta, mensaje) {
   const datos = await respuesta.json().catch(() => null);
   if (!respuesta.ok) throw new Error(datos?.error || mensaje);
+  if (datos === null) {
+    throw new Error(`${mensaje}. El servidor no devolvió datos válidos; compruebe la conexión e inténtelo de nuevo.`);
+  }
   return datos;
 }
 
@@ -33,19 +36,19 @@ function obtenerEstadoComunicacion(nodo, ahora) {
     const segundos = Number.isFinite(fecha) ? Math.max(0, (ahora - fecha) / 1000) : 0;
     const margen = Number(nodo.heartbeat_grace_seconds) || 120;
     const plazo = Number(nodo.management_poll_interval_seconds || 600) * INTERVALOS_PARA_MARCAR_SIN_CONEXION + margen;
-    return { clase: "sin-conexion", etiqueta: "Nodo sin conexión", detalle: `No se reciben heartbeats desde ${tiempoDesdeReporte(segundos)}. El plazo es ${mostrarIntervaloLectura(plazo)}; esto no cambia el estado administrativo del nodo ni detiene su control autónomo.` };
+    return { clase: "sin-conexion", etiqueta: "Nodo sin conexión", detalle: `El último aviso de este nodo llegó ${tiempoDesdeReporte(segundos)}. Ya pasó el tiempo esperado para recibir otro (${mostrarIntervaloLectura(plazo)}). No podemos confirmar el estado actual del nodo ni de los equipos conectados hasta que vuelva a enviar información.` };
   }
   if (!nodo.ultima_comunicacion) {
     return {
       clase: "sin-reporte",
       etiqueta: "Sin reporte inicial",
-      detalle: "Aún no se recibe información del nodo; no es posible confirmar el estado actual del actuador.",
+      detalle: "Este nodo todavía no ha enviado información al sistema. Hasta que lo haga, no podemos mostrar su estado actual.",
     };
   }
 
   const fechaReporte = new Date(nodo.ultima_comunicacion).getTime();
   if (!Number.isFinite(fechaReporte)) {
-    return { clase: "indeterminado", etiqueta: "Conexión sin determinar", detalle: "No se pudo interpretar la fecha del último reporte." };
+    return { clase: "indeterminado", etiqueta: "Conexión sin determinar", detalle: "No pudimos leer la fecha del último aviso, así que no podemos determinar la conexión." };
   }
 
   const intervalo = Number(nodo.management_poll_interval_seconds || nodo.intervalo_lectura_segundos || nodo.intervalo_calculado_segundos);
@@ -53,7 +56,7 @@ function obtenerEstadoComunicacion(nodo, ahora) {
     return {
       clase: "indeterminado",
       etiqueta: "Conexión sin determinar",
-      detalle: `Último reporte ${tiempoDesdeReporte(Math.max(0, (ahora - fechaReporte) / 1000))}. Falta un intervalo de lectura para determinar si hay desconexión.`,
+      detalle: `El último aviso llegó ${tiempoDesdeReporte(Math.max(0, (ahora - fechaReporte) / 1000))}, pero falta configurar cada cuánto debe informar este nodo para saber si está sin conexión.`,
     };
   }
 
@@ -66,12 +69,12 @@ function obtenerEstadoComunicacion(nodo, ahora) {
     ? {
         clase: "sin-conexion",
         etiqueta: "Nodo sin conexión",
-        detalle: `No se reciben reportes desde ${tiempo}. Se considera sin conexión después de ${plazo} sin datos. El actuador puede continuar de forma autónoma, pero no se puede confirmar su estado actual.`,
+        detalle: `El último aviso llegó ${tiempo} y ya pasó el tiempo esperado (${plazo}). No podemos confirmar el estado actual hasta que el nodo vuelva a informar.`,
       }
     : {
         clase: "reciente",
         etiqueta: "Comunicación reciente",
-        detalle: `Último reporte ${tiempo}. Si no llegan datos durante ${plazo}, se mostrará “Nodo sin conexión”.`,
+        detalle: `El último aviso llegó ${tiempo}. Si pasa ${plazo} sin recibir otro, aparecerá “Nodo sin conexión”.`,
       };
 }
 
@@ -165,7 +168,7 @@ function Control() {
           <div>
             <h1>Control automático</h1>
             <p>Para que aparezca una tarea automática, primero registre el actuador en un nodo y después, configure aquí su regla.</p>
-            <p className="control-connectivity-note"><strong>Importante:</strong> La conectividad se calcula con el último heartbeat y la cadencia de gestión del nodo. Si vence esa ventana, se mostrará «Nodo sin conexión»; esto no cambia el estado administrativo ni confirma que un actuador físico se haya detenido. La plataforma no podrá confirmar su estado hasta recibir otro heartbeat.</p>
+            <p className="control-connectivity-note"><strong>¿Qué significa “Nodo sin conexión”?</strong> El nodo envía avisos al sistema cada cierto tiempo. Si no llega un aviso dentro del plazo esperado, aparecerá esta alerta. Solo indica que el sistema no está recibiendo información: no confirma que el nodo esté apagado ni que un equipo conectado se haya detenido. Cuando el nodo vuelva a informar, el estado se actualizará.</p>
           </div>
         </div>
 

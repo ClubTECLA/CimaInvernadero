@@ -1,4 +1,6 @@
 .gateway-admin {
+  container-name: gateway-admin;
+  container-type: inline-size;
   display: grid;
   gap: 1rem;
   width: 100%;
@@ -87,6 +89,8 @@
 .gateway-select-card > label,
 .gateway-assignment-form > label { color: var(--ui-muted); font-size: 0.8rem; font-weight: 700; }
 .gateway-inline-form > div { display: flex; gap: 0.55rem; }
+.gateway-inline-form > button { justify-self: start; min-width: 10rem; }
+.gateway-physical-location-form { padding-top: 0.6rem; border-top: 1px solid var(--ui-border); }
 
 .gateway-admin input:not([type="checkbox"]),
 .gateway-admin select {
@@ -133,7 +137,9 @@
 .gateway-secret { border-color: #d8aa4a; background: color-mix(in srgb, #e9b949 13%, var(--ui-surface)); }
 .gateway-secret code { overflow-wrap: anywhere; color: var(--ui-text); font-size: 0.95rem; }
 .gateway-secret span { color: var(--ui-muted); font-size: 0.82rem; }
-.gateway-secret button { justify-self: start; }
+.gateway-secret-actions { display: flex; flex-wrap: wrap; gap: 0.55rem; }
+.gateway-secret-actions button { justify-self: start; }
+.gateway-secret-actions .gateway-secret-dismiss { border-color: var(--ui-border-strong); background: var(--ui-surface); color: var(--ui-text); }
 
 .gateway-card-heading { align-items: center; margin-bottom: 0.8rem; }
 .gateway-card-heading > span { flex: 0 0 auto; padding: 0.25rem 0.55rem; border-radius: 999px; background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-surface)); color: var(--ui-text); font-size: 0.78rem; font-weight: 700; }
@@ -189,6 +195,40 @@
 :root[data-theme="dark"] .gateway-feedback-success { color: #a4e9bc; }
 :root[data-theme="dark"] .gateway-revoke { color: #ffb8b1 !important; }
 
+/* Responde al espacio real del panel, que puede ser estrecho aun en escritorio
+   cuando la navegación lateral está expandida. */
+@container gateway-admin (max-width: 56rem) {
+  .gateway-admin-grid { grid-template-columns: minmax(0, 1fr); }
+  .gateway-assignment-row,
+  .gateway-candidate { grid-template-columns: minmax(0, 1fr); }
+  .gateway-select-candidate { justify-self: start; }
+  .gateway-admin-heading { align-items: stretch; flex-direction: column; }
+  .gateway-admin-heading > button { align-self: flex-start; }
+  .gateway-flow { align-items: stretch; flex-direction: column; }
+  .gateway-flow > [aria-hidden="true"] { display: none; }
+  .gateway-flow > span:not([aria-hidden="true"]) { align-items: flex-start; }
+  .gateway-card-heading { align-items: flex-start; }
+  .gateway-sensor-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container gateway-admin (max-width: 34rem) {
+  .gateway-admin { padding: 0.75rem; }
+  .gateway-admin-card { padding: 0.8rem; }
+  .gateway-assignment-form { grid-template-columns: minmax(0, 1fr); }
+  .gateway-assignment-form h4,
+  .gateway-assignment-form > p,
+  .gateway-assignment-form .gateway-confirm-check,
+  .gateway-assignment-form > button { grid-column: auto; }
+  .gateway-inline-form > div { align-items: stretch; flex-direction: column; }
+  .gateway-sensor-form { grid-template-columns: minmax(0, 1fr); }
+  .gateway-secret-actions { flex-direction: column; }
+  .gateway-secret-actions button,
+  .gateway-inline-form > button,
+  .gateway-assignment-form > button,
+  .gateway-sensor-form button { width: 100%; }
+  .gateway-card-heading { flex-wrap: wrap; }
+}
+
 @media (max-width: 767px) {
   .gateway-admin-grid { grid-template-columns: minmax(0, 1fr); }
   .gateway-assignment-row { grid-template-columns: minmax(0, 1fr); }
@@ -196,6 +236,10 @@
   .gateway-select-candidate { justify-self: start; }
   .gateway-admin-heading { align-items: stretch; flex-direction: column; }
   .gateway-admin-heading > button { align-self: flex-start; }
+  .gateway-flow { align-items: stretch; flex-direction: column; }
+  .gateway-flow > [aria-hidden="true"] { display: none; }
+  .gateway-flow > span:not([aria-hidden="true"]) { align-items: flex-start; }
+  .gateway-card-heading { align-items: flex-start; }
   .gateway-sensor-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -207,4 +251,9 @@
   .gateway-assignment-form > button { grid-column: auto; }
   .gateway-inline-form > div { align-items: stretch; flex-direction: column; }
   .gateway-sensor-form { grid-template-columns: minmax(0, 1fr); }
+  .gateway-secret-actions { flex-direction: column; }
+  .gateway-secret-actions button,
+  .gateway-inline-form > button,
+  .gateway-assignment-form > button,
+  .gateway-sensor-form button { width: 100%; }
 }

@@ -29,5 +29,9 @@ export async function fetchJson(url, options = {}) {
     throw new Error(data?.error || `La solicitud falló (${response.status})`);
   }
 
+  if (data === null) {
+    throw new Error("El servidor devolvió una respuesta vacía o no válida");
+  }
+
   return data;
 }

@@ -13,6 +13,9 @@
   --ui-switch-off-border: #94aa9a;
   --ui-switch-on: #168044;
   --ui-switch-on-border: #168044;
+  --ui-error-surface: #fff2f0;
+  --ui-error-border: #d99891;
+  --ui-error-text: #842b26;
   --ui-shadow: 0 14px 35px rgba(21, 67, 45, 0.08);
   --ui-radius-lg: 1.1rem;
   --ui-radius-md: 0.75rem;
@@ -33,6 +36,9 @@
   --ui-switch-off-border: #789083;
   --ui-switch-on: #168044;
   --ui-switch-on-border: #168044;
+  --ui-error-surface: #57292b;
+  --ui-error-border: #794145;
+  --ui-error-text: #ffd8d8;
   --ui-shadow: 0 16px 38px rgba(0, 0, 0, 0.18);
 }
 
@@ -179,6 +185,13 @@ textarea:focus-visible,
   box-shadow: var(--ui-shadow);
 }
 
+.status-message.alert-danger {
+  color: var(--ui-error-text);
+  background: var(--ui-error-surface);
+  border-color: var(--ui-error-border);
+  box-shadow: none;
+}
+
 .app-loading { text-align: center; }
 
 .location-select-control { display: grid; gap: 0.35rem; min-width: 12rem; }
@@ -203,6 +216,25 @@ textarea:focus-visible,
 .location-select-error .btn,
 .filter-load-error .btn,
 .table-error-state .btn { flex: none; }
+
+.location-select-error .btn-outline-success,
+.filter-load-error .btn-outline-success,
+.table-error-state .btn-outline-success {
+  color: var(--ui-primary);
+  border-color: var(--ui-primary);
+  background-color: transparent;
+}
+
+.location-select-error .btn-outline-success:hover,
+.location-select-error .btn-outline-success:focus-visible,
+.filter-load-error .btn-outline-success:hover,
+.filter-load-error .btn-outline-success:focus-visible,
+.table-error-state .btn-outline-success:hover,
+.table-error-state .btn-outline-success:focus-visible {
+  color: var(--ui-primary-hover);
+  border-color: var(--ui-primary-hover);
+  background-color: color-mix(in srgb, var(--ui-primary) 10%, transparent);
+}
 
 .table-error-state {
   display: flex;
