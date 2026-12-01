@@ -8,6 +8,7 @@ import { API_URL } from "../../utils/api";
 function Login() {
   const [usuario, setUsuario] = useState("");
   const [password, setPassword] = useState("");
+  const [mostrarPassword, setMostrarPassword] = useState(false);
   const [error, setError] = useState(null);
   const [cargando, setCargando] = useState(false);
 
@@ -70,16 +71,28 @@ function Login() {
 
         <div className="form-group mb-3">
           <label className="form-label fw-bold" htmlFor="login-password">Contraseña</label>
-          <input
-            id="login-password"
-            type="password"
-            className="form-control"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleLogin()}
-            autoComplete="current-password"
-            required
-          />
+          <div className="login-password-field">
+            <input
+              id="login-password"
+              type={mostrarPassword ? "text" : "password"}
+              className="form-control"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleLogin()}
+              autoComplete="current-password"
+              required
+            />
+            <button
+              type="button"
+              className="login-password-toggle"
+              aria-label={mostrarPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+              aria-pressed={mostrarPassword}
+              aria-controls="login-password"
+              onClick={() => setMostrarPassword((visible) => !visible)}
+            >
+              {mostrarPassword ? "Ocultar" : "Mostrar"}
+            </button>
+          </div>
         </div>
 
         <button

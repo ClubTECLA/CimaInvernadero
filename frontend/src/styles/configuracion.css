@@ -7,6 +7,7 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  min-width: 0;
   max-width: 32rem;
   margin-bottom: 0.6rem;
 }
@@ -26,6 +27,7 @@
 .catalogos-location-description { margin: 0.75rem 0 1rem; color: var(--theme-text, #183c30); font-size: 1rem; line-height: 1.45; }
 .catalogos-location-measures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
 .catalogos-location-measures span { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.55rem 0.65rem; border: 1px solid var(--theme-border, #dce9df); border-radius: 0.65rem; color: var(--theme-text, #183c30); font-size: 0.9rem; }
+.catalogos-location-measures span { white-space: nowrap; }
 .catalogos-location-measures strong { color: var(--theme-muted, #64756d); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; }
 .catalogos-location-image-wrap { display: grid; gap: 0.35rem; justify-items: start; }
 
@@ -110,6 +112,9 @@
 }
 
 .catalogo-dato-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   min-width: 0;
   min-height: 3.6rem;
   margin: 0;
@@ -125,7 +130,7 @@
 
 .catalogo-dato-info {
   display: flex;
-  flex: 1 1 12rem;
+  flex: 1 1 auto;
   min-width: 0;
   align-items: center;
   flex-wrap: wrap;
@@ -135,7 +140,7 @@
 
 .catalogo-dato-name { font-weight: 650; }
 .admin-record-id { display: inline-block; margin-left: 0.2rem; color: #71847a; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
-.catalogo-dato-row .single-display-buttons { display: flex; flex: 0 0 auto; align-items: center; gap: 0.45rem; }
+.catalogo-dato-row .single-display-buttons { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 0.45rem; }
 
 .catalogo-dato-unidad {
   flex: 0 0 auto;
@@ -150,8 +155,9 @@
 
 @media (max-width: 575px) {
   .catalogos-table-section.catalogo-datos-grid { grid-template-columns: 1fr; }
-  .catalogo-dato-row { padding: 0.7rem 0.75rem; }
-  .catalogo-dato-info { flex-basis: 0; }
+  .catalogo-dato-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0.55rem; padding: 0.7rem 0.75rem; }
+  .catalogo-dato-info { flex-basis: auto; }
+  .catalogo-dato-name { overflow-wrap: anywhere; }
 }
 
 .catalogos-display {
@@ -393,9 +399,11 @@
 
 .zone-list-select {
   display: flex;
+  flex: 1 1 0;
   align-items: center;
   gap: 0.65rem;
-  width: 100% !important;
+  width: auto !important;
+  min-width: 0;
   padding: 0.2rem !important;
   border: 0 !important;
   background: transparent !important;
@@ -423,6 +431,7 @@
 
 .zone-list-copy {
   display: flex;
+  flex: 1 1 auto;
   min-width: 0;
   flex-direction: column;
   gap: 0.12rem;
@@ -430,8 +439,8 @@
 
 .zone-list-copy strong { font-size: 0.9rem; }
 .zone-list-copy strong .admin-record-id { display: inline; }
-.zone-list-copy small { color: #687b71; font-size: 0.75rem; line-height: 1.35; white-space: normal; }
-.zone-list-actions { display: flex; flex: 0 0 auto; }
+.zone-list-copy small { color: #687b71; font-size: 0.75rem; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+.zone-list-actions { display: inline-flex; flex: 0 0 auto; flex-wrap: nowrap; }
 .zone-list-actions button { margin: 0 0.1rem !important; }
 
 .tipo-dato-selector {
@@ -557,9 +566,12 @@
 }
 
 .catalogos-section button:hover {
-  transform: translate(0, -0.2rem);
+  transform: none;
   transition: transform 0.2s ease;
 }
+
+.catalogos-section .single-display-title { flex-direction: row; align-items: center; gap: 0.75rem; }
+.catalogos-section .single-display-add { display: grid; flex: 0 0 2.65rem; width: 2.65rem; height: 2.65rem; place-items: center; margin: 0; padding: 0; }
 
 .single-display-add {
   margin-right: 0.7rem;
@@ -569,23 +581,33 @@
 
 .single-display-edit {
   border-radius: 0.5rem;
-  background-color: var(--editar);
+  background-color: var(--ui-surface-raised);
+  color: var(--ui-text);
+  border: 1px solid var(--ui-border-strong);
 }
 
 .single-display-delete {
   border-radius: 0.5rem;
-  background-color: var(--eliminar);
+  background-color: var(--ui-danger-surface);
+  color: var(--ui-danger);
+  border: 1px solid color-mix(in srgb, var(--ui-danger) 60%, var(--ui-border));
 }
 
-.single-display-buttons button {
-  margin-right: 0.7rem;
-  margin-bottom: 0.3rem;
-  transition: transform 0.2s ease;
-}
+.single-display-buttons { display: inline-flex; flex: 0 0 auto; align-items: center; flex-wrap: nowrap; gap: 0.45rem; min-width: max-content; }
+.single-display-buttons button { display: grid; width: 2.65rem; height: 2.65rem; min-width: 2.65rem; min-height: 2.65rem; place-items: center; margin: 0 !important; padding: 0.4rem; transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease; }
 
 .single-display-buttons button:hover {
-  transform: translate(0, -0.2rem);
+  transform: none;
   transition: transform 0.2s ease;
+}
+
+@media (max-width: 575px) {
+  .catalogos-location-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; width: 100%; max-width: none; gap: 0.6rem; }
+  .catalogos-location-toolbar .location-select-control { width: 100%; min-width: 0; }
+  .catalogos-location-toolbar .single-display-buttons { gap: 0.35rem; }
+  .catalogos-section .single-display-title { flex-direction: row; }
+  .catalogos-location-measures { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
+  .catalogos-location-measures span { align-items: flex-start; padding: 0.5rem 0.4rem; font-size: 0.8rem; }
 }
 
 .catalogos-table-section {

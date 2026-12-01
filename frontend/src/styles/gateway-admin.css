@@ -26,7 +26,19 @@
 
 .gateway-flow span { display: inline-flex; align-items: center; gap: 0.4rem; }
 .gateway-flow b { display: inline-grid; width: 1.3rem; height: 1.3rem; place-items: center; border-radius: 50%; background: var(--ui-primary); color: #fff; font-size: 0.7rem; }
-.gateway-location-note { margin: -0.5rem 0 0; color: var(--ui-muted); font-size: 0.8rem; line-height: 1.45; }
+.gateway-explanation,
+.gateway-secret-help,
+.gateway-optional-reference,
+.gateway-technical-details { color: var(--ui-muted); font-size: 0.82rem; }
+.gateway-explanation > summary,
+.gateway-secret-help > summary,
+.gateway-optional-reference > summary,
+.gateway-technical-details > summary { width: fit-content; color: var(--ui-primary); font-weight: 650; cursor: pointer; }
+.gateway-explanation > p,
+.gateway-secret-help > p { max-width: 72ch; margin: 0.5rem 0 0; line-height: 1.5; }
+.gateway-secret-help { margin-top: 0.35rem; }
+.gateway-optional-reference input { margin-top: 0.4rem; }
+.gateway-technical-details { display: grid; gap: 0.25rem; margin-top: 0.25rem; }
 
 .gateway-admin-heading,
 .gateway-card-heading {
@@ -72,6 +84,8 @@
   border-radius: var(--ui-radius-md);
   background: var(--ui-surface-raised);
 }
+.gateway-manual-assignment-card > .gateway-details-summary { margin: 0; }
+.gateway-manual-assignment-card[open] > .gateway-details-summary { margin-bottom: 0.75rem; }
 
 .gateway-admin-card h3 { font-size: 1.02rem; }
 .gateway-details-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; color: var(--ui-text); cursor: pointer; list-style: none; }
@@ -175,8 +189,8 @@
 .gateway-sensor-form button { min-width: max-content; }
 .gateway-status-pill,
 .gateway-observed-label { width: fit-content; padding: 0.2rem 0.5rem; border-radius: 999px; background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-surface)); color: var(--ui-text) !important; font-size: 0.7rem !important; font-weight: 750; }
-.gateway-revoke { border-color: #ad514b !important; background: transparent !important; color: #a3322c !important; }
-.gateway-revoke:hover:not(:disabled) { background: color-mix(in srgb, #c8473f 12%, var(--ui-surface)) !important; }
+.gateway-revoke { border-color: color-mix(in srgb, var(--ui-danger) 60%, var(--ui-border)) !important; background: var(--ui-danger-surface) !important; color: var(--ui-danger) !important; }
+.gateway-revoke:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-danger) 10%, var(--ui-danger-surface)) !important; }
 .gateway-candidate { grid-template-columns: minmax(0, 1fr) auto; }
 .gateway-candidate.selected { border-color: var(--ui-primary); }
 .gateway-candidate-details > strong { color: var(--ui-text); }
@@ -193,7 +207,7 @@
 .gateway-assignment-form > button { justify-self: start; }
 :root[data-theme="dark"] .gateway-feedback-error { color: #ffc2bb; }
 :root[data-theme="dark"] .gateway-feedback-success { color: #a4e9bc; }
-:root[data-theme="dark"] .gateway-revoke { color: #ffb8b1 !important; }
+:root[data-theme="dark"] .gateway-revoke { color: var(--ui-danger) !important; }
 
 /* Responde al espacio real del panel, que puede ser estrecho aun en escritorio
    cuando la navegación lateral está expandida. */

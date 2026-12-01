@@ -43,6 +43,15 @@ function capabilitiesText(value) {
   return readableCapabilities.length ? readableCapabilities.join(" · ") : "No reportadas";
 }
 
+function manifestStatusText(value) {
+  return ({
+    CURRENT: "Configuración al día (según el gateway)",
+    OUT_OF_DATE: "Configuración pendiente de actualizar",
+    UNKNOWN: "Sin confirmación del gateway",
+    REVOKED: "Vínculo revocado",
+  })[value] || "Sin confirmación del gateway";
+}
+
 export default function GatewayAdmin() {
   const { ubicaciones } = useLocation();
   const [gateways, setGateways] = useState([]);
@@ -274,28 +283,33 @@ export default function GatewayAdmin() {
         <div>
           <p className="gateway-admin-eyebrow">INFRAESTRUCTURA</p>
           <h2 id="gateway-admin-title">Gateways</h2>
-          <p>Registre dónde está instalado cada gateway y vincúlelo explícitamente con los nodos que comunica.</p>
+          <p>Registre el gateway y vincule los nodos que comprobó que se comunican con él.</p>
         </div>
         <button type="button" className="gateway-refresh" onClick={() => refreshInventory()} disabled={loading || busy}>Actualizar</button>
       </header>
 
       <div className="gateway-flow" aria-label="Orden recomendado de configuración">
-        <span><b>1</b> Configure ubicación y zonas de los nodos</span>
+        <span><b>1</b> Prepare el lugar y el plano</span>
         <span aria-hidden="true">›</span>
-        <span><b>2</b> Asigne el nodo a una ubicación y zona</span>
+        <span><b>2</b> Coloque el nodo en el plano</span>
         <span aria-hidden="true">›</span>
-        <span><b>3</b> Vincule el nodo con el gateway</span>
+        <span><b>3</b> Vincule el nodo con su gateway</span>
       </div>
-      <p className="gateway-location-note">La ubicación física del gateway es independiente de la zona de cultivo del nodo. Un gateway puede atender nodos de varias zonas; la ubicación no asigna nodos automáticamente ni restringe el vínculo de radio. Los vínculos que se muestran abajo son registros de la plataforma; no demuestran por sí solos que el gateway o el nodo hayan recibido la configuración físicamente.</p>
+      <details className="gateway-explanation">
+        <summary>¿Para qué sirven la ubicación y el vínculo?</summary>
+        <p>La ubicación del gateway indica dónde está instalado; la del nodo señala su posición en el sitio. Son datos independientes y un gateway puede comunicarse con nodos de varias zonas. Guardar un vínculo en esta página registra la relación en la plataforma; la confirmación de recepción depende de los avisos que envíe el gateway.</p>
+      </details>
 
       {error && <p className="gateway-feedback gateway-feedback-error" role="alert">{error}</p>}
       {notice && <p className="gateway-feedback gateway-feedback-success" role="status">{notice}</p>}
-      {oneTimeKey && <div className="gateway-secret" role="alert">
-        <strong>Clave de provisionamiento, visible solo ahora</strong>
+      {oneTimeKey && <div className="gateway-secret" role="region" aria-labelledby="gateway-secret-title">
+        <strong id="gateway-secret-title">Guarde esta clave ahora; no volverá a mostrarse</strong>
         <code>{oneTimeKey.api_key}</code>
-        <span>Gateway #{oneTimeKey.gateway_id} · URL del servidor: {oneTimeKey.api_base_url || "No configurada; confírmela en la configuración del firmware antes de provisionar."}</span>
-        <span>Este registro web no configura ni conecta el equipo. En el firmware actual, incorpore el Gateway SQL ID como <code>TECLA_GATEWAY_SQL_ID</code> y esta clave como <code>TECLA_GATEWAY_API_KEY</code> en <code>gateway_config.local.h</code> o en la configuración compilada; luego actualice el gateway según el proceso de firmware.</span>
-        <span>La página local del ESP32 permite cambiar Wi-Fi y la URL de API, pero no el ID del gateway ni esta clave. La credencial solo aparece aquí ahora: cópiela antes de cerrar o recargar esta pantalla.</span>
+        <span>Gateway #{oneTimeKey.gateway_id} · Servidor: {oneTimeKey.api_base_url || "Sin configurar; consulte a quien instaló el sistema."}</span>
+        <details className="gateway-secret-help">
+          <summary>¿Qué hago con esta clave?</summary>
+          <p>Este registro no configura el equipo. La persona que instala el firmware debe agregar el ID del gateway y esta clave en su configuración segura y actualizar el equipo. La página local del ESP32 actualmente no permite ingresar estos dos datos.</p>
+        </details>
         {credentialCopyStatus && <span role="status">{credentialCopyStatus}</span>}
         <div className="gateway-secret-actions">
           <button type="button" onClick={copyGatewayCredential}>Copiar clave</button>
@@ -305,7 +319,7 @@ export default function GatewayAdmin() {
 
       <div className="gateway-admin-grid">
         <section className="gateway-admin-card gateway-register-card">
-          <h3>Registrar gateway</h3>
+          <h3>Agregar gateway</h3>
           <form onSubmit={createGateway} className="gateway-inline-form">
             <label htmlFor="gateway-new-name">Nombre descriptivo</label>
             <input id="gateway-new-name" value={gatewayName} maxLength={120} onChange={(event) => setGatewayName(event.target.value)} placeholder="Ej. Gateway principal" required />
@@ -318,12 +332,12 @@ export default function GatewayAdmin() {
             <input id="gateway-new-reference" value={newGatewayPhysicalReference} maxLength={255} onChange={(event) => setNewGatewayPhysicalReference(event.target.value)} placeholder="Ej. pared norte, cerca de la entrada" />
             <button type="submit" disabled={busy || !gatewayName.trim()}>Registrar</button>
           </form>
-          <p className="gateway-help">La clave se muestra una sola vez. Guárdela en el provisionamiento seguro del gateway; no se conserva en esta pantalla.</p>
+          <p className="gateway-help">La clave aparecerá una sola vez. Téngala lista para entregarla de forma segura a quien instalará el equipo.</p>
         </section>
 
         <section className="gateway-admin-card gateway-select-card">
-          <h3>Gateway seleccionado</h3>
-          <label htmlFor="gateway-select">Elija explícitamente dónde revisar o asignar</label>
+          <h3>Elegir gateway</h3>
+          <label htmlFor="gateway-select">Seleccione el equipo que desea revisar</label>
           <select id="gateway-select" value={gatewayId} onChange={(event) => setGatewayId(event.target.value)} disabled={loading || !activeGateways.length}>
             {!activeGateways.length && <option value="">No hay gateways activos</option>}
             {activeGateways.map((item) => <option key={item.gateway_id} value={item.gateway_id}>#{item.gateway_id} · {item.nombre} · {item.ubicacion_nombre || "sin ubicación física"} · {item.nodos_asignados || 0} nodos</option>)}
@@ -336,8 +350,10 @@ export default function GatewayAdmin() {
                 <option value="">Sin ubicación física asignada</option>
                 {ubicaciones.map((location) => <option key={location.id} value={location.id}>{location.nombre}</option>)}
               </select>
-              <label htmlFor="gateway-physical-reference">Referencia de montaje</label>
-              <input id="gateway-physical-reference" value={gatewayPhysicalReference} maxLength={255} onChange={(event) => setGatewayPhysicalReference(event.target.value)} placeholder="Ej. cuarto de control, pared norte" />
+              <details className="gateway-optional-reference">
+                <summary>Agregar referencia de montaje (opcional)</summary>
+                <input id="gateway-physical-reference" aria-label="Referencia de montaje" value={gatewayPhysicalReference} maxLength={255} onChange={(event) => setGatewayPhysicalReference(event.target.value)} placeholder="Ej. cuarto de control, pared norte" />
+              </details>
               <button type="submit" disabled={busy}>Guardar ubicación</button>
             </form>
           </>}
@@ -345,19 +361,19 @@ export default function GatewayAdmin() {
       </div>
 
       <section className="gateway-admin-card gateway-assignment-card">
-        <div className="gateway-card-heading"><div><h3>Asignaciones de este gateway</h3><p>El estado administrativo y la sincronización de manifiesto se muestran por separado.</p></div><span>{assignments.filter((item) => Number(item.activo)).length} activos</span></div>
+        <div className="gateway-card-heading"><div><h3>Nodos vinculados</h3><p>Los estados se muestran según lo que reporta el gateway.</p></div><span>{assignments.filter((item) => Number(item.activo)).length} activos</span></div>
         {!gatewayId ? <p className="gateway-empty">Seleccione un gateway activo para consultar sus vínculos.</p> : assignments.length ? <div className="gateway-assignment-list">
             {assignments.map((item) => <article className={`gateway-assignment-row${Number(item.activo) ? " is-active" : " is-revoked"}`} key={item.asignacion_id}>
-            <div className="gateway-assignment-main"><strong>{item.nombre || `Nodo SQL ${item.nodo_id}`}</strong><span>Nodo SQL #{item.nodo_id} · Firmware ID {item.firmware_node_id}</span><span>{ubicaciones.find((location) => Number(location.id) === Number(nodes.find((node) => Number(node.id) === Number(item.nodo_id))?.ubicacion_id))?.nombre || "Ubicación pendiente"} · {nodes.find((node) => Number(node.id) === Number(item.nodo_id))?.zona || "Sin zona"}</span><span>Ventana de gestión: cada {item.management_poll_interval_seconds || 600} s</span><code>{item.mac_address || "MAC no disponible"}</code></div>
-            <div className="gateway-assignment-status"><span className="gateway-status-pill">{Number(item.activo) ? "Vínculo en plataforma" : "Vínculo revocado"}</span><span>Estado administrativo del nodo: {item.estado || "Sin dato"}</span><span>Sincronización según reporte del gateway: {item.manifest_sync_status || "Sin reporte"}</span>{item.manifest_revision_applied && <small>Revisión que reportó el gateway: {item.manifest_revision_applied}</small>}</div>
+            <div className="gateway-assignment-main"><strong>{item.nombre || `Nodo ${item.nodo_id}`}</strong><span>{ubicaciones.find((location) => Number(location.id) === Number(nodes.find((node) => Number(node.id) === Number(item.nodo_id))?.ubicacion_id))?.nombre || "Ubicación pendiente"} · {nodes.find((node) => Number(node.id) === Number(item.nodo_id))?.zona || "Sin zona"}</span><details className="gateway-technical-details"><summary>Datos de identificación</summary><span>Registro web #{item.nodo_id} · ID de placa {item.firmware_node_id}</span><code>{item.mac_address || "Dirección MAC no disponible"}</code><span>Consulta cada {item.management_poll_interval_seconds || 600} segundos</span></details></div>
+            <div className="gateway-assignment-status"><span className="gateway-status-pill">{Number(item.activo) ? "Vínculo guardado" : "Vínculo revocado"}</span><span>Estado del nodo: {item.estado || "Sin dato"}</span><span>{manifestStatusText(item.manifest_sync_status)}</span></div>
             {Number(item.activo) && <button type="button" className="gateway-revoke" disabled={busy} onClick={() => revokeAssignment(item)}>Revocar vínculo</button>}
             {Number(item.activo) && <GatewaySensorManager key={`${gatewayId}-${item.nodo_id}`} gatewayId={gatewayId} nodeId={item.nodo_id} onSaved={() => refreshGateway()} />}
           </article>)}
         </div> : <p className="gateway-empty">No hay asignaciones ni historial para este gateway.</p>}
       </section>
 
-      <section className="gateway-admin-card gateway-manual-assignment-card">
-        <div className="gateway-card-heading"><div><h3>Vincular nodo ya provisionado</h3><p>Use esta opción cuando ya obtuvo la MAC STA de la placa. No requiere que el gateway haya reportado un candidato.</p></div></div>
+      <details className="gateway-admin-card gateway-manual-assignment-card">
+        <summary className="gateway-details-summary"><span><strong>Vincular un nodo manualmente</strong><small>Use esta opción si ya verificó los datos de la placa.</small></span></summary>
         {!gatewayId ? <p className="gateway-empty">Seleccione un gateway activo para continuar.</p> : <form className="gateway-assignment-form" onSubmit={assignKnownNode}>
           <label htmlFor="gateway-manual-node">Nodo registrado en el inventario</label>
           <select id="gateway-manual-node" value={manualSqlNodeId} onChange={(event) => setManualSqlNodeId(event.target.value)} required disabled={!nodesWithLocation.length}>
@@ -367,17 +383,17 @@ export default function GatewayAdmin() {
               return <option key={node.id} value={node.id}>{`#${node.id} · ${node.nombre} · ${locationName || "Ubicación"} · ${node.zona || "Sin zona"}`}</option>;
             })}
           </select>
-          <label htmlFor="gateway-manual-firmware-id">firmware_node_id provisionado</label>
+          <label htmlFor="gateway-manual-firmware-id">ID de la placa registrado en el firmware</label>
           <input id="gateway-manual-firmware-id" type="number" min="1" max="4294967295" step="1" value={manualFirmwareNodeId} onChange={(event) => setManualFirmwareNodeId(event.target.value)} required />
-          <label htmlFor="gateway-manual-mac">MAC STA usada por ESP-NOW</label>
+          <label htmlFor="gateway-manual-mac">Dirección MAC de radio (MAC STA)</label>
           <input id="gateway-manual-mac" value={manualMacAddress} onChange={(event) => setManualMacAddress(event.target.value.toUpperCase())} placeholder="24:6F:28:AA:BB:CC" pattern="^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$" title="Formato hexadecimal XX:XX:XX:XX:XX:XX" required />
-          <label htmlFor="gateway-manual-poll">Intervalo de gestión esperado (segundos)</label>
+          <label htmlFor="gateway-manual-poll">Frecuencia de consulta (segundos)</label>
           <input id="gateway-manual-poll" type="number" min="60" max="86400" value={pollSeconds} onChange={(event) => setPollSeconds(event.target.value)} required />
           <p className="gateway-assignment-location-help">El ID SQL identifica el registro web; firmware_node_id identifica la placa aprovisionada. La MAC es transporte de radio, no una credencial. Si el nodo ya pertenece a otro gateway, revoque primero el vínculo anterior. Verifique los tres datos contra la placa física.</p>
           <label className="gateway-confirm-check"><input type="checkbox" required /> Confirmo que comprobé la placa, el firmware_node_id y su MAC STA.</label>
           <button type="submit" disabled={busy || !manualSqlNodeId || !Number.isInteger(Number(manualFirmwareNodeId)) || Number(manualFirmwareNodeId) < 1 || Number(manualFirmwareNodeId) > 4294967295 || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(manualMacAddress.trim().toUpperCase()) || !Number.isInteger(Number(pollSeconds)) || Number(pollSeconds) < 60 || Number(pollSeconds) > 86400}>Vincular nodo al gateway</button>
         </form>}
-      </section>
+      </details>
 
       <details className="gateway-admin-card gateway-candidates-card" open={Boolean(selectedCandidateKey)}>
         <summary className="gateway-details-summary"><span><strong>Candidatos observados</strong><small>{candidates.length} observaciones · requiere confirmación manual</small></span><span className="gateway-details-count">{candidates.length}</span></summary>

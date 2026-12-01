@@ -105,4 +105,30 @@
   .navbar.navbar-expand-md .navbar-nav { align-items: stretch; }
   .navbar.navbar-expand-md .navbar-nav .nav-link { width: 100%; }
   .navbar.navbar-expand-md .nav-secondary { padding-top: 0.5rem; border-top: 1px solid rgb(255 255 255 / 18%); }
+  .navbar.navbar-expand-md .nav-secondary .theme-nav-item { justify-content: flex-start; padding: 0.55rem 0.75rem; }
+  .navbar.navbar-expand-md .theme-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.2rem;
+    border: 1px solid rgb(255 255 255 / 28%);
+    border-radius: 999px;
+    background: rgb(255 255 255 / 8%);
+  }
+  .navbar.navbar-expand-md .theme-switch-button,
+  .navbar.navbar-expand-md .theme-switch-compact {
+    display: grid;
+    width: 2.7rem;
+    height: 2.45rem;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: #e3f2e8;
+    cursor: pointer;
+  }
+  .navbar.navbar-expand-md .theme-switch-button.active { background: #d8f1df; color: #10452f; }
+  .navbar.navbar-expand-md .theme-switch-button:hover:not(.active),
+  .navbar.navbar-expand-md .theme-switch-compact:hover { background: rgb(255 255 255 / 14%); }
 }

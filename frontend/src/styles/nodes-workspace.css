@@ -295,6 +295,21 @@
 }
 
 @media (max-width: 575px) {
+  .dispositivos-page .dispositivos-title { padding: 1rem; }
+  .dispositivos-page .dispositivos-title .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  .dispositivos-page .dispositivos-title .row > .col,
+  .dispositivos-page .dispositivos-title .row > .col-auto {
+    width: 100%;
+    min-width: 0;
+  }
+  .dispositivos-page .dispositivos-title h1 { font-size: clamp(1.5rem, 7vw, 2rem); line-height: 1.15; }
+  .dispositivos-page .dispositivos-title p { max-width: 48ch; font-size: 0.95rem; line-height: 1.45; }
+  .dispositivos-page .dispositivos-title .hardware-note { max-width: none; margin-top: 0.65rem; }
+  .dispositivos-page .dispositivos-title .add-button { width: 100%; min-height: 2.75rem; margin: 0; }
   .dispositivos-page > .node-filters-panel { grid-template-columns: minmax(0, 1fr); padding: 0.85rem; }
   .dispositivos-page > .node-filters-panel h2 { grid-column: auto; }
   .dispositivos-page .node-detail-layout { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }

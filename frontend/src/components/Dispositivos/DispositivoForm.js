@@ -7,7 +7,6 @@ import { API_URL, getAssetUrl } from "../../utils/api";
 import { mostrarPorcentajeBateria } from "../../utils/dispositivoFormatters";
 import { useSiteDimensions } from "../../context/SiteDimensionsContext";
 import { useLocation } from "../../context/LocationContext";
-import ilustracionTierra from "../../Assets/default-soil-illustration.svg";
 
 const estadoOpciones = [
   { value: "OPERATIVO", label: "Operativo" },
@@ -33,7 +32,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
     altura: Number(ubicacionFormulario.altura),
   } : dimensionesActuales;
   const ubicacionFormularioId = ubicacionFormulario?.id || ubicacionId || null;
-  const imagenPlano = getAssetUrl(ubicacionFormulario?.map_image_path) || ilustracionTierra;
+  const imagenPlano = getAssetUrl(ubicacionFormulario?.map_image_path);
   const [imagenPlanoCargada, setImagenPlanoCargada] = useState(imagenPlano);
   const [nodoPersistidoId, setNodoPersistidoId] = useState(dispositivo?.id || null);
   const nodoActivoId = dispositivo?.id || nodoPersistidoId;
@@ -456,7 +455,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
           <div className="node-location-heading">
             <div>
               <p className="text-muted fw-bold mb-0">Ubicación del nodo *</p>
-              <small className="node-location-map-help">Haz clic en el plano para colocar el nodo; ajusta la altura con el campo de abajo.</small>
+              <small className="node-location-map-help">{imagenPlanoCargada ? "Seleccione el punto del nodo; el marcador rojo muestra su posición. También puede escribir las distancias." : "No hay un plano cargado. Use la cuadrícula de medidas o cargue el plano en Configuración > Ubicaciones."}</small>
             </div>
             <span className="node-location-size" title="Largo × ancho × altura">
               {dimensionesSitio
@@ -464,29 +463,31 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
                 : cargandoDimensiones ? "Cargando medidas…" : "Medidas no disponibles"}
             </span>
           </div>
-          <button
-            type="button"
-            className="node-location-map"
-            style={{ aspectRatio: dimensionesSitio ? `${dimensionesSitio.largo} / ${dimensionesSitio.ancho}` : "4 / 3" }}
-            onClick={seleccionarPosicionMapa}
-            onKeyDown={moverPosicionMapa}
-            disabled={!dimensionesSitio}
-            aria-label={`Plano de ${ubicacionFormulario?.nombre || "la ubicación seleccionada"}. Haga clic o use las flechas para colocar el nodo.`}
-            title="Haga clic en el plano para marcar la ubicación del nodo"
-          >
-            <img className="node-location-map-background" src={imagenPlanoCargada} alt="" aria-hidden="true" onError={() => setImagenPlanoCargada(ilustracionTierra)} />
-            <span className="node-location-map-zones" aria-hidden="true">
-              {dimensionesSitio && zonas.filter((zona) => [zona.largo_inicio, zona.largo_fin, zona.ancho_inicio, zona.ancho_fin].every((valor) => valor !== null && valor !== undefined && valor !== "")).map((zona, index) => {
-                const left = Number(zona.largo_inicio) / dimensionesSitio.largo * 100;
-                const top = Number(zona.ancho_inicio) / dimensionesSitio.ancho * 100;
-                const width = (Number(zona.largo_fin) - Number(zona.largo_inicio)) / dimensionesSitio.largo * 100;
-                const height = (Number(zona.ancho_fin) - Number(zona.ancho_inicio)) / dimensionesSitio.ancho * 100;
-                return <span key={zona.id} className={`node-location-map-zone zone-color-${index % 5}`} style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}>{zona.zona}</span>;
-              })}
-            </span>
-            <span className="node-location-map-marker" style={{ left: `${Number(largo) / (dimensionesSitio?.largo || 1) * 100}%`, top: `${Number(ancho) / (dimensionesSitio?.ancho || 1) * 100}%` }} aria-hidden="true"><span /></span>
-          </button>
-          <div className="node-coordinate-grid">
+          <div className="node-location-layout">
+            <button
+              type="button"
+              className={`node-location-map${imagenPlanoCargada ? " has-site-plan" : " is-guide-map"}`}
+              style={{ aspectRatio: dimensionesSitio ? `${dimensionesSitio.largo} / ${dimensionesSitio.ancho}` : "4 / 3" }}
+              onClick={seleccionarPosicionMapa}
+              onKeyDown={moverPosicionMapa}
+              disabled={!dimensionesSitio}
+              aria-label={`${imagenPlanoCargada ? "Plano" : "Guía de ubicación"} de ${ubicacionFormulario?.nombre || "la ubicación seleccionada"}. Haga clic o use las flechas para colocar el nodo.`}
+              title="Seleccione un punto para colocar el nodo"
+            >
+              {imagenPlanoCargada && <img className="node-location-map-background" src={imagenPlanoCargada} alt="" aria-hidden="true" onError={() => setImagenPlanoCargada(null)} />}
+              {!imagenPlanoCargada && <span className="node-location-map-empty" aria-hidden="true">No hay plano cargado · cuadrícula de medidas</span>}
+              <span className="node-location-map-zones" aria-hidden="true">
+                {dimensionesSitio && zonas.filter((zona) => [zona.largo_inicio, zona.largo_fin, zona.ancho_inicio, zona.ancho_fin].every((valor) => valor !== null && valor !== undefined && valor !== "")).map((zona, index) => {
+                  const left = Number(zona.largo_inicio) / dimensionesSitio.largo * 100;
+                  const top = Number(zona.ancho_inicio) / dimensionesSitio.ancho * 100;
+                  const width = (Number(zona.largo_fin) - Number(zona.largo_inicio)) / dimensionesSitio.largo * 100;
+                  const height = (Number(zona.ancho_fin) - Number(zona.ancho_inicio)) / dimensionesSitio.ancho * 100;
+                  return <span key={zona.id} className={`node-location-map-zone zone-color-${index % 5}`} style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}>{zona.zona}</span>;
+                })}
+              </span>
+              <span className="node-location-map-marker" style={{ left: `${Number(largo) / (dimensionesSitio?.largo || 1) * 100}%`, top: `${Number(ancho) / (dimensionesSitio?.ancho || 1) * 100}%` }} aria-hidden="true"><span /></span>
+            </button>
+            <div className="node-coordinate-grid">
             <div>
               <label className="form-label">Desde la entrada (m)</label>
               <input ref={largoRef} type="number" className={`form-control${campoError === "largo" ? " is-invalid" : ""}`} aria-invalid={campoError === "largo"} value={largo} onChange={(e) => { setLargo(e.target.value); setError(null); if (campoError === "largo") setCampoError(null); }} onWheel={(e) => e.target.blur()} placeholder={dimensionesSitio ? `0 a ${dimensionesSitio.largo}` : "Cargando…"} min="0" max={dimensionesSitio?.largo} step="0.1" disabled={!dimensionesSitio} />
@@ -498,6 +499,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
             <div>
               <label className="form-label">Desde el suelo (m)</label>
               <input ref={alturaRef} type="number" className={`form-control${campoError === "altura" ? " is-invalid" : ""}`} aria-invalid={campoError === "altura"} value={altura} onChange={(e) => { setAltura(e.target.value); setError(null); if (campoError === "altura") setCampoError(null); }} onWheel={(e) => e.target.blur()} placeholder={dimensionesSitio ? `0 a ${dimensionesSitio.altura}` : "Cargando…"} min="0" max={dimensionesSitio?.altura} step="0.1" disabled={!dimensionesSitio} />
+            </div>
             </div>
           </div>
           <div className="node-location-zone"><strong>Zona automática:</strong> {zonaCalculada?.zona || (ubicacionValida ? "Sin zona asignada" : "Complete una ubicación válida")}</div>
