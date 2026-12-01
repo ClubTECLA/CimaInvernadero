@@ -9,8 +9,9 @@ import {
   isIsoDateOrDateTime,
   parsePositiveInteger,
 } from "../utils/validation.js";
-import { calculateGatewayAssignmentRevision } from "../utils/gatewayRevisions.js";
+import { calculateGatewayAssignmentRevision, calculateGatewayManifestRevision } from "../utils/gatewayRevisions.js";
 import { validateSensorMeasurement } from "../utils/sensorMeasurementValidation.js";
+import { ALLOWED_SAMPLE_INTERVAL_SECONDS, isAllowedSampleInterval } from "../utils/sampleInterval.js";
 
 const router = Router();
 
@@ -512,7 +513,7 @@ router.get("/promedio", async (req, res) => {
 // largos de comunicación se excluyen del cálculo.
 // { dispositivo_id, bateria_porcentaje, intervalo_lectura_segundos, lecturas: [...] }
 router.post("/", verificarGateway, async (req, res) => {
-  const { dispositivo_id, firmware_node_id, boot_id, seq, sample_uptime_ms, captured_at, time_quality = "UNSYNCED", manifest_revision, assignment_revision, lecturas, bateria_porcentaje, intervalo_lectura_segundos: intervaloRecibido } = req.body;
+  const { dispositivo_id, firmware_node_id, boot_id, seq, sample_uptime_ms, captured_at, time_quality = "UNSYNCED", manifest_revision, assignment_revision, lecturas, bateria_porcentaje, intervalo_lectura_segundos: intervaloRecibido, sample_interval_s: sampleIntervalReceived } = req.body;
 
   if (
     bateria_porcentaje !== undefined &&
@@ -539,14 +540,18 @@ router.post("/", verificarGateway, async (req, res) => {
     return res.status(400).json({ error: "firmware_node_id, boot_id, seq, manifest_revision, assignment_revision y captured_at deben identificar la muestra" });
   }
 
-  if (intervaloRecibido !== undefined && intervaloRecibido !== null && intervaloRecibido !== "") {
-    const intervalo = Number(intervaloRecibido);
-    if (!Number.isInteger(intervalo) || intervalo < 5 || intervalo > 86400) {
-      return res.status(400).json({
-        error: "intervalo_lectura_segundos debe ser un número entero entre 5 y 86400",
-      });
-    }
+  const hasCanonicalSampleInterval = Object.hasOwn(req.body, "sample_interval_s");
+  const hasLegacySampleInterval = intervaloRecibido !== undefined && intervaloRecibido !== null && intervaloRecibido !== "";
+  if (hasCanonicalSampleInterval && !isAllowedSampleInterval(sampleIntervalReceived)) {
+    return res.status(400).json({ error: `sample_interval_s debe ser uno de: ${ALLOWED_SAMPLE_INTERVAL_SECONDS.join(", ")} segundos` });
   }
+  if (hasLegacySampleInterval && (!Number.isInteger(Number(intervaloRecibido)) || !isAllowedSampleInterval(Number(intervaloRecibido)))) {
+    return res.status(400).json({ error: `intervalo_lectura_segundos debe ser uno de: ${ALLOWED_SAMPLE_INTERVAL_SECONDS.join(", ")} segundos` });
+  }
+  if (hasCanonicalSampleInterval && hasLegacySampleInterval && sampleIntervalReceived !== Number(intervaloRecibido)) {
+    return res.status(400).json({ error: "sample_interval_s e intervalo_lectura_segundos no pueden tener valores distintos" });
+  }
+  const intervaloRecibidoNormalizado = hasCanonicalSampleInterval ? sampleIntervalReceived : hasLegacySampleInterval ? Number(intervaloRecibido) : null;
 
   if (
     !Number.isInteger(Number(dispositivo_id)) || Number(dispositivo_id) < 1 ||
@@ -610,6 +615,8 @@ router.post("/", verificarGateway, async (req, res) => {
     }
     const currentAssignmentRevision = await calculateGatewayAssignmentRevision(connection, req.gateway.id);
     const assignmentIsCurrent = assignment_revision.toLowerCase() === currentAssignmentRevision;
+    const currentManifestRevision = await calculateGatewayManifestRevision(connection, req.gateway.id);
+    const manifestIsCurrent = manifest_revision.toLowerCase() === currentManifestRevision;
 
     // Verifica que todos los tipo_dato_id existan
     const tiposDatoIds = [...new Set(lecturas.map((l) => l.tipo_dato_id))];
@@ -635,8 +642,24 @@ router.post("/", verificarGateway, async (req, res) => {
     const itemResults = [];
     const batchKeys = new Set();
     for (const reading of lecturas) {
+      const suppliedSensorId = parsePositiveInteger(reading.sensor_id, null);
+      if (suppliedSensorId !== null) {
+        const [existingSample] = await connection.query(`SELECT lectura_id FROM gateway_telemetry_dedupe
+          WHERE gateway_id=? AND firmware_node_id=? AND boot_id=? AND seq=? AND sensor_id=? AND tipo_dato_id=?`,
+        [req.gateway.id, Number(firmware_node_id), boot_id, Number(seq), suppliedSensorId, Number(reading.tipo_dato_id)]);
+        if (existingSample.length) {
+          itemResults.push({ sensor_id: suppliedSensorId, tipo_dato_id: reading.tipo_dato_id,
+            status: "duplicate", lectura_id: existingSample[0].lectura_id });
+          continue;
+        }
+      }
       if (!assignmentIsCurrent) {
         itemResults.push({ sensor_id: reading.sensor_id ? Number(reading.sensor_id) : null, tipo_dato_id: reading.tipo_dato_id, status: "rejected", reason: "stale_assignment_revision", action: "quarantine_resync_manifest_no_retry" });
+        continue;
+      }
+      if (!manifestIsCurrent) {
+        itemResults.push({ sensor_id: reading.sensor_id ? Number(reading.sensor_id) : null, tipo_dato_id: reading.tipo_dato_id,
+          status: "rejected", reason: "stale_manifest_revision", action: "quarantine_resync_manifest_no_retry" });
         continue;
       }
       if (!reading.sensor_id) {
@@ -672,16 +695,10 @@ router.post("/", verificarGateway, async (req, res) => {
       const batchKey = `${sensor.id}:${reading.tipo_dato_id}`;
       if (batchKeys.has(batchKey)) { itemResults.push({ sensor_id: Number(sensor.id), tipo_dato_id: reading.tipo_dato_id, status: "duplicate" }); continue; }
       batchKeys.add(batchKey);
-      const [duplicate] = await connection.query(`SELECT lectura_id FROM gateway_telemetry_dedupe
-        WHERE gateway_id=? AND firmware_node_id=? AND boot_id=? AND seq=? AND sensor_id=? AND tipo_dato_id=?`,
-      [req.gateway.id, Number(firmware_node_id), boot_id, Number(seq), Number(sensor.id), Number(reading.tipo_dato_id)]);
-      if (duplicate.length) itemResults.push({ sensor_id: Number(sensor.id), tipo_dato_id: reading.tipo_dato_id, status: "duplicate", lectura_id: duplicate[0].lectura_id });
-      else {
-        prepared.push({ ...reading, sensor_id: sensor.id, manifest_revision, assignment_revision });
-        itemResults.push({ sensor_id: Number(sensor.id), tipo_dato_id: reading.tipo_dato_id, status: "accepted",
-          unidad: measurementValidation.unit, unit_assumed: measurementValidation.unit_assumed,
-          calibration_status: measurementValidation.calibration_status });
-      }
+      prepared.push({ ...reading, sensor_id: sensor.id, manifest_revision, assignment_revision });
+      itemResults.push({ sensor_id: Number(sensor.id), tipo_dato_id: reading.tipo_dato_id, status: "accepted",
+        unidad: measurementValidation.unit, unit_assumed: measurementValidation.unit_assumed,
+        calibration_status: measurementValidation.calibration_status });
     }
 
     // Store each accepted sensor sample with its physical sensor identity.
@@ -693,9 +710,7 @@ router.post("/", verificarGateway, async (req, res) => {
           ? null
           : bateria_porcentaje;
     const bateriaRecibida = dispositivo[0].tipo_alimentacion === "BATERIA" && bateria_porcentaje !== undefined;
-    const intervaloActualizado = intervaloRecibido === undefined || intervaloRecibido === null || intervaloRecibido === ""
-      ? null
-      : Number(intervaloRecibido);
+    const intervaloActualizado = intervaloRecibidoNormalizado;
 
     for (const reading of prepared) {
       const [result] = await connection.query(`INSERT INTO lecturas

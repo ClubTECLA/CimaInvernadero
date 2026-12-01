@@ -242,9 +242,18 @@ export async function migrate() {
     await connection.query(`UPDATE lecturas SET captured_at=created_at WHERE captured_at IS NULL`);
     await connection.query(`CREATE TABLE IF NOT EXISTS gateway (
       id INT AUTO_INCREMENT PRIMARY KEY, nombre VARCHAR(120) NOT NULL,
+      ubicacion_id INT NULL, referencia_fisica VARCHAR(255) NULL,
       credential_hash CHAR(64) NOT NULL, activo TINYINT(1) NOT NULL DEFAULT 1,
       creado_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX idx_gateway_activo (activo)
     )`);
+    const [gatewayLocationColumn] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway' AND COLUMN_NAME='ubicacion_id'`);
+    if (!gatewayLocationColumn.length) await connection.query(`ALTER TABLE gateway ADD COLUMN ubicacion_id INT NULL AFTER nombre`);
+    const [gatewayPhysicalRefColumn] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway' AND COLUMN_NAME='referencia_fisica'`);
+    if (!gatewayPhysicalRefColumn.length) await connection.query(`ALTER TABLE gateway ADD COLUMN referencia_fisica VARCHAR(255) NULL AFTER ubicacion_id`);
+    const [gatewayLocationIndex] = await connection.query(`SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway' AND INDEX_NAME='idx_gateway_ubicacion'`);
+    if (!gatewayLocationIndex.length) await connection.query(`ALTER TABLE gateway ADD INDEX idx_gateway_ubicacion (ubicacion_id)`);
+    const [gatewayLocationForeignKey] = await connection.query(`SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway' AND COLUMN_NAME='ubicacion_id' AND REFERENCED_TABLE_NAME='ubicacion'`);
+    if (!gatewayLocationForeignKey.length) await connection.query(`ALTER TABLE gateway ADD CONSTRAINT fk_gateway_ubicacion FOREIGN KEY (ubicacion_id) REFERENCES ubicacion(id) ON DELETE SET NULL`);
     await connection.query(`CREATE TABLE IF NOT EXISTS gateway_telemetry_dedupe (
       id BIGINT AUTO_INCREMENT PRIMARY KEY, gateway_id INT NOT NULL, firmware_node_id INT UNSIGNED NOT NULL,
       boot_id CHAR(36) NOT NULL, seq INT UNSIGNED NOT NULL, sensor_id INT NOT NULL,
@@ -387,6 +396,18 @@ export async function migrate() {
       const [exists] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway_command' AND COLUMN_NAME=?`, [name]);
       if (!exists.length) await connection.query(`ALTER TABLE gateway_command ADD COLUMN ${name} ${definition}`);
     }
+    await connection.query(`CREATE TABLE IF NOT EXISTS gateway_command_ack_dedupe (
+      command_id CHAR(36) NOT NULL,
+      firmware_node_id INT UNSIGNED NOT NULL,
+      boot_id CHAR(36) NOT NULL,
+      seq INT UNSIGNED NOT NULL,
+      ack_stage ENUM('RECEIVED','APPLIED','REJECTED') NOT NULL,
+      recibido_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (command_id, firmware_node_id, boot_id, seq, ack_stage),
+      CONSTRAINT fk_gateway_command_ack_dedupe_command FOREIGN KEY (command_id) REFERENCES gateway_command(id) ON DELETE CASCADE,
+      INDEX idx_gateway_command_ack_dedupe_node (firmware_node_id, boot_id, seq)
+    )`);
+    await connection.query("ALTER TABLE gateway_command_ack_dedupe MODIFY COLUMN ack_stage ENUM('RECEIVED','APPLIED','REJECTED') NOT NULL");
     await connection.query(`UPDATE gateway_command SET estado='SIN_CONFIRMACION', expired_at=COALESCE(expired_at,NOW()),
       late_ack_expires_at=COALESCE(late_ack_expires_at,DATE_ADD(NOW(), INTERVAL 30 DAY)),
       respuesta=COALESCE(respuesta,'Comando previo a config_revision uint32; no se despachó durante la transición')

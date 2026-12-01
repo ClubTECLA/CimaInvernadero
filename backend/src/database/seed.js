@@ -130,7 +130,7 @@ async function prepararNodoDemo(connection, nodo, nodoId, zonaId) {
          bateria_capacidad_mah = ?,
          bateria_porcentaje = ?,
          bateria_actualizada_at = CASE WHEN ? = 'BATERIA' THEN DATE_SUB(NOW(), INTERVAL ? MINUTE) ELSE NULL END,
-         intervalo_lectura_segundos = 300,
+         intervalo_lectura_segundos = 600,
          management_poll_interval_seconds = 600,
          ultima_comunicacion = DATE_SUB(NOW(), INTERVAL ? MINUTE),
          ultimo_heartbeat_at = DATE_SUB(NOW(), INTERVAL ? MINUTE)
@@ -254,15 +254,17 @@ export async function seed() {
       await crearReglaDemo(connection, actuadorSur.id, nodoIds["Nodo 4"], "SEN0193", datoIds["Humedad del sustrato"], 30, 55);
     }
 
+    // Fixtures sintéticos estables para la demo local. Se actualiza su fecha al
+    // reiniciar el seed; las demás lecturas históricas quedan intactas.
     const muestras = {
-      "Nodo 1": { Temperatura: [24.1, 24.3, 24.2], Humedad: [62, 63, 64] },
-      "Nodo 2": { Temperatura: [23.7, 23.9, 23.8], Humedad: [67, 68, 69], Iluminancia: [7040, 7280, 7440], "Dióxido de carbono": [612, 619, 625] },
-      "Nodo 3": { Temperatura: [25.0, 25.2, 25.1], Humedad: [58, 59, 60] },
-      "Nodo 4": { "Humedad del sustrato": [42, 43, 44] },
+      "Nodo 1": { Temperatura: [24.4, 24.6, 24.8], Humedad: [61, 65, 66] },
+      "Nodo 2": { Temperatura: [23.4, 23.6, 24.0], Humedad: [65, 66, 70], Iluminancia: [6400, 6800, 7300] },
+      "Nodo 3": { Temperatura: [24.6, 25.4, 25.6], Humedad: [56, 57, 61] },
     };
     const minutos = [25, 15, 5];
     let agregadas = 0;
-    const valoresExistentes = new Map();
+    let actualizadas = 0;
+    const filasExistentes = new Map();
 
     for (const [nombreNodo, datos] of Object.entries(muestras)) {
       const nodoId = nodoIds[nombreNodo];
@@ -274,27 +276,40 @@ export async function seed() {
         for (let i = 0; i < minutos.length; i += 1) {
           const datoId = datoIds[nombreDato];
           const claveMuestra = `${nodoId}:${datoId}`;
-          if (!valoresExistentes.has(claveMuestra)) {
-            const [filasExistentes] = await connection.query(
-              "SELECT DISTINCT dato FROM lecturas WHERE dispositivo_id = ? AND tipo_dato_id = ?",
+          if (!filasExistentes.has(claveMuestra)) {
+            const [filas] = await connection.query(
+              "SELECT id, dato FROM lecturas WHERE dispositivo_id = ? AND tipo_dato_id = ? ORDER BY id DESC",
               [nodoId, datoId],
             );
-            valoresExistentes.set(claveMuestra, new Set(filasExistentes.map((fila) => Number(fila.dato))));
+            const porValor = new Map();
+            for (const fila of filas) {
+              const valor = Number(fila.dato);
+              if (!porValor.has(valor)) porValor.set(valor, fila.id);
+            }
+            filasExistentes.set(claveMuestra, porValor);
           }
-          const valoresRegistrados = valoresExistentes.get(claveMuestra);
-          if (valoresRegistrados.has(Number(valores[i]))) continue;
-          await connection.query(
-            "INSERT INTO lecturas (dato, dispositivo_id, tipo_dato_id, created_at) VALUES (?, ?, ?, DATE_SUB(NOW(), INTERVAL ? MINUTE))",
-            [valores[i], nodoId, datoId, minutos[i]],
-          );
-          valoresRegistrados.add(Number(valores[i]));
-          agregadas += 1;
+          const valoresRegistrados = filasExistentes.get(claveMuestra);
+          const filaId = valoresRegistrados.get(Number(valores[i]));
+          if (filaId) {
+            await connection.query(
+              "UPDATE lecturas SET created_at = DATE_SUB(NOW(), INTERVAL ? MINUTE), captured_at = DATE_SUB(NOW(), INTERVAL ? MINUTE) WHERE id = ?",
+              [minutos[i], minutos[i], filaId],
+            );
+            actualizadas += 1;
+          } else {
+            const [resultado] = await connection.query(
+              "INSERT INTO lecturas (dato, dispositivo_id, tipo_dato_id, created_at, captured_at) VALUES (?, ?, ?, DATE_SUB(NOW(), INTERVAL ? MINUTE), DATE_SUB(NOW(), INTERVAL ? MINUTE))",
+              [valores[i], nodoId, datoId, minutos[i], minutos[i]],
+            );
+            valoresRegistrados.set(Number(valores[i]), resultado.insertId);
+            agregadas += 1;
+          }
         }
       }
     }
 
     await connection.commit();
-    console.log("Datos demo listos: 4 nodos, 4 zonas, estados y batería variados; " + agregadas + " lecturas nuevas agregadas sin duplicar muestras.");
+    console.log("Datos demo listos: 4 nodos, 4 zonas, estados y batería variados; " + agregadas + " lecturas nuevas y " + actualizadas + " fixtures actualizados, sin borrar el historial.");
   } catch (error) {
     await connection.rollback();
     console.error("Error en el seed:", error.message);

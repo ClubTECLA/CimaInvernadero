@@ -195,10 +195,14 @@ CREATE TABLE IF NOT EXISTS sensor (
 CREATE TABLE IF NOT EXISTS gateway (
     id INT AUTO_INCREMENT PRIMARY KEY,
     nombre VARCHAR(120) NOT NULL,
+    ubicacion_id INT NULL,
+    referencia_fisica VARCHAR(255) NULL,
     credential_hash CHAR(64) NOT NULL,
     activo TINYINT(1) NOT NULL DEFAULT 1,
     creado_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_gateway_activo (activo)
+    CONSTRAINT fk_gateway_ubicacion FOREIGN KEY (ubicacion_id) REFERENCES ubicacion(id) ON DELETE SET NULL,
+    INDEX idx_gateway_activo (activo),
+    INDEX idx_gateway_ubicacion (ubicacion_id)
 );
 
 CREATE TABLE IF NOT EXISTS gateway_node_assignment (
@@ -278,6 +282,18 @@ CREATE TABLE IF NOT EXISTS gateway_command (
     CONSTRAINT fk_gateway_command_gateway FOREIGN KEY (gateway_id) REFERENCES gateway(id) ON DELETE RESTRICT,
     INDEX idx_gateway_command_gateway_queue (gateway_id, estado, creado_at),
     INDEX idx_gateway_command_node (dispositivo_id, creado_at)
+);
+
+CREATE TABLE IF NOT EXISTS gateway_command_ack_dedupe (
+    command_id CHAR(36) NOT NULL,
+    firmware_node_id INT UNSIGNED NOT NULL,
+    boot_id CHAR(36) NOT NULL,
+    seq INT UNSIGNED NOT NULL,
+    ack_stage ENUM('RECEIVED','APPLIED','REJECTED') NOT NULL,
+    recibido_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (command_id, firmware_node_id, boot_id, seq, ack_stage),
+    CONSTRAINT fk_gateway_command_ack_dedupe_command FOREIGN KEY (command_id) REFERENCES gateway_command(id) ON DELETE CASCADE,
+    INDEX idx_gateway_command_ack_dedupe_node (firmware_node_id, boot_id, seq)
 );
 
 
