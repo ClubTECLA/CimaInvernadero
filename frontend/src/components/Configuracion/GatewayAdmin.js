@@ -283,21 +283,14 @@ export default function GatewayAdmin() {
         <div>
           <p className="gateway-admin-eyebrow">INFRAESTRUCTURA</p>
           <h2 id="gateway-admin-title">Gateways</h2>
-          <p>Registre el gateway y vincule los nodos que comprobó que se comunican con él.</p>
+          <p>Registre el equipo, elija el gateway y confirme los nodos que se comunican con él.</p>
         </div>
         <button type="button" className="gateway-refresh" onClick={() => refreshInventory()} disabled={loading || busy}>Actualizar</button>
       </header>
 
-      <div className="gateway-flow" aria-label="Orden recomendado de configuración">
-        <span><b>1</b> Prepare el lugar y el plano</span>
-        <span aria-hidden="true">›</span>
-        <span><b>2</b> Coloque el nodo en el plano</span>
-        <span aria-hidden="true">›</span>
-        <span><b>3</b> Vincule el nodo con su gateway</span>
-      </div>
       <details className="gateway-explanation">
-        <summary>¿Para qué sirven la ubicación y el vínculo?</summary>
-        <p>La ubicación del gateway indica dónde está instalado; la del nodo señala su posición en el sitio. Son datos independientes y un gateway puede comunicarse con nodos de varias zonas. Guardar un vínculo en esta página registra la relación en la plataforma; la confirmación de recepción depende de los avisos que envíe el gateway.</p>
+        <summary>¿Cómo funciona el proceso?</summary>
+        <p>Primero registre el gateway y guarde su clave para quien instala el equipo. Después, seleccione el gateway aquí y confirme qué nodo se comunica con él. La ubicación del gateway indica dónde está instalado; cada nodo conserva su propia ubicación en el plano.</p>
       </details>
 
       {error && <p className="gateway-feedback gateway-feedback-error" role="alert">{error}</p>}
@@ -317,9 +310,9 @@ export default function GatewayAdmin() {
         </div>
       </div>}
 
-      <div className="gateway-admin-grid">
-        <section className="gateway-admin-card gateway-register-card">
-          <h3>Agregar gateway</h3>
+      <div className="gateway-admin-grid gateway-setup-grid">
+        <details className="gateway-admin-card gateway-register-card" defaultOpen={!activeGateways.length}>
+          <summary className="gateway-details-summary"><span><strong>Registrar un gateway</strong><small>Solo necesita hacerlo una vez por equipo.</small></span></summary>
           <form onSubmit={createGateway} className="gateway-inline-form">
             <label htmlFor="gateway-new-name">Nombre descriptivo</label>
             <input id="gateway-new-name" value={gatewayName} maxLength={120} onChange={(event) => setGatewayName(event.target.value)} placeholder="Ej. Gateway principal" required />
@@ -333,35 +326,38 @@ export default function GatewayAdmin() {
             <button type="submit" disabled={busy || !gatewayName.trim()}>Registrar</button>
           </form>
           <p className="gateway-help">La clave aparecerá una sola vez. Téngala lista para entregarla de forma segura a quien instalará el equipo.</p>
-        </section>
+        </details>
 
         <section className="gateway-admin-card gateway-select-card">
-          <h3>Elegir gateway</h3>
-          <label htmlFor="gateway-select">Seleccione el equipo que desea revisar</label>
+          <h3>Gateway seleccionado</h3>
+          <label htmlFor="gateway-select">Elija el equipo que desea revisar o vincular</label>
           <select id="gateway-select" value={gatewayId} onChange={(event) => setGatewayId(event.target.value)} disabled={loading || !activeGateways.length}>
             {!activeGateways.length && <option value="">No hay gateways activos</option>}
-            {activeGateways.map((item) => <option key={item.gateway_id} value={item.gateway_id}>#{item.gateway_id} · {item.nombre} · {item.ubicacion_nombre || "sin ubicación física"} · {item.nodos_asignados || 0} nodos</option>)}
+            {activeGateways.map((item) => <option key={item.gateway_id} value={item.gateway_id}>{item.nombre}{item.ubicacion_nombre ? ` · ${item.ubicacion_nombre}` : ""}</option>)}
           </select>
           {gatewayId && <>
-            <p className="gateway-help">Gateway SQL ID: <strong>{gatewayId}</strong></p>
-            <form onSubmit={saveGatewayPhysicalLocation} className="gateway-inline-form gateway-physical-location-form">
-              <label htmlFor="gateway-physical-location">Ubicación física del gateway</label>
-              <select id="gateway-physical-location" value={gatewayLocationId} onChange={(event) => setGatewayLocationId(event.target.value)}>
-                <option value="">Sin ubicación física asignada</option>
-                {ubicaciones.map((location) => <option key={location.id} value={location.id}>{location.nombre}</option>)}
-              </select>
-              <details className="gateway-optional-reference">
-                <summary>Agregar referencia de montaje (opcional)</summary>
-                <input id="gateway-physical-reference" aria-label="Referencia de montaje" value={gatewayPhysicalReference} maxLength={255} onChange={(event) => setGatewayPhysicalReference(event.target.value)} placeholder="Ej. cuarto de control, pared norte" />
-              </details>
-              <button type="submit" disabled={busy}>Guardar ubicación</button>
-            </form>
+            <details className="gateway-location-details">
+              <summary>Ubicación física del gateway</summary>
+              <form onSubmit={saveGatewayPhysicalLocation} className="gateway-inline-form gateway-physical-location-form">
+                <label htmlFor="gateway-physical-location">Lugar donde está instalado</label>
+                <select id="gateway-physical-location" value={gatewayLocationId} onChange={(event) => setGatewayLocationId(event.target.value)}>
+                  <option value="">Sin ubicación física asignada</option>
+                  {ubicaciones.map((location) => <option key={location.id} value={location.id}>{location.nombre}</option>)}
+                </select>
+                <details className="gateway-optional-reference">
+                  <summary>Agregar referencia de montaje (opcional)</summary>
+                  <input id="gateway-physical-reference" aria-label="Referencia de montaje" value={gatewayPhysicalReference} maxLength={255} onChange={(event) => setGatewayPhysicalReference(event.target.value)} placeholder="Ej. cuarto de control, pared norte" />
+                </details>
+                <button type="submit" disabled={busy}>Guardar ubicación</button>
+              </form>
+              <details className="gateway-technical-details"><summary>Información técnica</summary><span>Identificador del gateway: {gatewayId}</span></details>
+            </details>
           </>}
         </section>
       </div>
 
       <section className="gateway-admin-card gateway-assignment-card">
-        <div className="gateway-card-heading"><div><h3>Nodos vinculados</h3><p>Los estados se muestran según lo que reporta el gateway.</p></div><span>{assignments.filter((item) => Number(item.activo)).length} activos</span></div>
+        <div className="gateway-card-heading"><div><h3>Nodos vinculados</h3><p>Equipos asociados y el último estado informado por el gateway.</p></div></div>
         {!gatewayId ? <p className="gateway-empty">Seleccione un gateway activo para consultar sus vínculos.</p> : assignments.length ? <div className="gateway-assignment-list">
             {assignments.map((item) => <article className={`gateway-assignment-row${Number(item.activo) ? " is-active" : " is-revoked"}`} key={item.asignacion_id}>
             <div className="gateway-assignment-main"><strong>{item.nombre || `Nodo ${item.nodo_id}`}</strong><span>{ubicaciones.find((location) => Number(location.id) === Number(nodes.find((node) => Number(node.id) === Number(item.nodo_id))?.ubicacion_id))?.nombre || "Ubicación pendiente"} · {nodes.find((node) => Number(node.id) === Number(item.nodo_id))?.zona || "Sin zona"}</span><details className="gateway-technical-details"><summary>Datos de identificación</summary><span>Registro web #{item.nodo_id} · ID de placa {item.firmware_node_id}</span><code>{item.mac_address || "Dirección MAC no disponible"}</code><span>Consulta cada {item.management_poll_interval_seconds || 600} segundos</span></details></div>
@@ -369,49 +365,26 @@ export default function GatewayAdmin() {
             {Number(item.activo) && <button type="button" className="gateway-revoke" disabled={busy} onClick={() => revokeAssignment(item)}>Revocar vínculo</button>}
             {Number(item.activo) && <GatewaySensorManager key={`${gatewayId}-${item.nodo_id}`} gatewayId={gatewayId} nodeId={item.nodo_id} onSaved={() => refreshGateway()} />}
           </article>)}
-        </div> : <p className="gateway-empty">No hay asignaciones ni historial para este gateway.</p>}
+        </div> : <p className="gateway-empty">Aún no hay nodos vinculados a este gateway.</p>}
       </section>
 
-      <details className="gateway-admin-card gateway-manual-assignment-card">
-        <summary className="gateway-details-summary"><span><strong>Vincular un nodo manualmente</strong><small>Use esta opción si ya verificó los datos de la placa.</small></span></summary>
-        {!gatewayId ? <p className="gateway-empty">Seleccione un gateway activo para continuar.</p> : <form className="gateway-assignment-form" onSubmit={assignKnownNode}>
-          <label htmlFor="gateway-manual-node">Nodo registrado en el inventario</label>
-          <select id="gateway-manual-node" value={manualSqlNodeId} onChange={(event) => setManualSqlNodeId(event.target.value)} required disabled={!nodesWithLocation.length}>
-            <option value="">{nodesWithLocation.length ? "Seleccione un nodo SQL" : "Primero asigne ubicación al nodo"}</option>
-            {nodesWithLocation.map((node) => {
-              const locationName = ubicaciones.find((location) => Number(location.id) === Number(node.ubicacion_id))?.nombre;
-              return <option key={node.id} value={node.id}>{`#${node.id} · ${node.nombre} · ${locationName || "Ubicación"} · ${node.zona || "Sin zona"}`}</option>;
-            })}
-          </select>
-          <label htmlFor="gateway-manual-firmware-id">ID de la placa registrado en el firmware</label>
-          <input id="gateway-manual-firmware-id" type="number" min="1" max="4294967295" step="1" value={manualFirmwareNodeId} onChange={(event) => setManualFirmwareNodeId(event.target.value)} required />
-          <label htmlFor="gateway-manual-mac">Dirección MAC de radio (MAC STA)</label>
-          <input id="gateway-manual-mac" value={manualMacAddress} onChange={(event) => setManualMacAddress(event.target.value.toUpperCase())} placeholder="24:6F:28:AA:BB:CC" pattern="^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$" title="Formato hexadecimal XX:XX:XX:XX:XX:XX" required />
-          <label htmlFor="gateway-manual-poll">Frecuencia de consulta (segundos)</label>
-          <input id="gateway-manual-poll" type="number" min="60" max="86400" value={pollSeconds} onChange={(event) => setPollSeconds(event.target.value)} required />
-          <p className="gateway-assignment-location-help">El ID SQL identifica el registro web; firmware_node_id identifica la placa aprovisionada. La MAC es transporte de radio, no una credencial. Si el nodo ya pertenece a otro gateway, revoque primero el vínculo anterior. Verifique los tres datos contra la placa física.</p>
-          <label className="gateway-confirm-check"><input type="checkbox" required /> Confirmo que comprobé la placa, el firmware_node_id y su MAC STA.</label>
-          <button type="submit" disabled={busy || !manualSqlNodeId || !Number.isInteger(Number(manualFirmwareNodeId)) || Number(manualFirmwareNodeId) < 1 || Number(manualFirmwareNodeId) > 4294967295 || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(manualMacAddress.trim().toUpperCase()) || !Number.isInteger(Number(pollSeconds)) || Number(pollSeconds) < 60 || Number(pollSeconds) > 86400}>Vincular nodo al gateway</button>
-        </form>}
-      </details>
-
       <details className="gateway-admin-card gateway-candidates-card" open={Boolean(selectedCandidateKey)}>
-        <summary className="gateway-details-summary"><span><strong>Candidatos observados</strong><small>{candidates.length} observaciones · requiere confirmación manual</small></span><span className="gateway-details-count">{candidates.length}</span></summary>
-        <p className="gateway-help">Son observaciones sin autenticar. Una MAC o un firmware ID por sí solos no autorizan la asignación.</p>
+        <summary className="gateway-details-summary"><span><strong>Nodos detectados</strong><small>{candidates.length ? "Hay equipos para revisar." : "Aparecerán aquí cuando el gateway detecte un nodo."}</small></span></summary>
+        <p className="gateway-help">La detección no confirma por sí sola la identidad del equipo. Compruebe los datos antes de vincularlo.</p>
         {!gatewayId ? <p className="gateway-empty">Seleccione un gateway para consultar observaciones.</p> : candidates.length ? <div className="gateway-candidate-list">
           {candidates.map((candidate) => {
             const key = `${candidate.firmware_node_id}:${candidate.mac_address}`;
             const selected = key === selectedCandidateKey;
             return <article className={`gateway-candidate${selected ? " selected" : ""}`} key={key}>
-              <div className="gateway-candidate-details"><span className="gateway-observed-label">Observación sin autenticar</span><strong>Firmware ID {candidate.firmware_node_id}</strong><code>{candidate.mac_address}</code><span>Firmware: {candidate.firmware_version || "No reportado"} · Protocolo: {candidate.wire_version || "No reportado"}</span><span>Capacidades: {capabilitiesText(candidate.capabilities)}</span><span>Visto por última vez: {formatDate(candidate.last_seen_at)}</span></div>
+              <div className="gateway-candidate-details"><span className="gateway-observed-label">Detectado por el gateway</span><strong>ID de placa {candidate.firmware_node_id}</strong><code>{candidate.mac_address}</code><details className="gateway-technical-details"><summary>Más datos del equipo</summary><span>Firmware: {candidate.firmware_version || "No reportado"} · Protocolo: {candidate.wire_version || "No reportado"}</span><span>Componentes reportados: {capabilitiesText(candidate.capabilities)}</span><span>Última detección: {formatDate(candidate.last_seen_at)}</span></details></div>
               <button type="button" className="gateway-select-candidate" onClick={() => { setSelectedCandidateKey(selected ? "" : key); setSqlNodeId(""); }}> {selected ? "Cancelar selección" : "Seleccionar para vincular"}</button>
             </article>;
           })}
-        </div> : <p className="gateway-empty">No hay candidatos observados para este gateway. La pantalla no envía consultas ni órdenes de descubrimiento a gateways.</p>}
+        </div> : <p className="gateway-empty">Aún no se detectan nodos. Compruebe que el gateway y el nodo estén encendidos y vuelva a actualizar.</p>}
 
         {selectedCandidate && <form className="gateway-assignment-form" onSubmit={assignCandidate}>
           <h4>Confirmar vínculo</h4>
-          <p>Gateway #{gatewayId} · Firmware ID {selectedCandidate.firmware_node_id} · {selectedCandidate.mac_address}</p>
+          <p>Equipo detectado: ID de placa {selectedCandidate.firmware_node_id} · {selectedCandidate.mac_address}</p>
           <label htmlFor="gateway-sql-node">Seleccione el nodo de la base de datos</label>
           <select id="gateway-sql-node" value={sqlNodeId} onChange={(event) => setSqlNodeId(event.target.value)} required disabled={!nodesWithLocation.length}>
             <option value="">{nodesWithLocation.length ? "Seleccione un nodo SQL" : "No hay nodos con ubicación asignada"}</option>
@@ -421,10 +394,31 @@ export default function GatewayAdmin() {
             })}
           </select>
           <p className="gateway-assignment-location-help">Solo se pueden vincular nodos con ubicación asignada. Complete su ubicación y zona en la sección Nodos antes de continuar.</p>
-          <label htmlFor="gateway-poll-interval">Intervalo de gestión esperado (segundos)</label>
-          <input id="gateway-poll-interval" type="number" min="60" max="86400" value={pollSeconds} onChange={(event) => setPollSeconds(event.target.value)} required />
+          <details className="gateway-technical-details gateway-poll-settings"><summary>Frecuencia de consulta</summary><label htmlFor="gateway-poll-interval">Intervalo entre consultas (segundos)</label><input id="gateway-poll-interval" type="number" min="60" max="86400" value={pollSeconds} onChange={(event) => setPollSeconds(event.target.value)} required /></details>
           <label className="gateway-confirm-check"><input type="checkbox" required /> Confirmo que seleccioné el nodo SQL correcto para este equipo observado.</label>
           <button type="submit" disabled={busy || !sqlNodeId || !Number.isInteger(Number(pollSeconds)) || Number(pollSeconds) < 60 || Number(pollSeconds) > 86400}>Confirmar asignación</button>
+        </form>}
+      </details>
+
+      <details className="gateway-admin-card gateway-manual-assignment-card">
+        <summary className="gateway-details-summary"><span><strong>Vincular con los datos de la placa</strong><small>Use esta opción si el nodo no aparece entre los detectados.</small></span></summary>
+        {!gatewayId ? <p className="gateway-empty">Seleccione un gateway activo para continuar.</p> : <form className="gateway-assignment-form" onSubmit={assignKnownNode}>
+          <label htmlFor="gateway-manual-node">Nodo registrado en el inventario</label>
+          <select id="gateway-manual-node" value={manualSqlNodeId} onChange={(event) => setManualSqlNodeId(event.target.value)} required disabled={!nodesWithLocation.length}>
+            <option value="">{nodesWithLocation.length ? "Seleccione un nodo" : "Primero asigne ubicación al nodo"}</option>
+            {nodesWithLocation.map((node) => {
+              const locationName = ubicaciones.find((location) => Number(location.id) === Number(node.ubicacion_id))?.nombre;
+              return <option key={node.id} value={node.id}>{`${node.nombre} · ${locationName || "Ubicación"} · ${node.zona || "Sin zona"}`}</option>;
+            })}
+          </select>
+          <label htmlFor="gateway-manual-firmware-id">ID de la placa</label>
+          <input id="gateway-manual-firmware-id" type="number" min="1" max="4294967295" step="1" value={manualFirmwareNodeId} onChange={(event) => setManualFirmwareNodeId(event.target.value)} required />
+          <label htmlFor="gateway-manual-mac">Dirección MAC de radio</label>
+          <input id="gateway-manual-mac" value={manualMacAddress} onChange={(event) => setManualMacAddress(event.target.value.toUpperCase())} placeholder="24:6F:28:AA:BB:CC" pattern="^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$" title="Formato hexadecimal XX:XX:XX:XX:XX:XX" required />
+          <details className="gateway-technical-details gateway-poll-settings"><summary>Frecuencia de consulta</summary><label htmlFor="gateway-manual-poll">Intervalo entre consultas (segundos)</label><input id="gateway-manual-poll" type="number" min="60" max="86400" value={pollSeconds} onChange={(event) => setPollSeconds(event.target.value)} required /></details>
+          <p className="gateway-assignment-location-help">Compruebe el ID de la placa y su dirección MAC antes de continuar. La MAC identifica el equipo para la comunicación, pero no es una contraseña.</p>
+          <label className="gateway-confirm-check"><input type="checkbox" required /> Confirmo que comprobé los datos de la placa.</label>
+          <button type="submit" disabled={busy || !manualSqlNodeId || !Number.isInteger(Number(manualFirmwareNodeId)) || Number(manualFirmwareNodeId) < 1 || Number(manualFirmwareNodeId) > 4294967295 || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(manualMacAddress.trim().toUpperCase()) || !Number.isInteger(Number(pollSeconds)) || Number(pollSeconds) < 60 || Number(pollSeconds) > 86400}>Vincular nodo</button>
         </form>}
       </details>
 
