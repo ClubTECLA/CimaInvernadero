@@ -465,18 +465,20 @@
 .home-plan-section .home-node-marker.estado-sin-inicializar { --node-status-color: #718392; background: var(--ui-surface, #fff); color: var(--ui-text, #183c30); }
 
 .home-plan-section .home-node-marker:hover,
-.home-plan-section .home-node-marker:focus-visible {
+.home-plan-section .home-node-marker:focus-visible,
+.home-plan-section .home-node-marker.selected {
   z-index: 5;
   width: 11rem;
   height: 4.35rem;
   background: var(--ui-surface, #fff);
 }
 
-.home-plan-section .home-node-marker-expand-right:hover,
-.home-plan-section .home-node-marker-expand-right:focus-visible { transform: translate(0, -50%); }
+.home-plan-section .home-node-marker-expand-right { transform: translate(-50%, -50%); }
 
-.home-plan-section .home-node-marker-expand-left:hover,
-.home-plan-section .home-node-marker-expand-left:focus-visible { transform: translate(-100%, -50%); }
+.home-plan-section .home-node-marker-expand-left {
+  flex-direction: row-reverse;
+  transform: translate(calc(-100% + 1.775rem), -50%);
+}
 
 .home-plan-section .home-node-marker img {
   display: block;
@@ -501,7 +503,8 @@
 }
 
 .home-plan-section .home-node-marker:hover .home-node-marker-name,
-.home-plan-section .home-node-marker:focus-visible .home-node-marker-name {
+.home-plan-section .home-node-marker:focus-visible .home-node-marker-name,
+.home-plan-section .home-node-marker.selected .home-node-marker-name {
   max-width: 6.2rem;
   margin-left: 0.5rem;
   opacity: 1;
@@ -570,9 +573,12 @@
   .home-plan-section .home-node-marker { width: 3rem; height: 3rem; padding: 0.025rem; }
   .home-plan-section .home-node-marker img { flex-basis: 2.5rem; width: 2.5rem; min-width: 2.5rem; height: 2.5rem; }
   .home-plan-section .home-node-marker:hover,
-  .home-plan-section .home-node-marker:focus-visible { width: min(9rem, 56vw); height: 3.6rem; }
+  .home-plan-section .home-node-marker:focus-visible,
+  .home-plan-section .home-node-marker.selected { width: min(9rem, 56vw); height: 3.6rem; }
   .home-plan-section .home-node-marker:hover .home-node-marker-name,
-  .home-plan-section .home-node-marker:focus-visible .home-node-marker-name { max-width: 4.5rem; }
+  .home-plan-section .home-node-marker:focus-visible .home-node-marker-name,
+  .home-plan-section .home-node-marker.selected .home-node-marker-name { max-width: 4.5rem; }
+  .home-plan-section .home-node-marker-expand-left { transform: translate(calc(-100% + 1.5rem), -50%); }
 }
 
 @media (prefers-reduced-motion: reduce) {
