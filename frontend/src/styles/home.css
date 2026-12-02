@@ -244,6 +244,23 @@
 .home-node-layer {
   position: absolute;
   inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.home-map-empty {
+  position: absolute;
+  inset: 1rem;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  color: var(--ui-text);
+  background: color-mix(in srgb, var(--ui-surface) 84%, transparent);
+  font-weight: 650;
+  text-align: center;
   pointer-events: none;
 }
 
@@ -487,10 +504,13 @@
   min-width: 3.05rem;
   height: 3.05rem;
   align-self: center;
+  box-sizing: border-box;
+  border: 2px solid var(--ui-surface, #fff);
   border-radius: 50%;
-  background: var(--ui-surface-raised, #f4f8f5);
+  background-color: var(--ui-surface, #fff);
   object-fit: cover;
   object-position: center;
+  isolation: isolate;
 }
 
 .home-node-marker-name {
