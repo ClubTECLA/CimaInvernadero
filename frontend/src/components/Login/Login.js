@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { Container } from "react-bootstrap";
+import { AiOutlineEye, AiOutlineEyeInvisible } from "react-icons/ai";
 
 import { API_URL } from "../../utils/api";
 
@@ -90,7 +91,7 @@ function Login() {
               aria-controls="login-password"
               onClick={() => setMostrarPassword((visible) => !visible)}
             >
-              {mostrarPassword ? "Ocultar" : "Mostrar"}
+              {mostrarPassword ? <AiOutlineEyeInvisible aria-hidden="true" /> : <AiOutlineEye aria-hidden="true" />}
             </button>
           </div>
         </div>
