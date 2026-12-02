@@ -10,11 +10,32 @@ async function gatewayJson(url, options) {
   let response;
   try {
     response = await fetchAuth(url, options);
-  } catch {
-    throw new Error("No fue posible conectar con el servidor.");
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    throw new Error("No fue posible conectar con el servidor. Compruebe su conexión e inténtelo de nuevo.");
   }
+
   const body = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(body?.error || `La solicitud falló (${response.status}).`);
+  if (!response.ok) {
+    if (response.status >= 500) {
+      throw new Error("El servidor encontró un problema. Inténtelo de nuevo más tarde.");
+    }
+    const messages = {
+      401: "La sesión terminó. Inicie sesión nuevamente.",
+      403: "No tiene permiso para realizar esta acción.",
+      404: "No se encontró la información solicitada.",
+      408: "La solicitud tardó demasiado. Inténtelo de nuevo.",
+      429: "Hay muchas solicitudes en este momento. Espere un momento e inténtelo de nuevo.",
+    };
+    const message = response.status === 409 && body?.error
+      ? body.error
+      : messages[response.status] || body?.error || `No se pudo completar la solicitud (${response.status}).`;
+    throw new Error(message);
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new Error("El servidor devolvió una respuesta vacía o no válida. Actualice e inténtelo de nuevo.");
+  }
   return body;
 }
 
@@ -63,6 +84,7 @@ export default function GatewayAdmin() {
   const [sqlNodeId, setSqlNodeId] = useState("");
   const [pollSeconds, setPollSeconds] = useState("600");
   const [gatewayName, setGatewayName] = useState("");
+  const [registerOpen, setRegisterOpen] = useState(false);
   const [newGatewayLocationId, setNewGatewayLocationId] = useState("");
   const [newGatewayPhysicalReference, setNewGatewayPhysicalReference] = useState("");
   const [gatewayLocationId, setGatewayLocationId] = useState("");
@@ -95,9 +117,13 @@ export default function GatewayAdmin() {
         gatewayJson(`${gatewayApi}/gateways`),
         fetchJson(`${API_URL}/api/dispositivos`),
       ]);
-      const nextGateways = gatewayResponse.gateways || [];
+      if (!Array.isArray(gatewayResponse.gateways) || !Array.isArray(nodeResponse)) {
+        throw new Error("El servidor devolvió listas incompletas. Actualice e inténtelo de nuevo.");
+      }
+      const nextGateways = gatewayResponse.gateways;
       setGateways(nextGateways);
-      setNodes(Array.isArray(nodeResponse) ? nodeResponse : []);
+      setRegisterOpen(!nextGateways.some((item) => Number(item.activo)));
+      setNodes(nodeResponse);
       const preferred = preferredGateway || gatewayId;
       const nextSelected = nextGateways.some((item) => String(item.gateway_id) === String(preferred) && Number(item.activo))
         ? String(preferred)
@@ -124,8 +150,11 @@ export default function GatewayAdmin() {
         gatewayJson(`${gatewayApi}/gateways/${id}/nodes`),
         gatewayJson(`${gatewayApi}/gateways/${id}/candidates`),
       ]);
-      setAssignments(assignmentResponse.assignments || []);
-      setCandidates(candidateResponse.candidates || []);
+      if (!Array.isArray(assignmentResponse.assignments) || !Array.isArray(candidateResponse.candidates)) {
+        throw new Error("El servidor devolvió datos incompletos del gateway. Actualice e inténtelo de nuevo.");
+      }
+      setAssignments(assignmentResponse.assignments);
+      setCandidates(candidateResponse.candidates);
       setSelectedCandidateKey("");
       setError("");
     } catch (err) {
@@ -311,7 +340,7 @@ export default function GatewayAdmin() {
       </div>}
 
       <div className="gateway-admin-grid gateway-setup-grid">
-        <details className="gateway-admin-card gateway-register-card" defaultOpen={!activeGateways.length}>
+        <details className="gateway-admin-card gateway-register-card" open={registerOpen} onToggle={(event) => setRegisterOpen(event.currentTarget.open)} >
           <summary className="gateway-details-summary"><span><strong>Registrar un gateway</strong><small>Solo necesita hacerlo una vez por equipo.</small></span></summary>
           <form onSubmit={createGateway} className="gateway-inline-form">
             <label htmlFor="gateway-new-name">Nombre descriptivo</label>
@@ -332,7 +361,7 @@ export default function GatewayAdmin() {
           <h3>Gateway seleccionado</h3>
           <label htmlFor="gateway-select">Elija el equipo que desea revisar o vincular</label>
           <select id="gateway-select" value={gatewayId} onChange={(event) => setGatewayId(event.target.value)} disabled={loading || !activeGateways.length}>
-            {!activeGateways.length && <option value="">No hay gateways activos</option>}
+            {!activeGateways.length && <option value="">{loading ? "Cargando gateways…" : error ? "No fue posible cargar los gateways" : "No hay gateways activos"}</option>}
             {activeGateways.map((item) => <option key={item.gateway_id} value={item.gateway_id}>{item.nombre}{item.ubicacion_nombre ? ` · ${item.ubicacion_nombre}` : ""}</option>)}
           </select>
           {gatewayId && <>
@@ -447,8 +476,11 @@ function GatewaySensorManager({ gatewayId, nodeId, onSaved }) {
         fetchJson(`${API_URL}/api/dispositivos/nodos/${nodeId}/componentes`),
         gatewayJson(base),
       ]);
-      setSensors((Array.isArray(componentRows) ? componentRows : []).filter((item) => item.categoria === "SENSOR" && item.estado !== "RETIRADO"));
-      setMappings(mappingResponse.sensores || []);
+      if (!Array.isArray(componentRows) || !Array.isArray(mappingResponse?.sensores)) {
+        throw new Error("El servidor devolvió datos incompletos de sensores. Vuelva a intentarlo.");
+      }
+      setSensors(componentRows.filter((item) => item.categoria === "SENSOR" && item.estado !== "RETIRADO"));
+      setMappings(mappingResponse.sensores);
       setError("");
     } catch (err) {
       setError(err.message || "No fue posible cargar los mapeos de sensores.");
