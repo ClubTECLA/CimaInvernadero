@@ -207,17 +207,6 @@
   color: #b8ccc0;
 }
 
-:root[data-theme="dark"] .control-header .control-connectivity-note {
-  border-color: #405f4b;
-  border-left-color: #65bd83;
-  background: #24372d;
-  color: #d1e8d9;
-}
-
-:root[data-theme="dark"] .control-header .control-connectivity-note strong {
-  color: #c4ead1;
-}
-
 :root[data-theme="dark"] .catalogos-display > .card-component,
 :root[data-theme="dark"] .zone-list-heading,
 :root[data-theme="dark"] .home-node-details-heading,

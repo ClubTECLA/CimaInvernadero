@@ -168,7 +168,6 @@ function Control() {
           <div>
             <h1>Control automático</h1>
             <p>Para que aparezca una tarea automática, primero registre el actuador en un nodo y después, configure aquí su regla.</p>
-            <p className="control-connectivity-note"><strong>¿Qué significa “Nodo sin conexión”?</strong> El nodo envía avisos al sistema cada cierto tiempo. Si no llega un aviso dentro del plazo esperado, aparecerá esta alerta. Solo indica que el sistema no está recibiendo información: no confirma que el nodo esté apagado ni que un equipo conectado se haya detenido. Cuando el nodo vuelva a informar, el estado se actualizará.</p>
           </div>
         </div>
 
@@ -196,9 +195,17 @@ function Control() {
                   <div className="actuator-management-info"><strong>{actuador.tipo || actuador.nombre}</strong></div>
                   <span className="actuator-management-data">{reglasPorActuador[actuador.id]?.length ? "Configurado" : "Configuración pendiente"}</span>
                   <div className="actuator-row-actions">
-                    <span className={`node-communication-indicator is-${estadoComunicacion.clase}`} title={estadoComunicacion.detalle} aria-label={estadoComunicacion.detalle}>
+                    <span className={`node-communication-indicator is-${estadoComunicacion.clase}`}>
                       {estadoComunicacion.etiqueta}
                     </span>
+                    {estadoComunicacion.clase === "sin-conexion" && (
+                      <details className="node-communication-help">
+                        <summary aria-label="Más información sobre el estado sin conexión" title="Más información">i</summary>
+                        <span className="node-communication-help-text">
+                          {estadoComunicacion.detalle}
+                        </span>
+                      </details>
+                    )}
                     {isAuthenticated && <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => quitarActuador(actuador, nodo)}>Quitar</button>}
                   </div>
                   <span className={`actuator-output-indicator ${actuador.encendido ? "is-on" : ""}`} aria-label={`Último estado guardado de la salida: ${actuador.encendido ? "encendida" : "apagada"}`} title="Es el último estado guardado en la plataforma; no confirma la posición física de la salida.">

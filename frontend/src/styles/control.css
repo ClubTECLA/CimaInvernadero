@@ -38,23 +38,6 @@
   color: #64756d;
 }
 
-.control-header .control-connectivity-note {
-  max-width: 70rem;
-  margin-top: 0.75rem;
-  padding: 0.75rem 0.9rem;
-  border: 1px solid #d7e9dc;
-  border-left: 4px solid #62a77b;
-  border-radius: 0.65rem;
-  background: #eff7f1;
-  color: #315844;
-  font-size: 0.88rem;
-  line-height: 1.45;
-}
-
-.control-header .control-connectivity-note strong {
-  color: #1d5034;
-}
-
 .eyebrow {
   color: #258c79;
   font-size: 0.72rem;
@@ -291,6 +274,42 @@
 .node-communication-indicator.is-sin-conexion { color: #8a3d32; background: #fff0ed; border-color: #efc5bd; }
 .node-communication-indicator.is-sin-reporte,
 .node-communication-indicator.is-indeterminado { color: #695a31; background: #faf3df; border-color: #e9dcae; }
+.node-communication-help { position: relative; display: inline-flex; flex: 0 0 auto; }
+.node-communication-help summary {
+  display: grid;
+  width: 1.55rem;
+  height: 1.55rem;
+  place-items: center;
+  border: 1px solid #a9bdb0;
+  border-radius: 50%;
+  color: #456251;
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 750;
+  line-height: 1;
+  list-style: none;
+}
+.node-communication-help summary::-webkit-details-marker { display: none; }
+.node-communication-help summary:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.node-communication-help-text {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  width: min(18rem, calc(100vw - 2rem));
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 0.6rem;
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  box-shadow: 0 0.35rem 1rem rgb(20 38 29 / 14%);
+  font-size: 0.8rem;
+  font-weight: 450;
+  line-height: 1.45;
+  text-align: left;
+}
+.node-communication-help[open] .node-communication-help-text { display: block; }
 .actuator-rules { grid-column: 1 / -1; padding: 0.9rem; border: 1px solid #dcebe1; border-radius: 0.8rem; background: #fff; }
 .actuator-rules-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .actuator-rules-controls { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 0.85rem; }
