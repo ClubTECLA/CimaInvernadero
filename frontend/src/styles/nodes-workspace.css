@@ -1,3 +1,8 @@
+.dispositivos-page .dispositivos-title {
+  padding: clamp(1.25rem, 2vw, 1.5rem);
+}
+.dispositivos-page .dispositivos-title h1 { margin-bottom: 0.5rem; line-height: 1.2; }
+.dispositivos-page .dispositivos-title p { line-height: 1.5; }
 .dispositivos-page .dispositivos-title::after { display: none; }
 
 .dispositivos-page .nodes-user-layout {
@@ -161,7 +166,6 @@
 
 .dispositivos-page .node-list-track .fallback-image { grid-column: 1; grid-row: 1 / span 3; width: 3rem; height: 3rem; overflow: hidden; border-radius: 50%; }
 .dispositivos-page .node-list-track .fallback-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.dispositivos-page .node-list-track .fallback-image-label { display: none; }
 .dispositivos-page .fallback-image--generic .dispositivo-img--default { object-fit: cover; padding: 0; }
 
 .dispositivos-page .node-list-track .node-card-name {
@@ -259,7 +263,6 @@
   object-fit: contain;
   object-position: center;
 }
-.fallback-image-label { position: absolute; right: 0.75rem; bottom: 0.7rem; left: 0.75rem; padding: 0.32rem 0.6rem; border-radius: 999px; color: #fff; background: rgb(34 48 39 / 74%); font-size: 0.75rem; font-weight: 650; line-height: 1.2; text-align: center; }
 .dispositivos-page .node-detail-heading {
   display: flex;
   flex-wrap: wrap;

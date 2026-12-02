@@ -225,7 +225,6 @@ function Dispositivos() {
                     src={getAssetUrl(d?.image_path) || null}
                     alt={`Foto de ${d?.nombre}`}
                     className={`dispositivo-img-list${d?.image_path ? "" : " dispositivo-img--default"}`}
-                    showLabel={false}
                   />
                   <span className="node-card-name">{d.nombre}</span>
                   {isAuthenticated && <small className="admin-record-id">ID del nodo: {d.id}</small>}

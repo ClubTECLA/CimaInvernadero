@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import nodeIllustration from "../../Assets/default-node-illustration.png";
 
-export default function FallbackImage({ src, alt, className = "", showLabel = true }) {
+export default function FallbackImage({ src, alt, className = "" }) {
   const [usingFallback, setUsingFallback] = useState(!src);
 
   useEffect(() => setUsingFallback(!src), [src]);
@@ -10,7 +10,7 @@ export default function FallbackImage({ src, alt, className = "", showLabel = tr
     <div
       className={`fallback-image${usingFallback ? " fallback-image--generic" : ""}`}
       role="img"
-      aria-label={usingFallback ? `${alt}. Ilustración genérica de un nodo de monitoreo; no es una foto del equipo instalado.` : alt}
+      aria-label={usingFallback ? `Imagen automática para ${alt}. Ilustración genérica de un nodo de monitoreo.` : alt}
     >
       <img
         className={className}
@@ -20,7 +20,6 @@ export default function FallbackImage({ src, alt, className = "", showLabel = tr
         loading="lazy"
         onError={() => setUsingFallback(true)}
       />
-      {usingFallback && showLabel && <span className="fallback-image-label">Imagen de referencia</span>}
     </div>
   );
 }
