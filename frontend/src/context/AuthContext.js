@@ -1,9 +1,15 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(localStorage.getItem("token"));
+
+  useEffect(() => {
+    const cerrarSesionVencida = () => setToken(null);
+    window.addEventListener("auth:logout", cerrarSesionVencida);
+    return () => window.removeEventListener("auth:logout", cerrarSesionVencida);
+  }, []);
 
   const isAuthenticated = !!token;
 

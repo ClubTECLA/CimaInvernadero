@@ -38,7 +38,10 @@ function Home() {
   const [lecturasNodo, setLecturasNodo] = useState([]);
   const [cargandoNodo, setCargandoNodo] = useState(false);
   const [errorNodo, setErrorNodo] = useState(null);
-  const [error, setError] = useState(null);
+  const [errorNodos, setErrorNodos] = useState(null);
+  const [errorLecturas, setErrorLecturas] = useState(null);
+  const [reintentoNodos, setReintentoNodos] = useState(0);
+  const [reintentoPromedio, setReintentoPromedio] = useState(0);
   const dimensionesSeleccionadas = ubicacionActual
     ? { largo: Number(ubicacionActual.largo), ancho: Number(ubicacionActual.ancho), altura: Number(ubicacionActual.altura) }
     : dimensionesSitio;
@@ -74,16 +77,21 @@ function Home() {
 
   useEffect(() => {
     const controller = new AbortController();
+    setErrorNodos(null);
     fetchJson(`${API_URL}/api/dispositivos`, { signal: controller.signal })
       .then((datos) => {
         setNodos(datos.slice().sort((a, b) => a.id - b.id));
+        setErrorNodos(null);
       })
       .catch((err) => {
-        if (err.name !== "AbortError") setError("No fue posible cargar los nodos");
+        if (err.name !== "AbortError") {
+          setNodos([]);
+          setErrorNodos("Los nodos no están disponibles en este momento. Compruebe su conexión e inténtelo de nuevo.");
+        }
       });
 
     return () => controller.abort();
-  }, []);
+  }, [reintentoNodos]);
 
   async function seleccionarNodo(nodo) {
     if (!nodo) {
@@ -136,6 +144,7 @@ function Home() {
     if (!ubicacionActual?.id) {
       if (!ubicacionesCargando) {
         setLecturas([]);
+        setErrorLecturas(null);
       }
       return undefined;
     }
@@ -151,13 +160,12 @@ function Home() {
           ? respuesta.global.datos
           : Array.isArray(respuesta?.datos) ? respuesta.datos : [];
         setLecturas(promedios);
-        setError(null);
+        setErrorLecturas(null);
       } catch {
         if (activo) {
           setLecturas([]);
-          setError("Error al cargar las lecturas");
+          setErrorLecturas("No fue posible cargar las lecturas de esta ubicación. Compruebe su conexión e inténtelo de nuevo.");
         }
-      } finally {
       }
     }
 
@@ -167,11 +175,16 @@ function Home() {
       activo = false;
       clearInterval(intervalo);
     };
-  }, [ubicacionActual?.id, ubicacionesCargando]);
+  }, [ubicacionActual?.id, ubicacionesCargando, reintentoPromedio]);
 
   return (
     <section>
-      {(error || errorUbicaciones) && <p className="status-message alert alert-danger" role="alert">{error || errorUbicaciones}</p>}
+      {errorNodos && (
+        <div className="status-message alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2" role="alert">
+          <span>{errorNodos}</span>
+          <button type="button" className="btn btn-outline-success btn-sm" onClick={() => setReintentoNodos((intento) => intento + 1)}>Reintentar</button>
+        </div>
+      )}
 
       <Container className="home-section card-component home-plan-section">
         <Container className="home-content">
@@ -185,7 +198,12 @@ function Home() {
           <Row className="g-3 align-items-stretch home-plan-row">
             <Col xl={7}>
               <div className="home-plan-frame" style={{ backgroundImage: fondoPlano }}>
-          <div className="home-node-layer" aria-label="Nodos del sitio">
+                {!errorNodos && !errorUbicaciones && !ubicacionesCargando && ubicacionActual && nodosDeUbicacion.length === 0 && (
+                  <p className="home-map-empty" role="status">
+                    No hay nodos registrados para esta ubicación.
+                  </p>
+                )}
+                <div className="home-node-layer" aria-label="Nodos del sitio">
                   {nodosConUbicacion.map((nodo) => {
                     const seleccionado = nodoSeleccionado?.id === nodo.id;
                     const estadoNormalizado = nodo.estado?.toUpperCase();
@@ -287,9 +305,14 @@ function Home() {
               <span>PROMEDIOS DE LA UBICACIÓN</span>
               <h2>Últimas lecturas</h2>
             </div>
-            <span className="home-average-count">Últimos 60 minutos · {lecturas.length} tipos</span>
+            <span className="home-average-count">{errorLecturas ? "Lecturas no disponibles" : `Últimos 60 minutos · ${lecturas.length} tipos`}</span>
           </div>
-          {lecturas.length > 3 ? (
+          {errorLecturas ? (
+            <div className="home-average-error alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2" role="alert">
+              <span>{errorLecturas}</span>
+              <button type="button" className="btn btn-outline-success btn-sm" onClick={() => setReintentoPromedio((intento) => intento + 1)}>Reintentar</button>
+            </div>
+          ) : lecturas.length > 3 ? (
             <div className="home-average-carousel">
               <button type="button" className="home-average-arrow" onClick={() => setIndicePromedios((indice) => (indice - 1 + lecturas.length) % lecturas.length)} aria-label="Ver promedios anteriores">
                 <FiChevronLeft aria-hidden="true" />

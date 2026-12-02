@@ -3,7 +3,7 @@ import Container from "react-bootstrap/Container";
 import { FiToggleRight } from "react-icons/fi";
 import ReglasActuador from "./ReglasActuador";
 
-import { API_URL } from "../../utils/api";
+import { API_URL, fetchJson } from "../../utils/api";
 import { fetchAuth } from "../../utils/fetchAuth";
 import { mostrarIntervaloLectura } from "../../utils/dispositivoFormatters";
 import { useAuth } from "../../context/AuthContext";
@@ -110,25 +110,23 @@ function Control() {
     setError("");
     try {
       const [nodosRespuesta, tiposRespuesta, tiposDatoRespuesta] = await Promise.all([
-        fetch(`${API_URL}/api/dispositivos`),
-        fetch(`${API_URL}/api/catalogos/tipos-dispositivo`),
-        fetch(`${API_URL}/api/catalogos/tipos-dato`),
+        fetchJson(`${API_URL}/api/dispositivos`),
+        fetchJson(`${API_URL}/api/catalogos/tipos-dispositivo`),
+        fetchJson(`${API_URL}/api/catalogos/tipos-dato`),
       ]);
-      const listaNodos = await leerRespuesta(nodosRespuesta, "No fue posible cargar los nodos");
-      const listaTipos = await leerRespuesta(tiposRespuesta, "No fue posible cargar los tipos");
-      const listaTiposDato = await leerRespuesta(tiposDatoRespuesta, "No fue posible cargar los tipos de dato");
+      const listaNodos = nodosRespuesta;
+      const listaTipos = tiposRespuesta;
+      const listaTiposDato = tiposDatoRespuesta;
       const mapa = {};
       await Promise.all(listaNodos.map(async (nodo) => {
-        const respuesta = await fetch(`${API_URL}/api/dispositivos/nodos/${nodo.id}/componentes`);
-        mapa[nodo.id] = await leerRespuesta(respuesta, `No fue posible cargar los componentes de ${nodo.nombre}`);
+        mapa[nodo.id] = await fetchJson(`${API_URL}/api/dispositivos/nodos/${nodo.id}/componentes`);
       }));
       const reglas = {};
       const actuadoresNodo = listaNodos.flatMap((nodo) => (mapa[nodo.id] || [])
         .filter((item) => item.categoria === "ACTUADOR")
         .map((actuador) => ({ nodo, actuador })));
       await Promise.all(actuadoresNodo.map(async ({ nodo, actuador }) => {
-        const respuesta = await fetch(`${API_URL}/api/dispositivos/nodos/${nodo.id}/actuadores/${actuador.id}/reglas`);
-        reglas[actuador.id] = await leerRespuesta(respuesta, `No fue posible cargar las reglas de ${actuador.tipo || actuador.nombre}`);
+        reglas[actuador.id] = await fetchJson(`${API_URL}/api/dispositivos/nodos/${nodo.id}/actuadores/${actuador.id}/reglas`);
       }));
       setNodos(listaNodos);
       setTiposDispositivo(listaTipos);
