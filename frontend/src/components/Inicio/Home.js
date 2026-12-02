@@ -15,6 +15,7 @@ import siteReferencePhoto from "../../Assets/invernadero.png";
 import {
   estadoClases,
   estadoEtiquetas,
+  obtenerEstadosLeyendaMapa,
   mostrarFecha,
   mostrarIntervaloConfigurado,
   mostrarPorcentajeBateria,
@@ -60,6 +61,7 @@ function Home() {
     );
   });
   const nodosSinUbicacion = nodosDeUbicacion.filter((nodo) => !nodosConUbicacion.includes(nodo));
+  const estadosVisiblesEnMapa = obtenerEstadosLeyendaMapa(nodosConUbicacion);
   const promediosVisibles = lecturas.length > 3
     ? Array.from({ length: 3 }, (_, indice) => lecturas[(indicePromedios + indice) % lecturas.length])
     : [];
@@ -260,14 +262,16 @@ function Home() {
               </aside>
             </Col>
           </Row>
-          <div className="home-status-legend" role="group" aria-label="Colores de estado de los nodos">
-            <span className="home-status-legend__title">Estado:</span>
-            <span className="home-status-legend__item"><i className="home-status-legend__swatch estado-operativo" aria-hidden="true" />Operativo</span>
-            <span className="home-status-legend__item"><i className="home-status-legend__swatch estado-inactivo" aria-hidden="true" />Inactivo</span>
-            <span className="home-status-legend__item"><i className="home-status-legend__swatch estado-mantenimiento" aria-hidden="true" />En mantenimiento</span>
-            <span className="home-status-legend__item"><i className="home-status-legend__swatch estado-sin-inicializar" aria-hidden="true" />Sin inicializar</span>
-            <span className="home-status-legend__item"><i className="home-status-legend__swatch estado-fallando" aria-hidden="true" />Problemas o fallas</span>
-          </div>
+          {estadosVisiblesEnMapa.length > 0 && (
+            <div className="home-status-legend" role="group" aria-label="Colores de estado de los nodos">
+              <span className="home-status-legend__title">Estado:</span>
+              {estadosVisiblesEnMapa.map(({ key, label, className }) => (
+                <span className="home-status-legend__item" key={key}>
+                  <i className={`home-status-legend__swatch ${className}`} aria-hidden="true" />{label}
+                </span>
+              ))}
+            </div>
+          )}
           {nodosSinUbicacion.length > 0 && (
             <p className="home-unlocated-note" role="note">
               <strong>Pendientes de ubicación:</strong>{" "}

@@ -14,6 +14,21 @@ export const estadoEtiquetas = {
   "SIN INICIALIZAR": "Sin inicializar",
 };
 
+export const estadosLeyendaMapa = [
+  { key: "OPERATIVO", label: "Operativo", className: "estado-operativo" },
+  { key: "INACTIVO", label: "Inactivo", className: "estado-inactivo" },
+  { key: "EN MANTENIMIENTO", label: "En mantenimiento", className: "estado-mantenimiento" },
+  { key: "SIN INICIALIZAR", label: "Sin inicializar", className: "estado-sin-inicializar" },
+  { key: "FALLANDO", label: "Problemas o fallas", className: "estado-fallando" },
+];
+
+export function obtenerEstadosLeyendaMapa(nodos = []) {
+  const estadosPresentes = new Set(
+    nodos.map((nodo) => String(nodo?.estado || "").trim().toUpperCase()),
+  );
+  return estadosLeyendaMapa.filter(({ key }) => estadosPresentes.has(key));
+}
+
 export const propositoClases = {
   General: "estado-operativo",
   Mantenimiento: "estado-mantenimiento",
