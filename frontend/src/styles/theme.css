@@ -340,6 +340,11 @@
 }
 
 :root[data-theme="dark"] .zone-map-segment { text-shadow: 0 1px 2px #17211c; }
+:root[data-theme="dark"] .zone-map-segment > span {
+  color: #173b2e !important;
+  background: #fff;
+  text-shadow: none;
+}
 
 :root[data-theme="dark"] .home-node-marker {
   border-color: var(--node-status-color, #60796b);

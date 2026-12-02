@@ -310,7 +310,22 @@
 .zone-list-color-3 { --zone-accent: #c691dc; --zone-tint: rgba(198, 145, 220, 0.18); }
 .zone-list-color-4 { --zone-accent: #eb8578; --zone-tint: rgba(235, 133, 120, 0.18); }
 .zone-map-segment.selected { border-color: var(--zone-accent) !important; box-shadow: 0 0 0 3px var(--zone-tint); }
-.zone-map-segment > span { padding: 0.2rem 0.45rem; border-radius: 999px; background: rgb(248 251 248 / 90%); box-shadow: 0 1px 4px rgb(31 51 39 / 18%); }
+.zone-map-segment > span {
+  display: inline-flex;
+  min-width: 1.35rem;
+  min-height: 1.35rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid rgb(23 59 46 / 28%);
+  border-radius: 999px;
+  color: #173b2e;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(23 59 46 / 24%);
+  font-weight: 750;
+  line-height: 1;
+  text-shadow: none;
+}
 
 .zone-map-caption {
   margin: 0.65rem 0 0;
