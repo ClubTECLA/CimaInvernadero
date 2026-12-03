@@ -459,20 +459,19 @@
 /* Inicio: nodos compactos en el plano y promedios entre mapa y descripción. */
 .home-plan-section .home-node-marker {
   z-index: 1;
-  display: inline-flex;
+  display: grid;
   width: 3.55rem;
   height: 3.55rem;
-  justify-content: flex-start;
-  gap: 0;
-  overflow: hidden;
-  padding: 0.025rem;
+  place-items: center;
+  overflow: visible;
+  padding: 0;
   border: 3px solid var(--node-status-color, #6c757d);
-  border-radius: 999px;
-  background: var(--ui-surface, #fff);
+  border-radius: 50%;
+  background: var(--ui-primary, #075741);
   color: var(--ui-text, #183c30);
-  box-shadow: none;
+  box-shadow: 0 2px 7px rgb(0 0 0 / 22%);
   font-size: 0.85rem;
-  transition: width 180ms ease, height 180ms ease, transform 180ms ease, background-color 180ms ease;
+  transition: transform 150ms ease, box-shadow 150ms ease;
 }
 
 .home-plan-section .home-node-marker.estado-operativo { --node-status-color: #198754; background: var(--ui-surface, #fff); color: var(--ui-text, #183c30); }
@@ -485,49 +484,56 @@
 .home-plan-section .home-node-marker:focus-visible,
 .home-plan-section .home-node-marker.selected {
   z-index: 5;
-  width: 11rem;
-  height: 4.35rem;
-  background: var(--ui-surface, #fff);
+  transform: translate(-50%, -50%) scale(1.04);
+  box-shadow: 0 3px 9px rgb(0 0 0 / 30%);
 }
 
-.home-plan-section .home-node-marker-expand-right { transform: translate(-50%, -50%); }
-
-.home-plan-section .home-node-marker-expand-left {
-  flex-direction: row-reverse;
-  transform: translate(calc(-100% + 1.775rem), -50%);
+.home-plan-section .home-node-marker-label-right .home-node-marker-name,
+.home-plan-section .home-node-marker-label-left .home-node-marker-name {
+  position: absolute;
+  top: 50%;
+  z-index: 6;
+  max-width: min(10rem, 34vw);
+  overflow: hidden;
+  padding: 0.38rem 0.65rem;
+  border: 1px solid rgb(255 255 255 / 24%);
+  border-radius: 999px;
+  color: #fff;
+  background: #075741;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 24%);
+  opacity: 0;
+  pointer-events: none;
+  text-overflow: ellipsis;
+  transform: translateY(-50%) scale(0.96);
+  transition: opacity 130ms ease, transform 130ms ease;
+  white-space: nowrap;
 }
+
+.home-plan-section .home-node-marker-label-right .home-node-marker-name { left: calc(100% + 0.4rem); }
+.home-plan-section .home-node-marker-label-left .home-node-marker-name { right: calc(100% + 0.4rem); }
 
 .home-plan-section .home-node-marker img {
   display: block;
-  flex: 0 0 3.05rem;
-  width: 3.05rem;
-  min-width: 3.05rem;
-  height: 3.05rem;
-  align-self: center;
+  width: 100%;
+  height: 100%;
+  min-width: 100%;
   box-sizing: border-box;
-  border: 2px solid var(--ui-surface, #fff);
+  border: 0;
   border-radius: 50%;
-  background-color: var(--ui-surface, #fff);
+  background-color: var(--ui-primary, #075741);
   object-fit: cover;
   object-position: center;
-  isolation: isolate;
 }
 
 .home-node-marker-name {
-  max-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: max-width 180ms ease, opacity 140ms ease;
+  line-height: 1.2;
 }
 
 .home-plan-section .home-node-marker:hover .home-node-marker-name,
 .home-plan-section .home-node-marker:focus-visible .home-node-marker-name,
 .home-plan-section .home-node-marker.selected .home-node-marker-name {
-  max-width: 6.2rem;
-  margin-left: 0.5rem;
   opacity: 1;
+  transform: translateY(-50%) scale(1);
 }
 
 .home-plan-section .home-node-marker.selected,
@@ -590,15 +596,9 @@
   .home-average-cards { grid-template-columns: minmax(0, 1fr); }
   .home-average-cards .home-average-card:not(:first-child) { display: none; }
   .home-average-heading { align-items: flex-start; }
-  .home-plan-section .home-node-marker { width: 3rem; height: 3rem; padding: 0.025rem; }
-  .home-plan-section .home-node-marker img { flex-basis: 2.5rem; width: 2.5rem; min-width: 2.5rem; height: 2.5rem; }
-  .home-plan-section .home-node-marker:hover,
-  .home-plan-section .home-node-marker:focus-visible,
-  .home-plan-section .home-node-marker.selected { width: min(9rem, 56vw); height: 3.6rem; }
-  .home-plan-section .home-node-marker:hover .home-node-marker-name,
-  .home-plan-section .home-node-marker:focus-visible .home-node-marker-name,
-  .home-plan-section .home-node-marker.selected .home-node-marker-name { max-width: 4.5rem; }
-  .home-plan-section .home-node-marker-expand-left { transform: translate(calc(-100% + 1.5rem), -50%); }
+  .home-plan-section .home-node-marker { width: 3rem; height: 3rem; }
+  .home-plan-section .home-node-marker-label-right .home-node-marker-name,
+  .home-plan-section .home-node-marker-label-left .home-node-marker-name { max-width: min(7rem, 31vw); }
 }
 
 @media (prefers-reduced-motion: reduce) {

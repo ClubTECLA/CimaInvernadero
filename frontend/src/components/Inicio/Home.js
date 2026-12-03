@@ -216,12 +216,11 @@ function Home() {
                       <button
                         type="button"
                         key={nodo.id}
-                        className={`home-node-marker ${left < 50 ? "home-node-marker-expand-right" : "home-node-marker-expand-left"} ${claseEstado}${seleccionado ? " selected" : ""}`}
+                        className={`home-node-marker ${left < 50 ? "home-node-marker-label-right" : "home-node-marker-label-left"} ${claseEstado}${seleccionado ? " selected" : ""}`}
                         style={{ left: `${left}%`, top: `${top}%` }}
                         onClick={() => seleccionarNodo(nodo)}
                         aria-pressed={seleccionado}
                         aria-label={`${nodo.nombre}. ${estadoEtiquetas[estadoNormalizado] || nodo.estado || "Estado sin dato"}. ${seleccionado ? "Deseleccionar nodo" : "Seleccionar para ver información"}.`}
-                        title={`${nodo.nombre} · ${estadoEtiquetas[estadoNormalizado] || nodo.estado || "Estado sin dato"} · ${seleccionado ? "Tocar para cerrar información" : nodo.zona || "Zona sin asignar"}`}
                       >
                         <img src={imagenNodo} alt="" aria-hidden="true" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = defaultNodeImage; }} />
                         <span className="home-node-marker-name">{nodo.nombre}</span>

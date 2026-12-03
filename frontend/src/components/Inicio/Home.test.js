@@ -106,4 +106,30 @@ describe("respuesta de Inicio ante fallas y datos ausentes", () => {
     expect(screen.queryByText("Hay nodos registrados, pero todavía no tienen una posición válida en el plano.")).not.toBeInTheDocument();
     expect(screen.queryByText("No hay nodos registrados para esta ubicación.")).not.toBeInTheDocument();
   });
+
+  test("mantiene el marcador en su punto y permite seleccionar y deseleccionar con toques repetidos", async () => {
+    jest.spyOn(global, "fetch").mockImplementation((url) => {
+      if (String(url).includes("/api/dispositivos")) {
+        return Promise.resolve(respuestaJson([{ id: 7, nombre: "Nodo norte", ubicacion_id: 1, largo: 2, ancho: 3, altura: 1, estado: "OPERATIVO" }]));
+      }
+      if (String(url).includes("/api/lecturas/promedio")) return Promise.resolve(respuestaJson({ global: { datos: [] } }));
+      if (String(url).includes("/api/lecturas/ultimas")) return Promise.resolve(respuestaJson({ datos: [] }));
+      return Promise.reject(new Error("Solicitud no esperada"));
+    });
+
+    const { container } = render(<Home />);
+    const marker = await screen.findByRole("button", { name: /Nodo norte/ });
+    const initialPosition = { left: marker.style.left, top: marker.style.top };
+
+    fireEvent.click(marker);
+    expect(marker).toHaveClass("selected");
+    expect(marker).toHaveClass("home-node-marker-label-right");
+    expect(marker.style.left).toBe(initialPosition.left);
+    expect(marker.style.top).toBe(initialPosition.top);
+    expect(marker).not.toHaveAttribute("title");
+
+    fireEvent.click(marker);
+    await waitFor(() => expect(marker).not.toHaveClass("selected"));
+    expect(container.querySelectorAll(".home-node-marker")).toHaveLength(1);
+  });
 });

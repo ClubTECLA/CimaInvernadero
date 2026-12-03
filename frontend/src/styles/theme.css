@@ -350,7 +350,7 @@
 
 :root[data-theme="dark"] .home-node-marker {
   border-color: var(--node-status-color, #60796b);
-  background: var(--ui-surface, #202b26);
+  background: var(--ui-primary, #075741);
   color: var(--ui-text, #e4ece7);
 }
 :root[data-theme="dark"] .home-average-section { border-color: var(--ui-border); background: var(--ui-surface); }
@@ -484,8 +484,6 @@
 :root[data-theme="dark"] .node-state__option--is-focused { background: #354a3e; }
 :root[data-theme="dark"] .node-state__option--is-selected { color: #fff; background: #17623b; }
 :root[data-theme="dark"] .node-state__indicator-separator { background: #536b5d; }
-
-:root[data-theme="dark"] .actual-display .dispositivo-img { width: 100%; height: 220px; max-width: 100%; }
 
 :root[data-theme="dark"] .filter-reset-button {
   color: #d7f0df;
