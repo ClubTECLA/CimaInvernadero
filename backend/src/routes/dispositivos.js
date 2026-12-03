@@ -1224,27 +1224,43 @@ router.patch("/:id", verificarToken, async (req, res) => {
 
 // DELETE /api/dispositivos/:id -> eliminar un dispositivo
 router.delete("/:id", verificarToken, async (req, res) => {
-  const { id } = req.params;
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: "ID de nodo inválido" });
   const connection = await pool.getConnection();
 
   try {
     await connection.beginTransaction();
-    // Verifica si algúna lectura usa este dispositivo antes de borrar
-    const [lecturas] = await connection.query(
-      "SELECT id FROM lecturas WHERE dispositivo_id = ?",
-      [id],
-    );
-    if (lecturas.length > 0) {
-      await connection.rollback();
-      return res.status(409).json({
-        error: `No se puede eliminar, ${lecturas.length} lectura(s) usan este dispositivo`,
-      });
-    }
-
     const [dispositivo] = await connection.query(
       "SELECT specs_id FROM dispositivo WHERE id = ? FOR UPDATE",
       [id],
     );
+    if (!dispositivo.length) {
+      await connection.rollback();
+      return res.status(404).json({ error: `Dispositivo ${id} no encontrado` });
+    }
+
+    const [references] = await connection.query(`
+      SELECT TABLE_NAME AS table_name, COLUMN_NAME AS column_name
+      FROM information_schema.KEY_COLUMN_USAGE
+      WHERE REFERENCED_TABLE_SCHEMA = DATABASE()
+        AND REFERENCED_TABLE_NAME = 'dispositivo'
+    `);
+    let hasRelatedData = false;
+    for (const reference of references) {
+      const table = `\`${String(reference.table_name).replace(/`/g, "``")}\``;
+      const column = `\`${String(reference.column_name).replace(/`/g, "``")}\``;
+      const [rows] = await connection.query(`SELECT 1 FROM ${table} WHERE ${column} = ? LIMIT 1`, [id]);
+      if (rows.length) {
+        hasRelatedData = true;
+        break;
+      }
+    }
+    if (hasRelatedData) {
+      await connection.rollback();
+      return res.status(409).json({
+        error: "No se puede eliminar este nodo porque ya tiene lecturas, componentes, vínculos u otro historial asociado.",
+      });
+    }
 
     const [result] = await connection.query(
       "DELETE FROM dispositivo WHERE id = ?",

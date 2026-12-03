@@ -137,6 +137,46 @@ router.get("/v1/gateways", verificarToken, async (_req, res) => {
   }
 });
 
+router.delete("/v1/gateways/:gateway_id", verificarToken, async (req, res) => {
+  const gatewayId = Number(req.params.gateway_id);
+  if (!Number.isInteger(gatewayId) || gatewayId < 1) return res.status(400).json({ error: "gateway_id inválido" });
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [gateway] = await connection.query("SELECT id FROM gateway WHERE id=? FOR UPDATE", [gatewayId]);
+    if (!gateway.length) {
+      await connection.rollback();
+      return res.status(404).json({ error: "No existe el gateway indicado" });
+    }
+    const [references] = await connection.query(`
+      SELECT TABLE_NAME AS table_name, COLUMN_NAME AS column_name
+      FROM information_schema.KEY_COLUMN_USAGE
+      WHERE REFERENCED_TABLE_SCHEMA = DATABASE()
+        AND REFERENCED_TABLE_NAME = 'gateway'
+    `);
+    for (const reference of references) {
+      const table = `\`${String(reference.table_name).replace(/`/g, "``")}\``;
+      const column = `\`${String(reference.column_name).replace(/`/g, "``")}\``;
+      const [rows] = await connection.query(`SELECT 1 FROM ${table} WHERE ${column} = ? LIMIT 1`, [gatewayId]);
+      if (rows.length) {
+        await connection.rollback();
+        return res.status(409).json({
+          error: "No se puede eliminar este gateway porque tiene vínculos, actividad o historial asociado. El historial se conserva.",
+        });
+      }
+    }
+    await connection.query("DELETE FROM gateway WHERE id=?", [gatewayId]);
+    await connection.commit();
+    return res.json({ schema_version: 1, gateway_id: gatewayId, deleted: true });
+  } catch (error) {
+    await connection.rollback();
+    console.error("No fue posible eliminar el gateway:", error.message);
+    return res.status(500).json({ error: "No fue posible eliminar el gateway" });
+  } finally {
+    connection.release();
+  }
+});
+
 router.patch("/v1/gateways/:gateway_id", verificarToken, async (req, res) => {
   const gatewayId = Number(req.params.gateway_id);
   const nombre = typeof req.body.nombre === "string" ? req.body.nombre.trim() : "";

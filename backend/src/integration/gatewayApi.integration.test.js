@@ -79,6 +79,8 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   const createdNodeIdentity = await request(`/api/dispositivos/nodos/${createdNode.body.id}/configuracion`, { headers: adminHeaders });
   assert.equal(Number(createdNodeIdentity.body.firmware_node_id), 73101);
   assert.equal(createdNodeIdentity.body.mac_address, "02:AA:BB:CC:DD:01");
+  const deleteEmptyNode = await request(`/api/dispositivos/${createdNode.body.id}`, { method: "DELETE", headers: adminHeaders });
+  assert.equal(deleteEmptyNode.status, 200, "an unused node with no related records can be deleted");
   const invalidFirmwareNodeId = await request("/api/dispositivos/nodos", { method: "POST", headers: adminHeaders, body: {
     nombre: "Nodo con ID inválido", estado: "OPERATIVO", firmware_node_id: 4294967296,
     ubicacion: { ubicacion_id: physicalLocationId, largo: 1, ancho: 1, altura: 1 },
@@ -118,6 +120,15 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(registeredGateway.status, 201);
   assert.equal(registeredGateway.body.api_base_url, "http://gateway-api.lan/api");
   assert.ok(registeredGateway.body.api_key, "gateway registration returns its one-time credential");
+  const emptyGateway = await request("/api/gateway/v1/gateways", { method: "POST", headers: adminHeaders, body: {
+    nombre: "gateway vacío para eliminar", ubicacion_id: physicalLocationId,
+  } });
+  assert.equal(emptyGateway.status, 201);
+  const deletedEmptyGateway = await request(`/api/gateway/v1/gateways/${emptyGateway.body.gateway_id}`, { method: "DELETE", headers: adminHeaders });
+  assert.equal(deletedEmptyGateway.status, 200, "an unused gateway can be removed completely");
+  assert.equal(deletedEmptyGateway.body.deleted, true);
+  const gatewaysAfterDelete = await request("/api/gateway/v1/gateways", { headers: adminHeaders });
+  assert.ok(!gatewaysAfterDelete.body.gateways.some((item) => Number(item.gateway_id) === Number(emptyGateway.body.gateway_id)));
   const missingPhysicalLocation = await request("/api/gateway/v1/gateways", { method: "POST", headers: adminHeaders, body: {
     nombre: "gateway with invalid location", ubicacion_id: 4294967295,
   } });
@@ -644,4 +655,8 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
     VALUES (?,?,?,?)`, [gatewayId, Number(eleventhNode.insertId), 72010, "02:00:00:00:01:0A"]);
   const legacyOverCapacityManifest = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });
   assert.equal(legacyOverCapacityManifest.status, 409, "manifest fails closed if legacy data already exceeds gateway capacity");
+  const protectedNodeDelete = await request(`/api/dispositivos/${nodeId}`, { method: "DELETE", headers: adminHeaders });
+  assert.equal(protectedNodeDelete.status, 409, "a node with assignment, readings, or related records is preserved");
+  const protectedGatewayDelete = await request(`/api/gateway/v1/gateways/${gatewayId}`, { method: "DELETE", headers: adminHeaders });
+  assert.equal(protectedGatewayDelete.status, 409, "a gateway with assignments and history is preserved");
 });
