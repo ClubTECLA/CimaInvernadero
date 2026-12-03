@@ -35,7 +35,7 @@ describe("botón para restablecer filtros del historial", () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  test("mantiene el botón visible y limpia por completo el periodo seleccionado", async () => {
+  test("oculta el botón después de limpiar el periodo y los demás filtros", async () => {
     render(<Datos />);
     const fechaInicio = await screen.findByRole("textbox", { name: /Fecha y hora inicial/ });
     const fechaFin = screen.getByRole("textbox", { name: /Fecha y hora final/ });
@@ -50,7 +50,7 @@ describe("botón para restablecer filtros del historial", () => {
     expect(await screen.findByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Limpiar filtros" }));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Limpiar filtros" })).not.toBeInTheDocument());
     expect(fechaInicio).toHaveValue("");
     expect(fechaFin).toHaveValue("");
     await waitFor(() => {
@@ -60,6 +60,9 @@ describe("botón para restablecer filtros del historial", () => {
       });
       expect(consultaSinFechas).toBe(true);
     });
+
+    fireEvent.change(fechaInicio, { target: { value: "02/12/2026 09:15" } });
+    expect(await screen.findByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument();
   });
 
   test("mantiene el botón visible si se filtra por nodo y después de restaurarlo", async () => {
@@ -70,7 +73,7 @@ describe("botón para restablecer filtros del historial", () => {
     expect(await screen.findByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Limpiar filtros" }));
 
-    await waitFor(() => expect(screen.getByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Limpiar filtros" })).not.toBeInTheDocument());
     expect(nodo).toHaveValue("");
     expect(screen.getByRole("textbox", { name: /Fecha y hora inicial/ })).toHaveValue("");
     expect(screen.getByRole("textbox", { name: /Fecha y hora final/ })).toHaveValue("");

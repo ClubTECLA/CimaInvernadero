@@ -63,6 +63,9 @@ function Datos() {
   const [filtroUbicacion, setFiltroUbicacion] = useState(ubicacionId);
   const [filtroFechaFin, setFiltroFechaFin] = useState(fechasPredeterminadas.fin);
   const [filtroFechaInicio, setFiltroFechaInicio] = useState(fechasPredeterminadas.inicio);
+  const hayFiltrosParaLimpiar = Boolean(
+    filtroDispositivo || filtroTipoDato || filtroZona || filtroFechaInicio || filtroFechaFin,
+  );
   const zonasDeUbicacion = zonas.filter((zona) => !filtroUbicacion || String(zona.ubicacion_id) === String(filtroUbicacion));
   const idsZonasDeUbicacion = new Set(zonasDeUbicacion.map((zona) => String(zona.id)));
   const dispositivosDeUbicacion = dispositivos.filter((dispositivo) => !filtroUbicacion || idsZonasDeUbicacion.has(String(dispositivo.zona_id)));
@@ -292,7 +295,9 @@ function Datos() {
         {filtrosCargados && <Container className="filter-section data-page-section card-component">
           <div className="filter-section-title">
             <h2>Filtros de búsqueda</h2>
-            <button className="filter-reset-button" onClick={reiniciarFiltros}>Limpiar filtros</button>
+            {hayFiltrosParaLimpiar && (
+              <button className="filter-reset-button" onClick={reiniciarFiltros}>Limpiar filtros</button>
+            )}
           </div>
           <Row className="filter-fields-row">
             <Col className="filter">
