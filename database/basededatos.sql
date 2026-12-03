@@ -120,6 +120,8 @@ CREATE TABLE IF NOT EXISTS dispositivo (
     ),
 
     nombre VARCHAR(255),
+    firmware_node_id INT UNSIGNED NULL,
+    mac_address VARCHAR(17) NULL,
 
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     intervalo_lectura_segundos INT NULL,
@@ -131,6 +133,9 @@ CREATE TABLE IF NOT EXISTS dispositivo (
     updated_at DATETIME
         DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP,
+
+    UNIQUE KEY uq_dispositivo_firmware_node_id (firmware_node_id),
+    UNIQUE KEY uq_dispositivo_mac_address (mac_address),
 
     CONSTRAINT fk_dispositivo_specs
         FOREIGN KEY (specs_id)

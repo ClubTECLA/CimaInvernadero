@@ -506,6 +506,7 @@ export async function migrate() {
 
     const camposNodo = [
       ["descripcion", "VARCHAR(500) NULL"], ["image_path", "VARCHAR(255) NULL"],
+      ["firmware_node_id", "INT UNSIGNED NULL"],
       ["mac_address", "VARCHAR(17) NULL"],
       ["tipo_alimentacion", "ENUM('BATERIA','CORRIENTE_DIRECTA') NOT NULL DEFAULT 'BATERIA'"],
       ["bateria_quimica", "VARCHAR(80) NULL"], ["bateria_capacidad_mah", "DECIMAL(10,2) NULL"],
@@ -529,6 +530,19 @@ export async function migrate() {
     `);
     if (!indiceMac.length) {
       await connection.query("ALTER TABLE dispositivo ADD UNIQUE KEY uq_dispositivo_mac_address (mac_address)");
+    }
+
+    // Conserva en la ficha del nodo la identidad que ya quedó registrada en
+    // asignaciones activas, sin reemplazar valores que un administrador haya guardado.
+    await connection.query(`UPDATE dispositivo d
+      JOIN gateway_node_assignment a ON a.dispositivo_id=d.id AND a.activo=1
+      SET d.firmware_node_id=COALESCE(d.firmware_node_id,a.firmware_node_id),
+          d.mac_address=COALESCE(d.mac_address,a.mac_address)
+      WHERE d.firmware_node_id IS NULL OR d.mac_address IS NULL`);
+    const [indiceFirmwareNodo] = await connection.query(`SELECT INDEX_NAME FROM information_schema.STATISTICS
+      WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='dispositivo' AND INDEX_NAME='uq_dispositivo_firmware_node_id'`);
+    if (!indiceFirmwareNodo.length) {
+      await connection.query("ALTER TABLE dispositivo ADD UNIQUE KEY uq_dispositivo_firmware_node_id (firmware_node_id)");
     }
 
     await connection.commit();

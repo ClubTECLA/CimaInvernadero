@@ -253,8 +253,12 @@ router.put("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
   try {
     await connection.beginTransaction();
     const [gateway] = await connection.query("SELECT id FROM gateway WHERE id=? AND activo=1 FOR UPDATE", [gatewayId]);
-    const [node] = await connection.query("SELECT id FROM dispositivo WHERE id=? FOR UPDATE", [nodeId]);
+    const [node] = await connection.query("SELECT id,firmware_node_id,mac_address FROM dispositivo WHERE id=? FOR UPDATE", [nodeId]);
     if (!gateway.length || !node.length) { await connection.rollback(); return res.status(404).json({ error: "No se encontró el gateway o nodo indicado" }); }
+    if (Number(node[0].firmware_node_id) !== firmwareNodeId || node[0].mac_address !== mac) {
+      await connection.rollback();
+      return res.status(409).json({ error: "El ID de placa y la MAC deben coincidir con los datos guardados en la ficha del nodo. Revise esa ficha antes de vincular." });
+    }
     const [currentNodeAssignment] = await connection.query(`SELECT id,gateway_id,firmware_node_id,mac_address FROM gateway_node_assignment
       WHERE dispositivo_id=? AND activo=1 LIMIT 1 FOR UPDATE`, [nodeId]);
     if (currentNodeAssignment.length) {

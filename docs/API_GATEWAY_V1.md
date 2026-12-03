@@ -53,7 +53,9 @@ Descubrimiento no vinculante: `POST /api/gateway/v1/discovery/candidates` (auth 
 
 ### Asignar nodo al gateway
 
-`PUT /api/gateway/v1/gateways/{gateway_id}/nodes` (Bearer usuario). La pantalla puede usar un candidato observado o permitir registro manual cuando ya se leyó/verificó la MAC de la placa; en ambos casos requiere confirmación explícita del dispositivo SQL.
+`PUT /api/gateway/v1/gateways/{gateway_id}/nodes` (Bearer usuario). El `firmware_node_id` y la `mac_address` se guardan primero en la ficha administrativa del nodo (`dispositivo`) y se consultan desde ahí al vincular. Si el gateway detectó un candidato, la interfaz compara ambos valores con los de la ficha y exige coincidencia y confirmación explícita del nodo SQL. La API rechaza identidades que no coincidan con la ficha; no actualiza automáticamente el nodo a partir de una observación de radio. Ambos campos son opcionales durante el alta del nodo, pero obligatorios para vincularlo. MAC no es autenticación.
+
+La ruta autenticada `GET /api/dispositivos/nodos/{nodo_id}/configuracion` devuelve `firmware_node_id` y `mac_address` para edición/vinculación. El listado público de nodos no expone estos identificadores administrativos. `POST /api/dispositivos/nodos` y `PATCH /api/dispositivos/nodos/{nodo_id}` aceptan ambos campos; los IDs de placa y las MAC no se pueden repetir entre nodos.
 
 ```json
 {"nodo_id":42,"firmware_node_id":70001,"mac_address":"24:6F:28:AA:BB:CC","management_poll_interval_seconds":600}

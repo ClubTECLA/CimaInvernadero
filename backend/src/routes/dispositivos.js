@@ -85,7 +85,7 @@ const router = Router();
 router.get("/nodos/:id/configuracion", verificarToken, async (req, res) => {
   try {
     const [rows] = await pool.query(
-      "SELECT id, mac_address FROM dispositivo WHERE id = ?",
+      "SELECT id, firmware_node_id, mac_address FROM dispositivo WHERE id = ?",
       [req.params.id],
     );
     if (!rows.length) return res.status(404).json({ error: "Nodo no encontrado" });
@@ -622,11 +622,13 @@ router.post("/nodos", verificarToken, async (req, res) => {
     bateria_capacidad_mah = null,
     ubicacion,
     image_path,
+    firmware_node_id,
     mac_address,
   } = req.body;
   const coordenadas = validarUbicacion(ubicacion);
   const rutaImagen = validarRutaImagen(image_path);
   const macAddress = normalizarMacAddress(mac_address);
+  const firmwareNodeId = firmware_node_id === undefined ? undefined : (firmware_node_id === null || firmware_node_id === "" ? null : Number(firmware_node_id));
   if (!nombre?.trim() || !estado || !coordenadas) {
     return res.status(400).json({
       error: "Nombre, estado y una ubicación válida son requeridos",
@@ -650,6 +652,9 @@ router.post("/nodos", verificarToken, async (req, res) => {
   if (mac_address !== undefined && macAddress === undefined) {
     return res.status(400).json({ error: "La dirección MAC debe tener 12 caracteres hexadecimales" });
   }
+  if (firmware_node_id !== undefined && firmwareNodeId !== null && (!Number.isInteger(firmwareNodeId) || firmwareNodeId < 1 || firmwareNodeId > 4294967295)) {
+    return res.status(400).json({ error: "El ID de placa debe ser un entero entre 1 y 4294967295" });
+  }
 
   const connection = await pool.getConnection();
   try {
@@ -662,6 +667,13 @@ router.post("/nodos", verificarToken, async (req, res) => {
       if (macDuplicada.length) {
         await connection.rollback();
         return res.status(409).json({ error: `Esa dirección MAC ya está asignada al nodo ${macDuplicada[0].nombre || macDuplicada[0].id}` });
+      }
+    }
+    if (firmwareNodeId) {
+      const [firmwareDuplicado] = await connection.query("SELECT id, nombre FROM dispositivo WHERE firmware_node_id = ? LIMIT 1", [firmwareNodeId]);
+      if (firmwareDuplicado.length) {
+        await connection.rollback();
+        return res.status(409).json({ error: `Ese ID de placa ya está registrado en el nodo ${firmwareDuplicado[0].nombre || firmwareDuplicado[0].id}` });
       }
     }
     const zona = await buscarZonaPorUbicacion(connection, coordenadas);
@@ -694,8 +706,8 @@ router.post("/nodos", verificarToken, async (req, res) => {
     const [result] = await connection.query(
       `INSERT INTO dispositivo
        (specs_id, zona_id, tipo_id, estado, proposito_id, nombre, descripcion, image_path, tipo_alimentacion,
-        bateria_quimica, bateria_capacidad_mah, bateria_porcentaje, bateria_actualizada_at, mac_address)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        bateria_quimica, bateria_capacidad_mah, bateria_porcentaje, bateria_actualizada_at, firmware_node_id, mac_address)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         ubicacionGuardada.insertId,
         zona?.id ?? null,
@@ -710,6 +722,7 @@ router.post("/nodos", verificarToken, async (req, res) => {
         tipo_alimentacion === "BATERIA" && bateria_capacidad_mah !== "" ? bateria_capacidad_mah : null,
         null,
         null,
+        firmwareNodeId ?? null,
         macAddress,
       ],
     );
@@ -721,6 +734,7 @@ router.post("/nodos", verificarToken, async (req, res) => {
     });
   } catch (error) {
     await connection.rollback();
+    if (error.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "El ID de placa o la dirección MAC ya están registrados en otro nodo" });
     console.error("Error al registrar nodo:", error.message);
     res.status(500).json({ error: "Error al registrar el nodo" });
   } finally {
@@ -741,6 +755,7 @@ router.patch("/nodos/:id", verificarToken, async (req, res) => {
     bateria_capacidad_mah,
     ubicacion,
     image_path,
+    firmware_node_id,
     mac_address,
   } = req.body;
   const coordenadas = ubicacion === undefined ? undefined : validarUbicacion(ubicacion);
@@ -748,6 +763,7 @@ router.patch("/nodos/:id", verificarToken, async (req, res) => {
     ? validarRutaImagen(image_path)
     : undefined;
   const macAddress = normalizarMacAddress(mac_address);
+  const firmwareNodeId = firmware_node_id === undefined ? undefined : (firmware_node_id === null || firmware_node_id === "" ? null : Number(firmware_node_id));
 
   if (coordenadas === null) {
     return res.status(400).json({ error: "La ubicación debe incluir coordenadas válidas" });
@@ -770,11 +786,14 @@ router.patch("/nodos/:id", verificarToken, async (req, res) => {
   if (mac_address !== undefined && macAddress === undefined) {
     return res.status(400).json({ error: "La dirección MAC debe tener 12 caracteres hexadecimales" });
   }
+  if (firmware_node_id !== undefined && firmwareNodeId !== null && (!Number.isInteger(firmwareNodeId) || firmwareNodeId < 1 || firmwareNodeId > 4294967295)) {
+    return res.status(400).json({ error: "El ID de placa debe ser un entero entre 1 y 4294967295" });
+  }
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
     const [nodos] = await connection.query(
-      "SELECT specs_id FROM dispositivo WHERE id = ? FOR UPDATE",
+      "SELECT specs_id, firmware_node_id, mac_address FROM dispositivo WHERE id = ? FOR UPDATE",
       [id],
     );
     if (nodos.length === 0) {
@@ -811,6 +830,28 @@ router.patch("/nodos/:id", verificarToken, async (req, res) => {
       }
       campos.push("mac_address = ?");
       valores.push(macAddress);
+    }
+    if (firmware_node_id !== undefined) {
+      if (firmwareNodeId !== null) {
+        const [firmwareDuplicado] = await connection.query("SELECT id FROM dispositivo WHERE firmware_node_id = ? AND id <> ? LIMIT 1", [firmwareNodeId, id]);
+        if (firmwareDuplicado.length) {
+          await connection.rollback();
+          return res.status(409).json({ error: "Ese ID de placa ya está registrado en otro nodo" });
+        }
+      }
+      campos.push("firmware_node_id = ?");
+      valores.push(firmwareNodeId);
+    }
+    if (firmware_node_id !== undefined || mac_address !== undefined) {
+      const [asignacionesActivas] = await connection.query("SELECT firmware_node_id, mac_address FROM gateway_node_assignment WHERE dispositivo_id = ? AND activo = 1 LIMIT 1 FOR UPDATE", [id]);
+      if (asignacionesActivas.length) {
+        const idPlacaActualizado = firmware_node_id === undefined ? nodos[0].firmware_node_id : firmwareNodeId;
+        const macActualizada = mac_address === undefined ? nodos[0].mac_address : macAddress;
+        if (Number(idPlacaActualizado) !== Number(asignacionesActivas[0].firmware_node_id) || macActualizada !== asignacionesActivas[0].mac_address) {
+          await connection.rollback();
+          return res.status(409).json({ error: "Este nodo está vinculado a un gateway. Revoque primero el vínculo para cambiar el ID de placa o la MAC." });
+        }
+      }
     }
     if (tipo_id !== undefined) {
       const [tipos] = await connection.query(
@@ -905,6 +946,7 @@ router.patch("/nodos/:id", verificarToken, async (req, res) => {
     res.json({ message: "Nodo actualizado correctamente" });
   } catch (error) {
     await connection.rollback();
+    if (error.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "El ID de placa o la dirección MAC ya están registrados en otro nodo" });
     console.error("Error al actualizar nodo:", error.message);
     res.status(500).json({ error: "Error al actualizar el nodo" });
   } finally {

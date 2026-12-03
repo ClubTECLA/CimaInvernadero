@@ -10,9 +10,9 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   process.env.JWT_SECRET = process.env.JWT_SECRET || "isolated-gateway-integration-test-secret";
   process.env.GATEWAY_API_BASE_URL = "http://gateway-api.lan/api";
 
-  const [{ pool }, { migrate }, { seed }, expressModule, jwtModule, gatewayModule, readingsModule] = await Promise.all([
+  const [{ pool }, { migrate }, { seed }, expressModule, jwtModule, gatewayModule, readingsModule, devicesModule] = await Promise.all([
     import("../db.js"), import("../database/migrate.js"), import("../database/seed.js"), import("express"),
-    import("jsonwebtoken"), import("../routes/gatewayCommands.js"), import("../routes/lecturas.js"),
+    import("jsonwebtoken"), import("../routes/gatewayCommands.js"), import("../routes/lecturas.js"), import("../routes/dispositivos.js"),
   ]);
   const express = expressModule.default;
   const jwt = jwtModule.default;
@@ -23,6 +23,7 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   app.use(express.json());
   app.use("/api/gateway", gatewayModule.default);
   app.use("/api/lecturas", readingsModule.default);
+  app.use("/api/dispositivos", devicesModule.default);
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve, reject) => { server.once("listening", resolve); server.once("error", reject); });
   t.after(async () => {
@@ -50,6 +51,8 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   const nodeId = Number(nodeRows[0]?.id);
   const node2Id = Number(node2Rows[0]?.id);
   assert.ok(nodeId && node2Id, "seed should create test nodes");
+  await pool.query("UPDATE dispositivo SET firmware_node_id=70001,mac_address='24:6F:28:AA:BB:CC' WHERE id=?", [nodeId]);
+  await pool.query("UPDATE dispositivo SET firmware_node_id=70004,mac_address='24:6F:28:AA:BB:D4' WHERE id=?", [node2Id]);
   const [sensorRows] = await pool.query(`SELECT s.id, s.tipo_dispositivo_id FROM sensor s
     JOIN tipo_dispositivo t ON t.id=s.tipo_dispositivo_id WHERE s.dispositivo_id=? AND t.nombre='DHT22' ORDER BY s.id LIMIT 1`, [nodeId]);
   const sensorId = Number(sensorRows[0]?.id);
@@ -66,6 +69,32 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
     const response = await fetch(`${serverOrigin}${path}`, { method, headers: { ...headers, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: response.status, body: await response.json() };
   }
+
+  const createdNode = await request("/api/dispositivos/nodos", { method: "POST", headers: adminHeaders, body: {
+    nombre: "Nodo identidad integración", estado: "OPERATIVO", firmware_node_id: 73101,
+    mac_address: "02:AA:BB:CC:DD:01",
+    ubicacion: { ubicacion_id: physicalLocationId, largo: 1, ancho: 1, altura: 1 },
+  } });
+  assert.equal(createdNode.status, 201, "node registration stores its board ID and radio MAC");
+  const createdNodeIdentity = await request(`/api/dispositivos/nodos/${createdNode.body.id}/configuracion`, { headers: adminHeaders });
+  assert.equal(Number(createdNodeIdentity.body.firmware_node_id), 73101);
+  assert.equal(createdNodeIdentity.body.mac_address, "02:AA:BB:CC:DD:01");
+  const invalidFirmwareNodeId = await request("/api/dispositivos/nodos", { method: "POST", headers: adminHeaders, body: {
+    nombre: "Nodo con ID inválido", estado: "OPERATIVO", firmware_node_id: 4294967296,
+    ubicacion: { ubicacion_id: physicalLocationId, largo: 1, ancho: 1, altura: 1 },
+  } });
+  assert.equal(invalidFirmwareNodeId.status, 400, "board ID must fit uint32");
+
+  const privateIdentity = await request(`/api/dispositivos/nodos/${nodeId}/configuracion`, { headers: adminHeaders });
+  assert.equal(privateIdentity.status, 200);
+  assert.equal(Number(privateIdentity.body.firmware_node_id), 70001);
+  assert.equal(privateIdentity.body.mac_address, "24:6F:28:AA:BB:CC");
+  const hiddenIdentity = await request(`/api/dispositivos/nodos/${nodeId}/configuracion`);
+  assert.equal(hiddenIdentity.status, 401, "node hardware identity remains private to an authenticated user");
+  const duplicateBoardId = await request(`/api/dispositivos/nodos/${node2Id}`, { method: "PATCH", headers: adminHeaders, body: {
+    firmware_node_id: 70001,
+  } });
+  assert.equal(duplicateBoardId.status, 409, "one board ID cannot be stored on two node profiles");
 
   const configuredApiBaseUrl = process.env.GATEWAY_API_BASE_URL;
   const [[gatewayCountBeforeMissingUrl]] = await pool.query("SELECT COUNT(*) AS total FROM gateway");
@@ -134,6 +163,11 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
     nodo_id: nodeId, firmware_node_id: 70001, mac_address: "01:00:5E:00:00:01", management_poll_interval_seconds: 600,
   } });
   assert.equal(invalidMacAssignment.status, 400, "multicast MAC addresses cannot poison a gateway manifest");
+  const unregisteredIdentity = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
+    nodo_id: nodeId, firmware_node_id: 70001, mac_address: "24:6F:28:AA:BB:CE", management_poll_interval_seconds: 600,
+  } });
+  assert.equal(unregisteredIdentity.status, 409, "a radio observation cannot overwrite the node profile identity");
+  assert.match(unregisteredIdentity.body.error, /coincidir con los datos guardados/);
   const assign = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
     nodo_id: nodeId, firmware_node_id: 70001, mac_address: "24:6F:28:AA:BB:CC", management_poll_interval_seconds: 600,
   } });
@@ -147,6 +181,10 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
     nodo_id: nodeId, firmware_node_id: 70001, mac_address: "24:6F:28:AA:BB:CE", management_poll_interval_seconds: 600,
   } });
   assert.equal(changedIdentityWithoutRevoke.status, 409, "changing a live MAC requires explicit revocation first");
+  const profileIdentityChange = await request(`/api/dispositivos/nodos/${nodeId}`, { method: "PATCH", headers: adminHeaders, body: {
+    mac_address: "24:6F:28:AA:BB:CE",
+  } });
+  assert.equal(profileIdentityChange.status, 409, "a linked node profile cannot drift from its active gateway assignment");
   const [[revisionAfterAssignment]] = await pool.query("SELECT config_revision FROM dispositivo WHERE id=?", [nodeId]);
   assert.equal(Number(revisionAfterAssignment.config_revision), Number(revisionBeforeAssignment.config_revision), "assignment mutation must not advance command config revision");
   const conflict = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
@@ -160,7 +198,7 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   const [[node2Assignment]] = await pool.query("SELECT COUNT(*) AS total FROM gateway_node_assignment WHERE dispositivo_id=? AND activo=1", [node2Id]);
   assert.equal(Number(node2Assignment.total), 0, "conflict rolls back without partial assignment");
   const moveWithoutRevocation = await request(`/api/gateway/v1/gateways/${registeredGateway.body.gateway_id}/nodes`, { method: "PUT", headers: adminHeaders, body: {
-    nodo_id: nodeId, firmware_node_id: 70003, mac_address: "24:6F:28:AA:BB:CF", management_poll_interval_seconds: 600,
+    nodo_id: nodeId, firmware_node_id: 70001, mac_address: "24:6F:28:AA:BB:CC", management_poll_interval_seconds: 600,
   } });
   assert.equal(moveWithoutRevocation.status, 409, "moving a node requires explicitly revoking its active gateway assignment first");
   const [[activeNodeAssignment]] = await pool.query("SELECT gateway_id,firmware_node_id FROM gateway_node_assignment WHERE dispositivo_id=? AND activo=1", [nodeId]);
@@ -560,6 +598,10 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(Number(assignmentHistory.activo), 0);
   assert.ok(assignmentHistory.vigente_hasta);
 
+  const updateIdentityAfterRevoke = await request(`/api/dispositivos/nodos/${nodeId}`, { method: "PATCH", headers: adminHeaders, body: {
+    firmware_node_id: 70010, mac_address: "24:6F:28:AA:BB:FE",
+  } });
+  assert.equal(updateIdentityAfterRevoke.status, 200, "hardware identity can be changed after explicit gateway revocation");
   const restoreNodeAssignment = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
     nodo_id: nodeId, firmware_node_id: 70010, mac_address: "24:6F:28:AA:BB:FE", management_poll_interval_seconds: 600,
   } });
@@ -577,21 +619,23 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   const [[nodeTemplate]] = await pool.query("SELECT proposito_id FROM dispositivo WHERE id=?", [nodeId]);
   const capacityNodeIds = [];
   for (let index = 1; index <= 9; index += 1) {
-    const [newNode] = await pool.query(`INSERT INTO dispositivo (specs_id,zona_id,tipo_id,estado,proposito_id,nombre)
-      VALUES (NULL,NULL,NULL,'OPERATIVO',?,?)`, [nodeTemplate.proposito_id, `Gateway capacity test node ${index}`]);
+    const firmwareId = 72000 + index;
+    const mac = `02:00:00:00:01:${index.toString(16).padStart(2, "0")}`;
+    const [newNode] = await pool.query(`INSERT INTO dispositivo (specs_id,zona_id,tipo_id,estado,proposito_id,nombre,firmware_node_id,mac_address)
+      VALUES (NULL,NULL,NULL,'OPERATIVO',?,?,?,?)`, [nodeTemplate.proposito_id, `Gateway capacity test node ${index}`, firmwareId, mac]);
     const newNodeId = Number(newNode.insertId);
     capacityNodeIds.push(newNodeId);
     const assigned = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
-      nodo_id: newNodeId, firmware_node_id: 72000 + index,
-      mac_address: `02:00:00:00:01:${index.toString(16).padStart(2, "0")}`, management_poll_interval_seconds: 600,
+      nodo_id: newNodeId, firmware_node_id: firmwareId,
+      mac_address: mac, management_poll_interval_seconds: 600,
     } });
     assert.equal(assigned.status, 201, `gateway accepts node ${index} while the total remains within its 10-node firmware limit`);
   }
   const manifestAtCapacity = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });
   assert.equal(manifestAtCapacity.status, 200);
   assert.equal(manifestAtCapacity.body.nodes.length, 10);
-  const [eleventhNode] = await pool.query(`INSERT INTO dispositivo (specs_id,zona_id,tipo_id,estado,proposito_id,nombre)
-    VALUES (NULL,NULL,NULL,'OPERATIVO',?,?)`, [nodeTemplate.proposito_id, "Gateway capacity test node 11"]);
+  const [eleventhNode] = await pool.query(`INSERT INTO dispositivo (specs_id,zona_id,tipo_id,estado,proposito_id,nombre,firmware_node_id,mac_address)
+    VALUES (NULL,NULL,NULL,'OPERATIVO',?,?,?,?)`, [nodeTemplate.proposito_id, "Gateway capacity test node 11", 72010, "02:00:00:00:01:0A"]);
   const overCapacityAssignment = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
     nodo_id: Number(eleventhNode.insertId), firmware_node_id: 72010, mac_address: "02:00:00:00:01:0A", management_poll_interval_seconds: 600,
   } });
