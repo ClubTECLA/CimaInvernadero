@@ -545,7 +545,7 @@ body {
 .device-status-filter,
 .page-size-control select {
   border-color: var(--ui-border-strong);
-  background: var(--ui-surface-raised);
+  background-color: var(--ui-surface-raised);
   color: var(--ui-text);
 }
 
