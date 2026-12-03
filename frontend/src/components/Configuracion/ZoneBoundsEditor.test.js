@@ -54,6 +54,7 @@ describe("límites de zona dibujados en el plano", () => {
     canvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 300, height: 200 });
 
     fireEvent(canvas, pointerEvent("pointerdown", { pointerId: 1, isPrimary: true, button: 0, clientX: 160, clientY: 120 }));
+    expect(container.querySelector(".zone-bounds-draft")).not.toBeInTheDocument();
     fireEvent(canvas, pointerEvent("pointermove", { pointerId: 1, clientX: 40, clientY: 40 }));
 
     const draft = container.querySelector(".zone-bounds-draft");
@@ -67,6 +68,23 @@ describe("límites de zona dibujados en el plano", () => {
       ancho_inicio: "0.50",
       ancho_fin: "2.50",
     });
+  });
+
+  test("coloca los límites guardados en su ubicación proporcional del plano", () => {
+    const { container } = render(
+      <ZoneBoundsEditor
+        dimensions={{ largo: 9.7, ancho: 6.72 }}
+        zones={[]}
+        values={{ largo_inicio: "7.08", largo_fin: "9.70", ancho_inicio: "3.60", ancho_fin: "6.72" }}
+        onChange={jest.fn()}
+      />,
+    );
+
+    const draft = container.querySelector(".zone-bounds-draft");
+    expect(Number.parseFloat(draft.style.left)).toBeCloseTo(72.99, 2);
+    expect(Number.parseFloat(draft.style.top)).toBeCloseTo(53.57, 2);
+    expect(Number.parseFloat(draft.style.width)).toBeCloseTo(27.01, 2);
+    expect(Number.parseFloat(draft.style.height)).toBeCloseTo(46.43, 2);
   });
 
   test("muestra las zonas ya delimitadas y excluye la que se está editando", () => {

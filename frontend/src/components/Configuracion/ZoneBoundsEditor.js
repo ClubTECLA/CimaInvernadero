@@ -48,7 +48,7 @@ function ZoneBoundsEditor({ dimensions, zones, excludedZoneId, values, onChange,
     event.currentTarget.setPointerCapture?.(event.pointerId);
     dragStart.current = { point, pointerId: event.pointerId };
     setDragLimits(null);
-    setDragPreview({ left: point.left, top: point.top, width: 0, height: 0 });
+    setDragPreview({ left: `${point.left}%`, top: `${point.top}%`, width: "0%", height: "0%" });
   }
 
   function moveDrawing(event) {
@@ -59,10 +59,10 @@ function ZoneBoundsEditor({ dimensions, zones, excludedZoneId, values, onChange,
     const limits = limitesRectanguloDesdePuntos(start, point);
     setDragLimits(limits);
     setDragPreview({
-      left: Math.min(start.left, point.left),
-      top: Math.min(start.top, point.top),
-      width: Math.abs(start.left - point.left),
-      height: Math.abs(start.top - point.top),
+      left: `${Math.min(start.left, point.left)}%`,
+      top: `${Math.min(start.top, point.top)}%`,
+      width: `${Math.abs(start.left - point.left)}%`,
+      height: `${Math.abs(start.top - point.top)}%`,
     });
   }
 
@@ -84,7 +84,9 @@ function ZoneBoundsEditor({ dimensions, zones, excludedZoneId, values, onChange,
     setDragLimits(null);
   }
 
-  const previewRectangle = dragPreview || (() => {
+  const previewRectangle = dragPreview
+    ? (Number.parseFloat(dragPreview.width) > 0 && Number.parseFloat(dragPreview.height) > 0 ? dragPreview : null)
+    : (() => {
     if (!hasDimensions || Object.values(values).some((value) => value === "" || !Number.isFinite(Number(value)))) return null;
     const x0 = Number(values.largo_inicio);
     const x1 = Number(values.largo_fin);
@@ -92,10 +94,10 @@ function ZoneBoundsEditor({ dimensions, zones, excludedZoneId, values, onChange,
     const y1 = Number(values.ancho_fin);
     if (x0 < 0 || y0 < 0 || x1 <= x0 || y1 <= y0 || x1 > siteLength || y1 > siteWidth) return null;
     return {
-      left: (x0 / siteLength) * 100,
-      top: (y0 / siteWidth) * 100,
-      width: ((x1 - x0) / siteLength) * 100,
-      height: ((y1 - y0) / siteWidth) * 100,
+      left: `${(x0 / siteLength) * 100}%`,
+      top: `${(y0 / siteWidth) * 100}%`,
+      width: `${((x1 - x0) / siteLength) * 100}%`,
+      height: `${((y1 - y0) / siteWidth) * 100}%`,
     };
   })();
 

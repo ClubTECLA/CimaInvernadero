@@ -101,11 +101,10 @@ function TiposForm({ show, onHide, onGuardado, componente }) {
               if (e.target.value !== "SENSOR") setTiposDatoSeleccionados([]);
             }}
           >
-            <option value="NODO">Nodo de comunicación</option>
             <option value="SENSOR">Sensor</option>
             <option value="ACTUADOR">Actuador</option>
           </select>
-          <small className="form-text">Define el papel que tendrá este dispositivo dentro del sistema.</small>
+          <small className="form-text">Elija si el componente es un sensor o un actuador.</small>
         </div>
 
         <div className="form-group mb-3">
@@ -116,9 +115,9 @@ function TiposForm({ show, onHide, onGuardado, componente }) {
             className="form-control"
             value={nombre}
             onChange={(e) => setNombre(e.target.value)}
-            placeholder={categoria === "SENSOR" ? "Ej: DHT11" : categoria === "ACTUADOR" ? "Ej: Bomba de riego" : "Ej: Nodo ESP32"}
+            placeholder={categoria === "SENSOR" ? "Ej: DHT22" : "Ej: Bomba de riego"}
           />
-          <small className="form-text">Use un nombre breve para identificarlo al asignarlo a un nodo.</small>
+          <small className="form-text">Use un nombre breve para identificar el componente al instalarlo en un nodo.</small>
         </div>
 
         {categoria === "SENSOR" && (

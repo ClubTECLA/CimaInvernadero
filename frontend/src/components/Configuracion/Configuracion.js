@@ -113,6 +113,7 @@ function Configuracion() {
   const zonasPagina = obtenerPaginaZonas(zonasVisibles, paginaZonas);
   const tiposDispositivoFiltrados = tipos.filter((tipo) => {
     const categoria = String(tipo.categoria || "SENSOR").toUpperCase();
+    if (categoria === "NODO") return false;
     const nombreCoincide = normalizarTextoFiltro(tipo.nombre).includes(normalizarTextoFiltro(busquedaDispositivo));
     const categoriaCoincide = !categoriaDispositivo || categoria === categoriaDispositivo;
     const datoCoincide = !datoDispositivo || (categoria === "SENSOR" && (tipo.tipo_dato_ids || []).some((id) => String(id) === datoDispositivo));
@@ -269,7 +270,6 @@ function Configuracion() {
                       <option value="">Todas las categorías</option>
                       <option value="SENSOR">Sensor</option>
                       <option value="ACTUADOR">Actuador</option>
-                      <option value="NODO">Nodo</option>
                     </select>
                   </label>
                   <label>
@@ -314,7 +314,7 @@ function Configuracion() {
                             <th scope="row" className="catalogo-device-name">{t.nombre}</th>
                             <td>
                               <span className={`catalogo-category catalogo-category-${String(categoria).toLowerCase()}`}>
-                                {categoria === "NODO" ? "Nodo" : categoria === "ACTUADOR" ? "Actuador" : "Sensor"}
+                                {categoria === "ACTUADOR" ? "Actuador" : "Sensor"}
                               </span>
                             </td>
                             <td className="catalogo-device-data">
