@@ -138,12 +138,6 @@
 .gateway-admin select {
   width: 100%;
   min-width: 0;
-  min-height: 2.55rem;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--ui-border-strong);
-  border-radius: 0.6rem;
-  background: var(--ui-surface);
-  color: var(--ui-text);
 }
 
 .gateway-admin button {

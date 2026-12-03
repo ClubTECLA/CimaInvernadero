@@ -8,7 +8,7 @@
 .dispositivos-page .nodes-user-layout {
   display: grid;
   grid-template-columns: minmax(17rem, 0.82fr) minmax(0, 1.8fr);
-  align-items: stretch;
+  align-items: start;
   gap: clamp(1rem, 2vw, 1.5rem);
   margin-top: 1.25rem;
 }
@@ -236,8 +236,8 @@
 .dispositivos-page .node-card-battery-meter.is-medium > span { background: var(--ui-warning); }
 
 .dispositivos-page .actual-display {
-  align-self: stretch;
-  height: 100%;
+  align-self: start;
+  height: auto;
   min-height: 0;
   padding: clamp(1rem, 2vw, 1.5rem);
 }

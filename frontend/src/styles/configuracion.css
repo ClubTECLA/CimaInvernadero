@@ -879,16 +879,7 @@
 .catalogo-device-filters select {
   width: 100%;
   min-width: 0;
-  min-height: 2.65rem;
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--theme-border, #dce9df);
-  border-radius: 0.55rem;
-  background: var(--theme-surface, #fff);
-  color: var(--theme-text, #183c30);
-  font: inherit;
 }
-.catalogo-device-filters input:focus,
-.catalogo-device-filters select:focus { outline: 2px solid var(--theme-accent, #23845a); outline-offset: 1px; }
 .catalogo-device-clear,
 .catalogo-device-pagination nav button {
   min-height: 2.55rem;

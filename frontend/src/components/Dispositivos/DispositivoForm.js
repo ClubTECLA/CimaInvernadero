@@ -62,12 +62,42 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
   const [campoError, setCampoError] = useState(null);
+  const mapaFrameRef = useRef(null);
+  const [mapaRender, setMapaRender] = useState(null);
   const nombreRef = useRef(null);
   const estadoRef = useRef(null);
   const largoRef = useRef(null);
   const anchoRef = useRef(null);
   const alturaRef = useRef(null);
   const errorRef = useRef(null);
+  const mapaProporcion = dimensionesSitio?.largo > 0 && dimensionesSitio?.ancho > 0
+    ? dimensionesSitio.largo / dimensionesSitio.ancho
+    : 4 / 3;
+
+  useEffect(() => {
+    if (!show || !mapaFrameRef.current) return undefined;
+
+    const ajustarMapa = () => {
+      const anchoDisponible = mapaFrameRef.current?.getBoundingClientRect().width || 0;
+      if (!anchoDisponible) return;
+
+      const altoMaximo = Math.min(window.innerHeight * 0.48, 390);
+      const ancho = Math.min(anchoDisponible, altoMaximo * mapaProporcion);
+      const alto = ancho / mapaProporcion;
+      setMapaRender((actual) => actual && Math.abs(actual.ancho - ancho) < 1 && Math.abs(actual.alto - alto) < 1
+        ? actual
+        : { ancho, alto });
+    };
+
+    ajustarMapa();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(ajustarMapa);
+    observer?.observe(mapaFrameRef.current);
+    window.addEventListener("resize", ajustarMapa);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", ajustarMapa);
+    };
+  }, [show, mapaProporcion]);
   const opcionesEstadoNodo = estado?.value === "FALLANDO"
     ? [...estadoOpciones, { value: "FALLANDO", label: "Problemas o fallas (automático)", isDisabled: true }]
     : estado?.value === "SIN INICIALIZAR"
@@ -251,6 +281,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
 
     if (!dimensionesSitio) {
       setError("No se pudieron cargar las medidas del sitio. Inténtalo de nuevo.");
+      enfocarCampo("ubicacion", mapaFrameRef);
       return;
     }
 
@@ -262,10 +293,6 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
     if (campoUbicacionInvalido !== -1) {
       setError("Revise la ubicación marcada. Ingrese un valor válido dentro de las medidas del sitio.");
       enfocarCampo(["largo", "ancho", "altura"][campoUbicacionInvalido], [largoRef, anchoRef, alturaRef][campoUbicacionInvalido]);
-      return;
-    }
-    if (ubicacionFormularioId && !zonaCalculada) {
-      setError("Coloque el marcador dentro de una zona del plano para asociar el nodo con esta ubicación.");
       return;
     }
     setGuardando(true);
@@ -344,10 +371,12 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
           body: JSON.stringify({ image_path: nuevaImagenSubida }),
         }).catch(() => {});
       }
-      setError(error.message || "Error al guardar el dispositivo");
+      setError(error instanceof TypeError
+        ? "No se pudo conectar para guardar el nodo. Revise su conexión e inténtelo de nuevo."
+        : error.message || "No se pudo guardar el nodo. Revise los datos e inténtelo de nuevo.");
       requestAnimationFrame(() => {
         errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-        errorRef.current?.focus();
+        errorRef.current?.focus({ preventScroll: true });
       });
     } finally {
       setGuardando(false);
@@ -388,6 +417,8 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
     event.preventDefault();
     setLargo((actual) => Math.min(dimensionesSitio.largo, Math.max(0, Number(actual || 0) + paso[0])).toFixed(2));
     setAncho((actual) => Math.min(dimensionesSitio.ancho, Math.max(0, Number(actual || 0) + paso[1])).toFixed(2));
+    setError(null);
+    setCampoError(null);
   }
 
   return (
@@ -398,7 +429,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
         </Modal.Title>
       </Modal.Header>
       <Modal.Body>
-        {error && <div ref={errorRef} className="alert alert-danger" role="alert" tabIndex={-1}>{error}</div>}
+        {error && <div ref={errorRef} className="alert alert-danger node-form-error" role="alert" aria-live="assertive" aria-atomic="true" tabIndex={-1}>{error}</div>}
         {nodoPersistidoId && !dispositivo && <div className="alert alert-success py-2">Nodo guardado. Ya puede agregar sus sensores y actuadores.</div>}
         <div className="form-group mb-3">
           <label className="form-label fw-bold">Nombre del nodo *</label>
@@ -461,7 +492,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
           {!dispositivo && <small className="node-state-hint">Al guardarlo aparecerá como “Sin inicializar” hasta recibir la primera comunicación.</small>}
         </div>
 
-        <div className="node-location-card">
+        <div className={`node-location-card${campoError === "ubicacion" ? " location-invalid" : ""}`}>
           <div className="node-location-heading">
             <div>
               <p className="text-muted fw-bold mb-0">Ubicación del nodo *</p>
@@ -474,10 +505,15 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
             </span>
           </div>
           <div className="node-location-layout">
+            <div ref={mapaFrameRef} className="node-location-map-frame" tabIndex={-1}>
             <button
               type="button"
               className={`node-location-map${imagenPlanoCargada ? " has-site-plan" : " is-guide-map"}`}
-              style={{ aspectRatio: dimensionesSitio ? `${dimensionesSitio.largo} / ${dimensionesSitio.ancho}` : "4 / 3" }}
+              style={{
+                aspectRatio: `${mapaProporcion}`,
+                width: mapaRender ? `${mapaRender.ancho}px` : "100%",
+                height: mapaRender ? `${mapaRender.alto}px` : undefined,
+              }}
               onClick={seleccionarPosicionMapa}
               onKeyDown={moverPosicionMapa}
               disabled={!dimensionesSitio}
@@ -497,18 +533,19 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
               </span>
               <span className="node-location-map-marker" style={{ left: `${Number(largo) / (dimensionesSitio?.largo || 1) * 100}%`, top: `${Number(ancho) / (dimensionesSitio?.ancho || 1) * 100}%` }} aria-hidden="true"><span /></span>
             </button>
+            </div>
             <div className="node-coordinate-grid">
             <div>
               <label className="form-label">Desde la entrada (m)</label>
-              <input ref={largoRef} type="number" className={`form-control${campoError === "largo" ? " is-invalid" : ""}`} aria-invalid={campoError === "largo"} value={largo} onChange={(e) => { setLargo(e.target.value); setError(null); if (campoError === "largo") setCampoError(null); }} onWheel={(e) => e.target.blur()} placeholder={dimensionesSitio ? `0 a ${dimensionesSitio.largo}` : "Cargando…"} min="0" max={dimensionesSitio?.largo} step="0.1" disabled={!dimensionesSitio} />
+              <input ref={largoRef} type="number" className={`form-control${campoError === "largo" ? " is-invalid" : ""}`} aria-invalid={campoError === "largo"} value={largo} onChange={(e) => { setLargo(e.target.value); setError(null); if (campoError === "largo" || campoError === "ubicacion") setCampoError(null); }} onWheel={(e) => e.target.blur()} placeholder={dimensionesSitio ? `0 a ${dimensionesSitio.largo}` : "Cargando…"} min="0" max={dimensionesSitio?.largo} step="0.1" disabled={!dimensionesSitio} />
             </div>
             <div>
               <label className="form-label">Desde el lado izquierdo (m)</label>
-              <input ref={anchoRef} type="number" className={`form-control${campoError === "ancho" ? " is-invalid" : ""}`} aria-invalid={campoError === "ancho"} value={ancho} onChange={(e) => { setAncho(e.target.value); setError(null); if (campoError === "ancho") setCampoError(null); }} onWheel={(e) => e.target.blur()} placeholder={dimensionesSitio ? `0 a ${dimensionesSitio.ancho}` : "Cargando…"} min="0" max={dimensionesSitio?.ancho} step="0.1" disabled={!dimensionesSitio} />
+              <input ref={anchoRef} type="number" className={`form-control${campoError === "ancho" ? " is-invalid" : ""}`} aria-invalid={campoError === "ancho"} value={ancho} onChange={(e) => { setAncho(e.target.value); setError(null); if (campoError === "ancho" || campoError === "ubicacion") setCampoError(null); }} onWheel={(e) => e.target.blur()} placeholder={dimensionesSitio ? `0 a ${dimensionesSitio.ancho}` : "Cargando…"} min="0" max={dimensionesSitio?.ancho} step="0.1" disabled={!dimensionesSitio} />
             </div>
             <div>
               <label className="form-label">Desde el suelo (m)</label>
-              <input ref={alturaRef} type="number" className={`form-control${campoError === "altura" ? " is-invalid" : ""}`} aria-invalid={campoError === "altura"} value={altura} onChange={(e) => { setAltura(e.target.value); setError(null); if (campoError === "altura") setCampoError(null); }} onWheel={(e) => e.target.blur()} placeholder={dimensionesSitio ? `0 a ${dimensionesSitio.altura}` : "Cargando…"} min="0" max={dimensionesSitio?.altura} step="0.1" disabled={!dimensionesSitio} />
+              <input ref={alturaRef} type="number" className={`form-control${campoError === "altura" ? " is-invalid" : ""}`} aria-invalid={campoError === "altura"} value={altura} onChange={(e) => { setAltura(e.target.value); setError(null); if (campoError === "altura" || campoError === "ubicacion") setCampoError(null); }} onWheel={(e) => e.target.blur()} placeholder={dimensionesSitio ? `0 a ${dimensionesSitio.altura}` : "Cargando…"} min="0" max={dimensionesSitio?.altura} step="0.1" disabled={!dimensionesSitio} />
             </div>
             </div>
           </div>

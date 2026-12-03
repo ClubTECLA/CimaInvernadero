@@ -34,12 +34,6 @@
 
 .device-status-filter {
   min-width: 11rem;
-  margin-right: 0.6rem;
-  padding: 0.5rem 0.7rem;
-  border: 1px solid #cfe0d5;
-  border-radius: 0.5rem;
-  color: #214438;
-  background: #ffffff;
 }
 
 .add-button:hover {
@@ -253,7 +247,11 @@
   background: linear-gradient(145deg, #fff, #f7fbf8);
 }
 
-.node-location-card { container-type: inline-size; }
+.node-location-card { container: node-location-card / inline-size; }
+.node-location-card.location-invalid {
+  border-color: var(--ui-danger, #b83d45);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-danger, #b83d45) 18%, transparent);
+}
 
 .node-telemetry-card { background: #fff; }
 
@@ -358,10 +356,11 @@
 
 .node-location-map-help { display: block; margin-top: 0.2rem; color: var(--ui-muted, #687b71); font-size: 0.84rem; }
 .node-state-hint { display: block; margin-top: 0.35rem; color: #687b71; }
+.node-location-map-frame { display: grid; width: 100%; min-width: 0; place-items: center; }
 .node-location-map {
   position: relative;
   display: block;
-  width: 100%;
+  max-width: 100%;
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -391,12 +390,12 @@
   .node-coordinate-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-@container (max-width: 42rem) {
+@container node-location-card (width < 42rem) {
   .node-location-layout { grid-template-columns: minmax(0, 1fr); }
-  .node-location-map { max-width: 100%; }
+  .node-coordinate-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@container (max-width: 30rem) {
+@container node-location-card (width < 30rem) {
   .node-coordinate-grid { grid-template-columns: minmax(0, 1fr); }
 }
 

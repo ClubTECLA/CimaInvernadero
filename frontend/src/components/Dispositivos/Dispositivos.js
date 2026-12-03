@@ -193,7 +193,7 @@ function Dispositivos() {
               <label htmlFor="device-status-filter">Estado</label>
               <select
                 id="device-status-filter"
-                className="device-status-filter"
+                className="form-select device-status-filter"
                 value={filtroEstado}
                 onChange={(event) => setFiltroEstado(event.target.value)}
               >

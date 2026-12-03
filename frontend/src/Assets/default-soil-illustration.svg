@@ -1,4 +1,4 @@
-<svg aria-label="Dibujo de una superficie de tierra vista desde arriba" role="img" viewBox="0 0 1200 720" xmlns="http://www.w3.org/2000/svg" style="max-height: 500px" width="1200" height="720">
+<svg aria-label="Dibujo de una superficie de tierra vista desde arriba" role="img" preserveAspectRatio="xMidYMid slice" viewBox="0 0 1200 720" xmlns="http://www.w3.org/2000/svg" width="1200" height="720">
   <rect fill="#76543b" height="720" width="1200"/>
 
   <g stroke-linecap="round" fill="none">

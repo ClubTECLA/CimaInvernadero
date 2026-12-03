@@ -113,8 +113,6 @@
 .home-location-selector > span { display: inline-flex; align-items: center; gap: 0.35rem; }
 .home-location-select-row { display: flex; align-items: center; gap: 0.4rem; }
 .home-location-select-row .form-select { min-width: 0; flex: 1; }
-.home-location-selector .form-select { color: #29473d; border-color: #dce9df; background-color: #f8fbf9; }
-.home-location-selector .form-select:disabled { opacity: 1; color: #29473d; background-color: #f2f7f3; cursor: not-allowed; }
 
 .home-plan-row > [class*="col-"] { display: flex; }
 
