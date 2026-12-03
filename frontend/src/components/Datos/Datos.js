@@ -182,8 +182,8 @@ function Datos() {
     setFiltroDispositivo("");
     setFiltroTipoDato("");
     setFiltroZona("");
-    setFiltroFechaInicio(fechasPredeterminadas.inicio);
-    setFiltroFechaFin(fechasPredeterminadas.fin);
+    setFiltroFechaInicio("");
+    setFiltroFechaFin("");
   }
 
   function generarBotonesPagina() {

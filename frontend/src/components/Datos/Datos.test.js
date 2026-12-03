@@ -35,7 +35,7 @@ describe("botón para restablecer filtros del historial", () => {
 
   afterEach(() => jest.restoreAllMocks());
 
-  test("mantiene el botón visible en el periodo predeterminado y restaura las últimas 24 horas", async () => {
+  test("mantiene el botón visible y limpia por completo el periodo seleccionado", async () => {
     render(<Datos />);
     const fechaInicio = await screen.findByRole("textbox", { name: /Fecha y hora inicial/ });
     const fechaFin = screen.getByRole("textbox", { name: /Fecha y hora final/ });
@@ -51,8 +51,15 @@ describe("botón para restablecer filtros del historial", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Limpiar filtros" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument());
-    expect(fechaInicio).toHaveValue(inicioPredeterminado);
-    expect(fechaFin).toHaveValue(finPredeterminado);
+    expect(fechaInicio).toHaveValue("");
+    expect(fechaFin).toHaveValue("");
+    await waitFor(() => {
+      const consultaSinFechas = global.fetch.mock.calls.some(([url]) => {
+        const consulta = String(url);
+        return consulta.includes("/api/lecturas?") && !consulta.includes("fecha_inicio=") && !consulta.includes("fecha_fin=");
+      });
+      expect(consultaSinFechas).toBe(true);
+    });
   });
 
   test("mantiene el botón visible si se filtra por nodo y después de restaurarlo", async () => {
@@ -65,5 +72,7 @@ describe("botón para restablecer filtros del historial", () => {
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument());
     expect(nodo).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: /Fecha y hora inicial/ })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: /Fecha y hora final/ })).toHaveValue("");
   });
 });
