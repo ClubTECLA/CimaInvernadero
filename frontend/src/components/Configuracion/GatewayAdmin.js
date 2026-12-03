@@ -6,6 +6,8 @@ import "../../styles/gateway-admin.css";
 
 const gatewayApi = `${API_URL}/api/gateway/v1`;
 
+function normalizeMac(value) { return String(value || "").replace(/[:-]/g, "").toUpperCase(); }
+
 async function gatewayJson(url, options) {
   let response;
   try {
@@ -90,8 +92,9 @@ export default function GatewayAdmin() {
   const [gatewayLocationId, setGatewayLocationId] = useState("");
   const [gatewayPhysicalReference, setGatewayPhysicalReference] = useState("");
   const [manualSqlNodeId, setManualSqlNodeId] = useState("");
-  const [manualFirmwareNodeId, setManualFirmwareNodeId] = useState("");
-  const [manualMacAddress, setManualMacAddress] = useState("");
+  const [registeredIdentity, setRegisteredIdentity] = useState(null);
+  const [identityLoading, setIdentityLoading] = useState(false);
+  const [identityError, setIdentityError] = useState("");
   const [oneTimeKey, setOneTimeKey] = useState(null);
   const [credentialCopyStatus, setCredentialCopyStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -103,6 +106,31 @@ export default function GatewayAdmin() {
   const nodesWithLocation = useMemo(() => nodes.filter((node) => node.ubicacion_id), [nodes]);
   const selectedCandidate = candidates.find((item) => `${item.firmware_node_id}:${item.mac_address}` === selectedCandidateKey);
   const selectedGateway = activeGateways.find((item) => String(item.gateway_id) === String(gatewayId));
+  const identityNodeId = selectedCandidate ? sqlNodeId : manualSqlNodeId;
+  const candidateIdentityMatches = Boolean(selectedCandidate && registeredIdentity &&
+    Number(registeredIdentity.firmware_node_id) === Number(selectedCandidate.firmware_node_id) &&
+    normalizeMac(registeredIdentity.mac_address) === normalizeMac(selectedCandidate.mac_address));
+
+  useEffect(() => {
+    let active = true;
+    setRegisteredIdentity(null);
+    setIdentityError("");
+    if (!identityNodeId) {
+      setIdentityLoading(false);
+      return () => { active = false; };
+    }
+    setIdentityLoading(true);
+    fetchAuth(`${API_URL}/api/dispositivos/nodos/${identityNodeId}/configuracion`)
+      .then(async (response) => {
+        const body = await response.json().catch(() => null);
+        if (!response.ok || !body) throw new Error(body?.error || "No fue posible consultar la identificación registrada del nodo.");
+        return body;
+      })
+      .then((body) => { if (active) setRegisteredIdentity(body); })
+      .catch((error) => { if (active) setIdentityError(error.message || "No fue posible consultar los datos registrados del nodo."); })
+      .finally(() => { if (active) setIdentityLoading(false); });
+    return () => { active = false; };
+  }, [identityNodeId]);
 
   useEffect(() => {
     if (!selectedGateway) return;
@@ -231,7 +259,7 @@ export default function GatewayAdmin() {
 
   async function assignCandidate(event) {
     event.preventDefault();
-    if (!selectedCandidate || !sqlNodeId) return;
+    if (!selectedCandidate || !sqlNodeId || !candidateIdentityMatches) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -260,7 +288,7 @@ export default function GatewayAdmin() {
 
   async function assignKnownNode(event) {
     event.preventDefault();
-    if (!gatewayId || !manualSqlNodeId || !manualFirmwareNodeId || !manualMacAddress) return;
+    if (!gatewayId || !manualSqlNodeId || !registeredIdentity?.firmware_node_id || !registeredIdentity?.mac_address) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -270,15 +298,13 @@ export default function GatewayAdmin() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nodo_id: Number(manualSqlNodeId),
-          firmware_node_id: Number(manualFirmwareNodeId),
-          mac_address: manualMacAddress.trim().toUpperCase(),
+          firmware_node_id: Number(registeredIdentity.firmware_node_id),
+          mac_address: registeredIdentity.mac_address,
           management_poll_interval_seconds: Number(pollSeconds),
         }),
       });
       setNotice("Nodo vinculado manualmente. El ID SQL, el ID provisionado de firmware y la MAC STA quedaron asociados en el inventario.");
       setManualSqlNodeId("");
-      setManualFirmwareNodeId("");
-      setManualMacAddress("");
       await refreshGateway();
       await refreshInventory(gatewayId);
     } catch (err) {
@@ -310,7 +336,6 @@ export default function GatewayAdmin() {
     <section className="gateway-admin" aria-labelledby="gateway-admin-title">
       <header className="gateway-admin-heading">
         <div>
-          <p className="gateway-admin-eyebrow">INFRAESTRUCTURA</p>
           <h2 id="gateway-admin-title">Gateways</h2>
           <p>Registre el equipo, elija el gateway y confirme los nodos que se comunican con él.</p>
         </div>
@@ -423,9 +448,18 @@ export default function GatewayAdmin() {
             })}
           </select>
           <p className="gateway-assignment-location-help">Solo se pueden vincular nodos con ubicación asignada. Complete su ubicación y zona en la sección Nodos antes de continuar.</p>
+          {sqlNodeId && <div className="gateway-registered-identity" aria-live="polite">
+            <strong>Datos guardados en la ficha del nodo</strong>
+            {identityLoading ? <span>Consultando identificación…</span> : identityError ? <span role="alert">{identityError}</span> : registeredIdentity ? <>
+              <span>ID de placa: {registeredIdentity.firmware_node_id || "Pendiente de registrar"}</span>
+              <span>MAC de radio: {registeredIdentity.mac_address || "Pendiente de registrar"}</span>
+              {registeredIdentity.firmware_node_id && registeredIdentity.mac_address && !candidateIdentityMatches && <span>Compare estos datos con la placa observada antes de confirmar el vínculo.</span>}
+            </> : null}
+          </div>}
           <details className="gateway-technical-details gateway-poll-settings"><summary>Frecuencia de consulta</summary><label htmlFor="gateway-poll-interval">Intervalo entre consultas (segundos)</label><input id="gateway-poll-interval" type="number" min="60" max="86400" value={pollSeconds} onChange={(event) => setPollSeconds(event.target.value)} required /></details>
           <label className="gateway-confirm-check"><input type="checkbox" required /> Confirmo que seleccioné el nodo SQL correcto para este equipo observado.</label>
-          <button type="submit" disabled={busy || !sqlNodeId || !Number.isInteger(Number(pollSeconds)) || Number(pollSeconds) < 60 || Number(pollSeconds) > 86400}>Confirmar asignación</button>
+          <button type="submit" disabled={busy || !sqlNodeId || !candidateIdentityMatches || identityLoading || !Number.isInteger(Number(pollSeconds)) || Number(pollSeconds) < 60 || Number(pollSeconds) > 86400}>Confirmar asignación</button>
+          {sqlNodeId && registeredIdentity && !identityLoading && !candidateIdentityMatches && <p className="gateway-identity-warning" role="status">El ID de placa y la MAC guardados no coinciden con lo que detectó este gateway. Corrija la ficha del nodo o elija el nodo correcto.</p>}
         </form>}
       </details>
 
@@ -440,14 +474,17 @@ export default function GatewayAdmin() {
               return <option key={node.id} value={node.id}>{`${node.nombre} · ${locationName || "Ubicación"} · ${node.zona || "Sin zona"}`}</option>;
             })}
           </select>
-          <label htmlFor="gateway-manual-firmware-id">ID de la placa</label>
-          <input id="gateway-manual-firmware-id" type="number" min="1" max="4294967295" step="1" value={manualFirmwareNodeId} onChange={(event) => setManualFirmwareNodeId(event.target.value)} required />
-          <label htmlFor="gateway-manual-mac">Dirección MAC de radio</label>
-          <input id="gateway-manual-mac" value={manualMacAddress} onChange={(event) => setManualMacAddress(event.target.value.toUpperCase())} placeholder="24:6F:28:AA:BB:CC" pattern="^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$" title="Formato hexadecimal XX:XX:XX:XX:XX:XX" required />
+          {manualSqlNodeId && <div className="gateway-registered-identity" aria-live="polite">
+            <strong>Identificación guardada en la ficha</strong>
+            {identityLoading ? <span>Consultando datos…</span> : identityError ? <span role="alert">{identityError}</span> : registeredIdentity ? <>
+              <span>ID de placa: {registeredIdentity.firmware_node_id || "Pendiente de registrar"}</span>
+              <span>MAC de radio: {registeredIdentity.mac_address || "Pendiente de registrar"}</span>
+            </> : null}
+          </div>}
           <details className="gateway-technical-details gateway-poll-settings"><summary>Frecuencia de consulta</summary><label htmlFor="gateway-manual-poll">Intervalo entre consultas (segundos)</label><input id="gateway-manual-poll" type="number" min="60" max="86400" value={pollSeconds} onChange={(event) => setPollSeconds(event.target.value)} required /></details>
-          <p className="gateway-assignment-location-help">Compruebe el ID de la placa y su dirección MAC antes de continuar. La MAC identifica el equipo para la comunicación, pero no es una contraseña.</p>
+          <p className="gateway-assignment-location-help">Si falta algún dato, cierre esta pantalla y complete la identificación en la ficha del nodo.</p>
           <label className="gateway-confirm-check"><input type="checkbox" required /> Confirmo que comprobé los datos de la placa.</label>
-          <button type="submit" disabled={busy || !manualSqlNodeId || !Number.isInteger(Number(manualFirmwareNodeId)) || Number(manualFirmwareNodeId) < 1 || Number(manualFirmwareNodeId) > 4294967295 || !/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(manualMacAddress.trim().toUpperCase()) || !Number.isInteger(Number(pollSeconds)) || Number(pollSeconds) < 60 || Number(pollSeconds) > 86400}>Vincular nodo</button>
+          <button type="submit" disabled={busy || !manualSqlNodeId || identityLoading || identityError || !registeredIdentity?.firmware_node_id || !registeredIdentity?.mac_address || !Number.isInteger(Number(pollSeconds)) || Number(pollSeconds) < 60 || Number(pollSeconds) > 86400}>Vincular nodo</button>
         </form>}
       </details>
 

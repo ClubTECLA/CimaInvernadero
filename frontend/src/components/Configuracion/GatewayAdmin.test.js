@@ -70,3 +70,62 @@ describe("GatewayAdmin: errores y estados vacíos", () => {
     expect(screen.queryByText(/ER_ACCESS_DENIED/)).not.toBeInTheDocument();
   });
 });
+
+describe("GatewayAdmin: identidad registrada en el nodo", () => {
+  afterEach(() => jest.clearAllMocks());
+
+  test("usa el ID de placa y la MAC de la ficha del nodo al vincular manualmente", async () => {
+    useLocation.mockReturnValue({ ubicaciones: [{ id: 3, nombre: "Invernadero" }] });
+    fetchJson.mockResolvedValue([{ id: 12, nombre: "Nodo 12", ubicacion_id: 3, zona: "Zona 2" }]);
+    fetchAuth.mockImplementation(async (url, options = {}) => {
+      if (url.endsWith("/api/gateway/v1/gateways")) return respuesta({ gateways: [{ gateway_id: 4, nombre: "Gateway principal", activo: 1 }] });
+      if (url.endsWith("/api/gateway/v1/gateways/4/nodes") && options.method === "PUT") return respuesta({ asignacion_id: 8 }, 201);
+      if (url.endsWith("/api/gateway/v1/gateways/4/nodes")) return respuesta({ assignments: [] });
+      if (url.endsWith("/api/gateway/v1/gateways/4/candidates")) return respuesta({ candidates: [] });
+      if (url.endsWith("/api/dispositivos/nodos/12/configuracion")) return respuesta({ id: 12, firmware_node_id: 70012, mac_address: "24:6F:28:AA:BB:CC" });
+      throw new Error(`Solicitud inesperada: ${url}`);
+    });
+
+    render(<GatewayAdmin />);
+    await screen.findByRole("option", { name: "Gateway principal" });
+    fireEvent.click(screen.getByText("Vincular con los datos de la placa").closest("summary"));
+    fireEvent.change(screen.getByLabelText("Nodo registrado en el inventario"), { target: { value: "12" } });
+
+    expect(await screen.findByText("ID de placa: 70012")).toBeInTheDocument();
+    expect(screen.getByText("MAC de radio: 24:6F:28:AA:BB:CC")).toBeInTheDocument();
+    expect(screen.queryByLabelText("ID de la placa")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Dirección MAC de radio")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Confirmo que comprobé los datos de la placa." }));
+    fireEvent.click(screen.getByRole("button", { name: "Vincular nodo" }));
+    await waitFor(() => expect(fetchAuth).toHaveBeenCalledWith(
+      "/api/gateway/v1/gateways/4/nodes",
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ nodo_id: 12, firmware_node_id: 70012, mac_address: "24:6F:28:AA:BB:CC", management_poll_interval_seconds: 600 }),
+      }),
+    ));
+  });
+
+  test("impide vincular un candidato si no coincide con la identidad de la ficha", async () => {
+    useLocation.mockReturnValue({ ubicaciones: [{ id: 3, nombre: "Invernadero" }] });
+    fetchJson.mockResolvedValue([{ id: 12, nombre: "Nodo 12", ubicacion_id: 3, zona: "Zona 2" }]);
+    fetchAuth.mockImplementation(async (url) => {
+      if (url.endsWith("/api/gateway/v1/gateways")) return respuesta({ gateways: [{ gateway_id: 4, nombre: "Gateway principal", activo: 1 }] });
+      if (url.endsWith("/api/gateway/v1/gateways/4/nodes")) return respuesta({ assignments: [] });
+      if (url.endsWith("/api/gateway/v1/gateways/4/candidates")) return respuesta({ candidates: [{ firmware_node_id: 70099, mac_address: "24:6F:28:AA:BB:99" }] });
+      if (url.endsWith("/api/dispositivos/nodos/12/configuracion")) return respuesta({ id: 12, firmware_node_id: 70012, mac_address: "24:6F:28:AA:BB:CC" });
+      throw new Error(`Solicitud inesperada: ${url}`);
+    });
+
+    render(<GatewayAdmin />);
+    await screen.findByRole("option", { name: "Gateway principal" });
+    fireEvent.click(screen.getByText("Nodos detectados").closest("summary"));
+    fireEvent.click(await screen.findByRole("button", { name: "Seleccionar para vincular" }));
+    fireEvent.change(screen.getByLabelText("Seleccione el nodo de la base de datos"), { target: { value: "12" } });
+
+    expect(await screen.findByText(/no coinciden con lo que detectó este gateway/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirmar asignación" })).toBeDisabled();
+    expect(fetchAuth).not.toHaveBeenCalledWith(expect.stringContaining("/gateways/4/nodes"), expect.objectContaining({ method: "PUT" }));
+  });
+});

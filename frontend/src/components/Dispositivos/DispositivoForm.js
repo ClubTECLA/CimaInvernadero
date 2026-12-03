@@ -39,7 +39,10 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
   const esEdicion = Boolean(nodoActivoId);
   const [nombre, setNombre] = useState("");
   const [descripcion, setDescripcion] = useState("");
+  const [firmwareNodeId, setFirmwareNodeId] = useState("");
   const [macAddress, setMacAddress] = useState("");
+  const [identityLoading, setIdentityLoading] = useState(false);
+  const [identityLoadFailed, setIdentityLoadFailed] = useState(false);
   const [estado, setEstado] = useState(null);
   const [tipoAlimentacion, setTipoAlimentacion] = useState("BATERIA");
   const [largo, setLargo] = useState("0");
@@ -140,8 +143,11 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
       .then((datos) => setTiposComponente(datos));
 
     if (dispositivo) {
+      setIdentityLoading(true);
+      setIdentityLoadFailed(false);
       setNombre(dispositivo.nombre || "");
       setDescripcion(dispositivo.descripcion_nodo || "");
+      setFirmwareNodeId("");
       setMacAddress("");
       setTipoAlimentacion(dispositivo.tipo_alimentacion || "BATERIA");
       const estadoGuardado = String(dispositivo.estado || "").toUpperCase();
@@ -159,8 +165,15 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
       cargarComponentes(dispositivo.id);
       fetchAuth(`${API_URL}/api/dispositivos/nodos/${dispositivo.id}/configuracion`)
         .then((res) => leerRespuesta(res, "No fue posible cargar la configuración privada del nodo"))
-        .then((datos) => setMacAddress(datos.mac_address || ""))
-        .catch((errorCarga) => setError(errorCarga.message));
+        .then((datos) => {
+          setFirmwareNodeId(datos.firmware_node_id == null ? "" : String(datos.firmware_node_id));
+          setMacAddress(datos.mac_address || "");
+        })
+        .catch((errorCarga) => { setIdentityLoadFailed(true); setError(errorCarga.message); })
+        .finally(() => setIdentityLoading(false));
+    } else {
+      setIdentityLoading(false);
+      setIdentityLoadFailed(false);
     }
   }, [show, dispositivo, cargarComponentes, ubicacionFormularioId]);
 
@@ -285,7 +298,8 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
           body: JSON.stringify({
             nombre,
             descripcion: descripcion.trim() || null,
-            mac_address: esEdicion ? (macAddress.trim() || null) : undefined,
+            firmware_node_id: firmwareNodeId.trim() || null,
+            mac_address: macAddress.trim() || null,
             tipo_alimentacion: tipoAlimentacion,
             bateria_quimica: null,
             bateria_capacidad_mah: null,
@@ -343,6 +357,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
   function limpiarForm() {
     setNombre("");
     setDescripcion("");
+    setFirmwareNodeId("");
     setMacAddress("");
     setTipoAlimentacion("BATERIA");
     setEstado({ value: "SIN INICIALIZAR", label: "Sin inicializar (automático)", isDisabled: true });
@@ -398,24 +413,19 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
           />
         </div>
 
-        {esEdicion && (
+        <section className="node-hardware-identity mb-3" aria-labelledby="node-hardware-identity-title">
+          <h3 id="node-hardware-identity-title" className="h6 fw-bold">Identificación de la placa (opcional)</h3>
+          <p className="form-text">Registre los datos impresos o configurados en la placa. Se usarán al vincular el nodo con un gateway; no se inventan automáticamente.</p>
+          {identityLoading && <p role="status" className="form-text">Cargando identificación guardada…</p>}
           <div className="form-group mb-3">
-            <label className="form-label fw-bold" htmlFor="node-mac-address">Dirección MAC</label>
-            <input
-              id="node-mac-address"
-              type="text"
-              className="form-control"
-              value={macAddress}
-              onChange={(e) => setMacAddress(e.target.value.toUpperCase())}
-              placeholder="Ej: 24:6F:28:AB:CD:EF"
-              maxLength={17}
-              inputMode="text"
-              autoComplete="off"
-              spellCheck="false"
-            />
-            <div className="form-text">Dato administrativo del nodo. Se guarda con formato hexadecimal.</div>
+            <label className="form-label" htmlFor="node-firmware-id">ID de la placa</label>
+            <input id="node-firmware-id" type="number" className="form-control" min="1" max="4294967295" step="1" inputMode="numeric" value={firmwareNodeId} onChange={(event) => setFirmwareNodeId(event.target.value)} placeholder="Ej. 70001" />
           </div>
-        )}
+          <div className="form-group">
+            <label className="form-label" htmlFor="node-mac-address">Dirección MAC de radio</label>
+            <input id="node-mac-address" type="text" className="form-control" value={macAddress} onChange={(event) => setMacAddress(event.target.value.toUpperCase())} placeholder="Ej. 24:6F:28:AB:CD:EF" maxLength={17} inputMode="text" autoComplete="off" spellCheck="false" />
+          </div>
+        </section>
 
         <div className="form-group mb-3">
           <label className="form-label" htmlFor="node-description">Descripción (opcional)</label>
@@ -640,7 +650,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
         <button
           className="btn btn-success"
           onClick={handleGuardar}
-          disabled={guardando}
+          disabled={guardando || identityLoading || (esEdicion && identityLoadFailed)}
         >
           {guardando ? "Guardando..." : nodoPersistidoId && !dispositivo ? "Guardar cambios" : "Guardar"}
         </button>

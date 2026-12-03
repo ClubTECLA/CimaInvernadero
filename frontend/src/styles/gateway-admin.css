@@ -35,7 +35,7 @@
 .gateway-optional-reference > summary,
 .gateway-technical-details > summary { width: fit-content; color: var(--ui-primary); font-weight: 650; cursor: pointer; }
 .gateway-explanation > p,
-.gateway-secret-help > p { max-width: 72ch; margin: 0.5rem 0 0; line-height: 1.5; }
+.gateway-secret-help > p { margin: 0.5rem 0 0; line-height: 1.5; }
 .gateway-secret-help { margin-top: 0.35rem; }
 .gateway-optional-reference input { margin-top: 0.4rem; }
 .gateway-technical-details { display: grid; gap: 0.25rem; margin-top: 0.25rem; }
@@ -61,14 +61,6 @@
   margin: 0.3rem 0 0;
   color: var(--ui-muted);
   font-size: 0.88rem;
-}
-
-.gateway-admin-eyebrow {
-  margin: 0 0 0.25rem !important;
-  color: var(--ui-primary) !important;
-  font-size: 0.68rem !important;
-  font-weight: 800;
-  letter-spacing: 0.1em;
 }
 
 .gateway-admin-grid {
@@ -102,6 +94,10 @@
 .gateway-candidates-card[open] > .gateway-details-summary { margin-bottom: 0.75rem; }
 .gateway-inline-form,
 .gateway-assignment-form { display: grid; gap: 0.55rem; }
+.gateway-registered-identity { display: grid; gap: 0.25rem; padding: 0.7rem 0.8rem; border: 1px solid var(--ui-border); border-radius: 0.65rem; background: var(--ui-surface-muted, var(--ui-surface)); color: var(--ui-text); }
+.gateway-registered-identity > strong { font-size: 0.82rem; }
+.gateway-registered-identity > span { color: var(--ui-muted); font-size: 0.82rem; overflow-wrap: anywhere; }
+.gateway-identity-warning { grid-column: 1 / -1; margin: 0; color: var(--ui-danger-text, #a33); font-size: 0.82rem; }
 .gateway-inline-form { margin-top: 0.75rem; }
 .gateway-inline-form > label,
 .gateway-select-card > label,
