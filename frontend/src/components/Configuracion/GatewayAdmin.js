@@ -152,7 +152,7 @@ export default function GatewayAdmin() {
       setGateways(nextGateways);
       setRegisterOpen(!nextGateways.some((item) => Number(item.activo)));
       setNodes(nodeResponse);
-      const preferred = preferredGateway || gatewayId;
+      const preferred = preferredGateway === "__select_first__" ? "" : preferredGateway || gatewayId;
       const nextSelected = nextGateways.some((item) => String(item.gateway_id) === String(preferred) && Number(item.activo))
         ? String(preferred)
         : String(nextGateways.find((item) => Number(item.activo))?.gateway_id || "");
@@ -252,6 +252,32 @@ export default function GatewayAdmin() {
       await refreshInventory(gatewayId);
     } catch (err) {
       setError(err.message || "No fue posible guardar la ubicación del gateway.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteGateway() {
+    if (!selectedGateway) return;
+    const confirmed = window.confirm(
+      `¿Eliminar el gateway “${selectedGateway.nombre}”? Solo se podrá borrar si no tiene vínculos ni actividad o historial asociado.`,
+    );
+    if (!confirmed) return;
+    const deletedId = String(selectedGateway.gateway_id);
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await gatewayJson(`${gatewayApi}/gateways/${deletedId}`, { method: "DELETE" });
+      setGateways((current) => current.filter((item) => String(item.gateway_id) !== deletedId));
+      setGatewayId("");
+      setAssignments([]);
+      setCandidates([]);
+      if (String(oneTimeKey?.gateway_id) === deletedId) setOneTimeKey(null);
+      setNotice("Gateway eliminado.");
+      await refreshInventory("__select_first__");
+    } catch (err) {
+      setError(err.message || "No fue posible eliminar el gateway.");
     } finally {
       setBusy(false);
     }
@@ -405,6 +431,13 @@ export default function GatewayAdmin() {
                 <button type="submit" disabled={busy}>Guardar ubicación</button>
               </form>
               <details className="gateway-technical-details"><summary>Información técnica</summary><span>Identificador del gateway: {gatewayId}</span></details>
+            </details>
+            <details className="gateway-delete-details">
+              <summary>Eliminar gateway</summary>
+              <p>Solo se puede borrar si no tiene vínculos ni actividad o historial guardado.</p>
+              <button type="button" className="gateway-delete" onClick={deleteGateway} disabled={busy}>
+                Eliminar gateway
+              </button>
             </details>
           </>}
         </section>

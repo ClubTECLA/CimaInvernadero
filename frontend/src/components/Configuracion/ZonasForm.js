@@ -267,14 +267,14 @@ function ZonasForm({ show, onHide, onGuardado, componente, zonas = [], ubicacion
             limpiarForm();
             onHide();
           }}
-          disabled={guardando || !!zonaTraslapada}
+          disabled={guardando}
         >
           Cancelar
         </button>
         <button
           className="btn btn-success"
           onClick={handleGuardar}
-          disabled={guardando || !dimensionesSitio}
+          disabled={guardando || !dimensionesSitio || !!zonaTraslapada}
         >
           {guardando ? "Guardando..." : "Guardar"}
         </button>

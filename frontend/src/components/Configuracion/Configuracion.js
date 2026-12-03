@@ -17,6 +17,13 @@ import MapaZonas, { zonasConLimites } from "./MapaZonas";
 import { fetchAuth } from "../../utils/fetchAuth";
 import LocationSelect from "../ui/LocationSelect";
 import GatewayAdmin from "./GatewayAdmin";
+import { obtenerPaginaZonas, paginasDeZonas, ZONAS_POR_PAGINA } from "./zonePagination";
+
+const DISPOSITIVOS_POR_PAGINA = 8;
+
+function normalizarTextoFiltro(valor) {
+  return String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
+}
 
 function Configuracion() {
   const { isAuthenticated } = useAuth();
@@ -24,8 +31,13 @@ function Configuracion() {
 
   const [zonas, setZonas] = useState([]);
   const [ubicacionSeleccionadaId, setUbicacionSeleccionadaId] = useState(ubicacionId);
+  const [paginaZonas, setPaginaZonas] = useState(1);
   const [tipos, setTipos] = useState([]);
   const [dato, setDato] = useState([]);
+  const [busquedaDispositivo, setBusquedaDispositivo] = useState("");
+  const [categoriaDispositivo, setCategoriaDispositivo] = useState("");
+  const [datoDispositivo, setDatoDispositivo] = useState("");
+  const [paginaDispositivos, setPaginaDispositivos] = useState(1);
   const [zonaSeleccionadaId, setZonaSeleccionadaId] = useState(null);
 
   const [mostrarZona, setMostrarZona] = useState(false);
@@ -37,10 +49,6 @@ function Configuracion() {
   const [editarUbicacion, setEditarUbicacion] = useState(null);
   const [editarUnidad, setEditarUnidad] = useState(null);
   const [error, setError] = useState(null);
-
-  function alternarZona(id) {
-    setZonaSeleccionadaId((actual) => Number(actual) === Number(id) ? null : id);
-  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -101,6 +109,32 @@ function Configuracion() {
 
   const ubicacionSeleccionada = ubicaciones.find((item) => Number(item.id) === Number(ubicacionSeleccionadaId)) || ubicaciones[0];
   const zonasVisibles = zonas.filter((item) => !ubicacionSeleccionada || Number(item.ubicacion_id) === Number(ubicacionSeleccionada.id));
+  const paginasZona = paginasDeZonas(zonasVisibles.length);
+  const zonasPagina = obtenerPaginaZonas(zonasVisibles, paginaZonas);
+  const tiposDispositivoFiltrados = tipos.filter((tipo) => {
+    const categoria = String(tipo.categoria || "SENSOR").toUpperCase();
+    const nombreCoincide = normalizarTextoFiltro(tipo.nombre).includes(normalizarTextoFiltro(busquedaDispositivo));
+    const categoriaCoincide = !categoriaDispositivo || categoria === categoriaDispositivo;
+    const datoCoincide = !datoDispositivo || (categoria === "SENSOR" && (tipo.tipo_dato_ids || []).some((id) => String(id) === datoDispositivo));
+    return nombreCoincide && categoriaCoincide && datoCoincide;
+  });
+  const paginasDispositivos = Math.max(1, Math.ceil(tiposDispositivoFiltrados.length / DISPOSITIVOS_POR_PAGINA));
+  const tiposDispositivoPagina = tiposDispositivoFiltrados.slice(
+    (paginaDispositivos - 1) * DISPOSITIVOS_POR_PAGINA,
+    paginaDispositivos * DISPOSITIVOS_POR_PAGINA
+  );
+
+  useEffect(() => setPaginaDispositivos(1), [busquedaDispositivo, categoriaDispositivo, datoDispositivo]);
+  useEffect(() => setPaginaDispositivos((actual) => Math.min(actual, paginasDispositivos)), [paginasDispositivos]);
+
+  useEffect(() => setPaginaZonas(1), [ubicacionSeleccionada?.id]);
+  useEffect(() => setPaginaZonas((actual) => Math.min(actual, paginasZona)), [paginasZona]);
+
+  function alternarZona(id) {
+    setZonaSeleccionadaId((actual) => Number(actual) === Number(id) ? null : id);
+    const indiceZona = zonasVisibles.findIndex((item) => Number(item.id) === Number(id));
+    if (indiceZona >= 0) setPaginaZonas(Math.floor(indiceZona / ZONAS_POR_PAGINA) + 1);
+  }
 
   async function handleEliminar(id, nombre, ruta) {
     const mensaje = ruta === "zonas"
@@ -170,9 +204,17 @@ function Configuracion() {
                 </Col>
                 <Col lg={4}>
                   <div className="zone-list-card">
-                    <div className="zone-list-heading"><h3>Zonas registradas</h3><span>{zonasVisibles.length}</span></div>
+                    <div className="zone-list-heading">
+                      <h3>Zonas registradas</h3>
+                      <span>{zonasVisibles.length}</span>
+                      {paginasZona > 1 && <div className="zone-list-pagination" aria-label="Paginación de zonas">
+                        <button type="button" aria-label="Página anterior de zonas" onClick={() => setPaginaZonas((actual) => actual - 1)} disabled={paginaZonas <= 1}>‹</button>
+                        <span aria-live="polite">{paginaZonas} / {paginasZona}</span>
+                        <button type="button" aria-label="Página siguiente de zonas" onClick={() => setPaginaZonas((actual) => actual + 1)} disabled={paginaZonas >= paginasZona}>›</button>
+                      </div>}
+                    </div>
                     <div className="zone-list-items">
-                      {zonasVisibles.map((z) => {
+                      {zonasPagina.map((z) => {
                         const mapIndex = zonasConLimites(zonasVisibles).findIndex((item) => Number(item.id) === Number(z.id));
                         const tieneLimites = mapIndex >= 0;
                         const esSinZona = String(z.zona).trim().toLowerCase() === "sin zona";
@@ -207,6 +249,48 @@ function Configuracion() {
                 )}
               </div>
               <div className="catalogos-table-section catalogos-dispositivos-section">
+                <div className="catalogo-device-filters" aria-label="Filtros de tipos de dispositivo">
+                  <label className="catalogo-device-search">
+                    <span>Buscar dispositivo</span>
+                    <input
+                      type="search"
+                      value={busquedaDispositivo}
+                      onChange={(event) => setBusquedaDispositivo(event.target.value)}
+                      placeholder="Escriba un nombre"
+                    />
+                  </label>
+                  <label>
+                    <span>Categoría</span>
+                    <select value={categoriaDispositivo} onChange={(event) => {
+                      const siguienteCategoria = event.target.value;
+                      setCategoriaDispositivo(siguienteCategoria);
+                      if (siguienteCategoria && siguienteCategoria !== "SENSOR") setDatoDispositivo("");
+                    }}>
+                      <option value="">Todas las categorías</option>
+                      <option value="SENSOR">Sensor</option>
+                      <option value="ACTUADOR">Actuador</option>
+                      <option value="NODO">Nodo</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Dato asociado</span>
+                    <select value={datoDispositivo} onChange={(event) => {
+                      const siguienteDato = event.target.value;
+                      setDatoDispositivo(siguienteDato);
+                      if (siguienteDato) setCategoriaDispositivo("SENSOR");
+                    }}>
+                      <option value="">Todos los datos</option>
+                      {dato.map((item) => <option key={item.id} value={String(item.id)}>{item.nombre}</option>)}
+                    </select>
+                  </label>
+                  {(busquedaDispositivo || categoriaDispositivo || datoDispositivo) && (
+                    <button className="catalogo-device-clear" type="button" onClick={() => {
+                      setBusquedaDispositivo("");
+                      setCategoriaDispositivo("");
+                      setDatoDispositivo("");
+                    }}>Limpiar filtros</button>
+                  )}
+                </div>
                 <div className="catalogo-table-scroll">
                   <table className="catalogo-device-table">
                     <thead>
@@ -219,7 +303,7 @@ function Configuracion() {
                       </tr>
                     </thead>
                     <tbody>
-                      {tipos.map((t) => {
+                      {tiposDispositivoPagina.map((t) => {
                         const categoria = t.categoria || "SENSOR";
                         const datosAsociados = categoria === "SENSOR"
                           ? (t.tipo_dato_ids || []).map((id) => dato.find((item) => Number(item.id) === Number(id))?.nombre).filter(Boolean)
@@ -251,9 +335,18 @@ function Configuracion() {
                           </tr>
                         );
                       })}
+                      {tiposDispositivoFiltrados.length === 0 && <tr><td className="catalogo-device-empty" colSpan={isAuthenticated ? 5 : 3}>No hay tipos de dispositivo que coincidan con estos filtros.</td></tr>}
                     </tbody>
                   </table>
                 </div>
+                {tiposDispositivoFiltrados.length > 0 && <div className="catalogo-device-pagination">
+                  <span>Mostrando {(paginaDispositivos - 1) * DISPOSITIVOS_POR_PAGINA + 1}–{Math.min(paginaDispositivos * DISPOSITIVOS_POR_PAGINA, tiposDispositivoFiltrados.length)} de {tiposDispositivoFiltrados.length}</span>
+                  {paginasDispositivos > 1 && <nav aria-label="Páginas de tipos de dispositivo">
+                    <button type="button" onClick={() => setPaginaDispositivos((actual) => actual - 1)} disabled={paginaDispositivos <= 1}>Anterior</button>
+                    <span aria-live="polite">Página {paginaDispositivos} de {paginasDispositivos}</span>
+                    <button type="button" onClick={() => setPaginaDispositivos((actual) => actual + 1)} disabled={paginaDispositivos >= paginasDispositivos}>Siguiente</button>
+                  </nav>}
+                </div>}
               </div>
             </Container>
             <Container className="single-display card-component" id="datos">
@@ -271,11 +364,13 @@ function Configuracion() {
               <div className="catalogos-table-section catalogos-datos-section catalogo-datos-grid">
                 {dato.map((d) => (
                   <div key={d.id} className="single-display-config catalogo-dato-row">
-                    <span className="single-display-info catalogo-dato-info">
-                      <span className="catalogo-dato-name">{d.nombre}</span>
-                      {isAuthenticated && <small className="admin-record-id">ID {d.id}</small>}
-                      <span className="catalogo-dato-unidad">{d.unidad || "Sin unidad"}</span>
-                    </span>
+                    <div className="single-display-info catalogo-dato-info">
+                      <span className="catalogo-dato-name" title={d.nombre} aria-label={d.nombre}>{d.nombre}</span>
+                      <span className="catalogo-dato-meta">
+                        {isAuthenticated && <small className="admin-record-id">ID {d.id}</small>}
+                        <span className="catalogo-dato-unidad">{d.unidad || "Sin unidad"}</span>
+                      </span>
+                    </div>
                     <div className="single-display-buttons">
                       {isAuthenticated && (
                         <button

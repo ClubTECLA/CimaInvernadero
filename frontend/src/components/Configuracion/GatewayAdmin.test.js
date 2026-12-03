@@ -71,6 +71,59 @@ describe("GatewayAdmin: errores y estados vacíos", () => {
   });
 });
 
+describe("GatewayAdmin: eliminación segura", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test("permite solicitar la eliminación de un gateway vacío y actualiza la lista", async () => {
+    useLocation.mockReturnValue({ ubicaciones: [] });
+    fetchJson.mockResolvedValue([]);
+    let deleted = false;
+    fetchAuth.mockImplementation(async (url, options = {}) => {
+      if (url.endsWith("/api/gateway/v1/gateways")) {
+        return respuesta({ gateways: deleted ? [] : [{ gateway_id: 4, nombre: "Gateway sin uso", activo: 1 }] });
+      }
+      if (url.endsWith("/api/gateway/v1/gateways/4/nodes")) return respuesta({ assignments: [] });
+      if (url.endsWith("/api/gateway/v1/gateways/4/candidates")) return respuesta({ candidates: [] });
+      if (url.endsWith("/api/gateway/v1/gateways/4") && options.method === "DELETE") {
+        deleted = true;
+        return respuesta({ deleted: true });
+      }
+      throw new Error(`Solicitud inesperada: ${url}`);
+    });
+    jest.spyOn(window, "confirm").mockReturnValue(true);
+
+    render(<GatewayAdmin />);
+    await screen.findByRole("option", { name: "Gateway sin uso" });
+    fireEvent.click(screen.getByText("Eliminar gateway", { selector: "summary" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar gateway" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Gateway eliminado.");
+    await waitFor(() => expect(screen.getByRole("option", { name: "No hay gateways activos" })).toBeInTheDocument());
+    expect(fetchAuth).toHaveBeenCalledWith("/api/gateway/v1/gateways/4", { method: "DELETE" });
+  });
+
+  test("conserva el gateway y explica cuando el servidor bloquea el borrado por historial", async () => {
+    useLocation.mockReturnValue({ ubicaciones: [] });
+    fetchJson.mockResolvedValue([]);
+    fetchAuth.mockImplementation(async (url, options = {}) => {
+      if (url.endsWith("/api/gateway/v1/gateways")) return respuesta({ gateways: [{ gateway_id: 4, nombre: "Gateway con historial", activo: 1 }] });
+      if (url.endsWith("/api/gateway/v1/gateways/4/nodes")) return respuesta({ assignments: [] });
+      if (url.endsWith("/api/gateway/v1/gateways/4/candidates")) return respuesta({ candidates: [] });
+      if (url.endsWith("/api/gateway/v1/gateways/4") && options.method === "DELETE") return respuesta({ error: "No se puede eliminar este gateway porque tiene vínculos, actividad o historial asociado. El historial se conserva." }, 409);
+      throw new Error(`Solicitud inesperada: ${url}`);
+    });
+    jest.spyOn(window, "confirm").mockReturnValue(true);
+
+    render(<GatewayAdmin />);
+    await screen.findByRole("option", { name: "Gateway con historial" });
+    fireEvent.click(screen.getByText("Eliminar gateway", { selector: "summary" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar gateway" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("tiene vínculos, actividad o historial asociado");
+    expect(screen.getByRole("option", { name: "Gateway con historial" })).toBeInTheDocument();
+  });
+});
+
 describe("GatewayAdmin: identidad registrada en el nodo", () => {
   afterEach(() => jest.clearAllMocks());
 

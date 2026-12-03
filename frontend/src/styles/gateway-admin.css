@@ -108,6 +108,11 @@
 .gateway-location-details { margin-top: 0.75rem; padding-top: 0.65rem; border-top: 1px solid var(--ui-border); color: var(--ui-muted); font-size: 0.84rem; }
 .gateway-location-details > summary { width: fit-content; color: var(--ui-primary); font-weight: 650; cursor: pointer; }
 .gateway-location-details[open] > summary { margin-bottom: 0.35rem; }
+.gateway-delete-details { margin-top: 0.65rem; color: var(--ui-muted); font-size: 0.82rem; }
+.gateway-delete-details > summary { width: fit-content; color: var(--ui-danger); font-weight: 650; cursor: pointer; }
+.gateway-delete-details p { margin: 0.45rem 0; }
+.gateway-admin .gateway-delete { border-color: color-mix(in srgb, var(--ui-danger) 55%, var(--ui-border)); background: var(--ui-danger-surface); color: var(--ui-danger); }
+.gateway-admin .gateway-delete:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-danger) 12%, var(--ui-danger-surface)); }
 .gateway-poll-settings { grid-column: 1 / -1; }
 .gateway-poll-settings label { margin-top: 0.45rem; }
 
