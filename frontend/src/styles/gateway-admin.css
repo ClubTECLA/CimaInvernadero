@@ -113,9 +113,27 @@
 .gateway-delete-details p { margin: 0.45rem 0; }
 .gateway-admin .gateway-delete { border-color: color-mix(in srgb, var(--ui-danger) 55%, var(--ui-border)); background: var(--ui-danger-surface); color: var(--ui-danger); }
 .gateway-admin .gateway-delete:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-danger) 12%, var(--ui-danger-surface)); }
-.gateway-poll-settings { grid-column: 1 / -1; }
-.gateway-poll-settings label { margin-top: 0.45rem; }
-
+.gateway-confirm-dialog .modal-content {
+  border: 1px solid var(--ui-border-strong);
+  border-radius: 0.9rem;
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 22%);
+}
+.gateway-confirm-dialog .modal-header,
+.gateway-confirm-dialog .modal-footer { border-color: var(--ui-border); }
+.gateway-confirm-dialog .modal-title { color: var(--ui-text); font-size: 1.1rem; font-weight: 700; }
+.gateway-confirm-dialog .modal-header .btn-close { filter: none; }
+:root[data-theme="dark"] .gateway-confirm-dialog .modal-header .btn-close { filter: invert(1) grayscale(100%) brightness(200%); }
+.gateway-confirm-dialog .modal-body p { margin: 0; color: var(--ui-text); line-height: 1.5; }
+.gateway-confirm-dialog .modal-body .gateway-confirm-detail { margin-top: 0.6rem; color: var(--ui-muted); font-size: 0.9rem; }
+.gateway-confirm-dialog .modal-footer { gap: 0.5rem; }
+.gateway-confirm-dialog .gateway-confirm-cancel,
+.gateway-confirm-dialog .gateway-confirm-action { min-width: 7rem; }
+.gateway-confirm-dialog .gateway-confirm-action { border-color: color-mix(in srgb, var(--ui-danger) 58%, var(--ui-border)); background: var(--ui-danger-surface); color: var(--ui-danger); }
+.gateway-confirm-dialog .gateway-confirm-action:hover:not(:disabled) { border-color: var(--ui-danger); background: color-mix(in srgb, var(--ui-danger) 12%, var(--ui-danger-surface)); color: var(--ui-danger); }
+.gateway-confirm-dialog .gateway-confirm-cancel { border-color: var(--ui-border-strong); background: var(--ui-surface-raised); color: var(--ui-text); }
+.gateway-confirm-dialog .gateway-confirm-cancel:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-surface-raised) 82%, var(--ui-text)); color: var(--ui-text); }
 .gateway-admin input:not([type="checkbox"]),
 .gateway-admin select {
   width: 100%;

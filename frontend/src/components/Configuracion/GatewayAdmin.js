@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Modal from "react-bootstrap/Modal";
 import { API_URL, fetchJson } from "../../utils/api";
 import { fetchAuth } from "../../utils/fetchAuth";
 import { useLocation } from "../../context/LocationContext";
@@ -84,7 +85,6 @@ export default function GatewayAdmin() {
   const [candidates, setCandidates] = useState([]);
   const [selectedCandidateKey, setSelectedCandidateKey] = useState("");
   const [sqlNodeId, setSqlNodeId] = useState("");
-  const [pollSeconds, setPollSeconds] = useState("600");
   const [gatewayName, setGatewayName] = useState("");
   const [registerOpen, setRegisterOpen] = useState(false);
   const [newGatewayLocationId, setNewGatewayLocationId] = useState("");
@@ -101,6 +101,7 @@ export default function GatewayAdmin() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [pendingConfirmation, setPendingConfirmation] = useState(null);
 
   const activeGateways = useMemo(() => gateways.filter((item) => Number(item.activo)), [gateways]);
   const nodesWithLocation = useMemo(() => nodes.filter((node) => node.ubicacion_id), [nodes]);
@@ -259,10 +260,6 @@ export default function GatewayAdmin() {
 
   async function deleteGateway() {
     if (!selectedGateway) return;
-    const confirmed = window.confirm(
-      `¿Eliminar el gateway “${selectedGateway.nombre}”? Solo se podrá borrar si no tiene vínculos ni actividad o historial asociado.`,
-    );
-    if (!confirmed) return;
     const deletedId = String(selectedGateway.gateway_id);
     setBusy(true);
     setError("");
@@ -297,7 +294,6 @@ export default function GatewayAdmin() {
           nodo_id: Number(sqlNodeId),
           firmware_node_id: Number(selectedCandidate.firmware_node_id),
           mac_address: selectedCandidate.mac_address,
-          management_poll_interval_seconds: Number(pollSeconds),
         }),
       });
       setNotice("Asignación guardada. La observación identificó un candidato; la selección SQL y el vínculo se confirmaron manualmente.");
@@ -326,7 +322,6 @@ export default function GatewayAdmin() {
           nodo_id: Number(manualSqlNodeId),
           firmware_node_id: Number(registeredIdentity.firmware_node_id),
           mac_address: registeredIdentity.mac_address,
-          management_poll_interval_seconds: Number(pollSeconds),
         }),
       });
       setNotice("Nodo vinculado manualmente. El ID SQL, el ID provisionado de firmware y la MAC STA quedaron asociados en el inventario.");
@@ -341,8 +336,6 @@ export default function GatewayAdmin() {
   }
 
   async function revokeAssignment(assignment) {
-    const confirmed = window.confirm(`¿Revocar el vínculo de ${assignment.nombre} (nodo SQL ${assignment.nodo_id}) con este gateway? Se conservará el historial y se impedirán nuevos despachos por esta asignación.`);
-    if (!confirmed) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -360,6 +353,36 @@ export default function GatewayAdmin() {
 
   return (
     <section className="gateway-admin" aria-labelledby="gateway-admin-title">
+      <Modal
+        show={Boolean(pendingConfirmation)}
+        onHide={() => !busy && setPendingConfirmation(null)}
+        centered
+        dialogClassName="gateway-confirm-dialog"
+        aria-labelledby="gateway-confirm-title"
+      >
+        <Modal.Header closeButton={!busy}>
+          <Modal.Title id="gateway-confirm-title">{pendingConfirmation?.title}</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <p>{pendingConfirmation?.message}</p>
+          {pendingConfirmation?.detail && <p className="gateway-confirm-detail">{pendingConfirmation.detail}</p>}
+        </Modal.Body>
+        <Modal.Footer>
+          <button type="button" className="gateway-confirm-cancel" onClick={() => setPendingConfirmation(null)} disabled={busy}>Cancelar</button>
+          <button
+            type="button"
+            className="gateway-confirm-action"
+            disabled={busy}
+            onClick={() => {
+              const action = pendingConfirmation?.onConfirm;
+              setPendingConfirmation(null);
+              action?.();
+            }}
+          >
+            {pendingConfirmation?.confirmLabel || "Confirmar"}
+          </button>
+        </Modal.Footer>
+      </Modal>
       <header className="gateway-admin-heading">
         <div>
           <h2 id="gateway-admin-title">Gateways</h2>
@@ -435,7 +458,13 @@ export default function GatewayAdmin() {
             <details className="gateway-delete-details">
               <summary>Eliminar gateway</summary>
               <p>Solo se puede borrar si no tiene vínculos ni actividad o historial guardado.</p>
-              <button type="button" className="gateway-delete" onClick={deleteGateway} disabled={busy}>
+              <button type="button" className="gateway-delete" onClick={() => setPendingConfirmation({
+                title: "Eliminar gateway",
+                message: `Se eliminará “${selectedGateway.nombre}”.`,
+                detail: "Solo es posible si el gateway no tiene vínculos, actividad ni historial guardado.",
+                confirmLabel: "Eliminar gateway",
+                onConfirm: deleteGateway,
+              })} disabled={busy}>
                 Eliminar gateway
               </button>
             </details>
@@ -449,7 +478,13 @@ export default function GatewayAdmin() {
             {assignments.map((item) => <article className={`gateway-assignment-row${Number(item.activo) ? " is-active" : " is-revoked"}`} key={item.asignacion_id}>
             <div className="gateway-assignment-main"><strong>{item.nombre || `Nodo ${item.nodo_id}`}</strong><span>{ubicaciones.find((location) => Number(location.id) === Number(nodes.find((node) => Number(node.id) === Number(item.nodo_id))?.ubicacion_id))?.nombre || "Ubicación pendiente"} · {nodes.find((node) => Number(node.id) === Number(item.nodo_id))?.zona || "Sin zona"}</span><details className="gateway-technical-details"><summary>Datos de identificación</summary><span>Registro web #{item.nodo_id} · ID de placa {item.firmware_node_id}</span><code>{item.mac_address || "Dirección MAC no disponible"}</code><span>Consulta cada {item.management_poll_interval_seconds || 600} segundos</span></details></div>
             <div className="gateway-assignment-status"><span className="gateway-status-pill">{Number(item.activo) ? "Vínculo guardado" : "Vínculo revocado"}</span><span>Estado del nodo: {item.estado || "Sin dato"}</span><span>{manifestStatusText(item.manifest_sync_status)}</span></div>
-            {Number(item.activo) && <button type="button" className="gateway-revoke" disabled={busy} onClick={() => revokeAssignment(item)}>Revocar vínculo</button>}
+            {Number(item.activo) && <button type="button" className="gateway-revoke" disabled={busy} onClick={() => setPendingConfirmation({
+              title: "Revocar vínculo",
+              message: `Se quitará el vínculo entre “${item.nombre || `Nodo ${item.nodo_id}`}” y este gateway.`,
+              detail: "El historial se conservará y el gateway dejará de enviar nuevos despachos a este nodo.",
+              confirmLabel: "Revocar vínculo",
+              onConfirm: () => revokeAssignment(item),
+            })}>Revocar vínculo</button>}
             {Number(item.activo) && <GatewaySensorManager key={`${gatewayId}-${item.nodo_id}`} gatewayId={gatewayId} nodeId={item.nodo_id} onSaved={() => refreshGateway()} />}
           </article>)}
         </div> : <p className="gateway-empty">Aún no hay nodos vinculados a este gateway.</p>}
@@ -489,9 +524,8 @@ export default function GatewayAdmin() {
               {registeredIdentity.firmware_node_id && registeredIdentity.mac_address && !candidateIdentityMatches && <span>Compare estos datos con la placa observada antes de confirmar el vínculo.</span>}
             </> : null}
           </div>}
-          <details className="gateway-technical-details gateway-poll-settings"><summary>Frecuencia de consulta</summary><label htmlFor="gateway-poll-interval">Intervalo entre consultas (segundos)</label><input id="gateway-poll-interval" type="number" min="60" max="86400" value={pollSeconds} onChange={(event) => setPollSeconds(event.target.value)} required /></details>
           <label className="gateway-confirm-check"><input type="checkbox" required /> Confirmo que seleccioné el nodo SQL correcto para este equipo observado.</label>
-          <button type="submit" disabled={busy || !sqlNodeId || !candidateIdentityMatches || identityLoading || !Number.isInteger(Number(pollSeconds)) || Number(pollSeconds) < 60 || Number(pollSeconds) > 86400}>Confirmar asignación</button>
+          <button type="submit" disabled={busy || !sqlNodeId || !candidateIdentityMatches || identityLoading}>Confirmar asignación</button>
           {sqlNodeId && registeredIdentity && !identityLoading && !candidateIdentityMatches && <p className="gateway-identity-warning" role="status">El ID de placa y la MAC guardados no coinciden con lo que detectó este gateway. Corrija la ficha del nodo o elija el nodo correcto.</p>}
         </form>}
       </details>
@@ -514,10 +548,9 @@ export default function GatewayAdmin() {
               <span>MAC de radio: {registeredIdentity.mac_address || "Pendiente de registrar"}</span>
             </> : null}
           </div>}
-          <details className="gateway-technical-details gateway-poll-settings"><summary>Frecuencia de consulta</summary><label htmlFor="gateway-manual-poll">Intervalo entre consultas (segundos)</label><input id="gateway-manual-poll" type="number" min="60" max="86400" value={pollSeconds} onChange={(event) => setPollSeconds(event.target.value)} required /></details>
           <p className="gateway-assignment-location-help">Si falta algún dato, cierre esta pantalla y complete la identificación en la ficha del nodo.</p>
           <label className="gateway-confirm-check"><input type="checkbox" required /> Confirmo que comprobé los datos de la placa.</label>
-          <button type="submit" disabled={busy || !manualSqlNodeId || identityLoading || identityError || !registeredIdentity?.firmware_node_id || !registeredIdentity?.mac_address || !Number.isInteger(Number(pollSeconds)) || Number(pollSeconds) < 60 || Number(pollSeconds) > 86400}>Vincular nodo</button>
+          <button type="submit" disabled={busy || !manualSqlNodeId || identityLoading || identityError || !registeredIdentity?.firmware_node_id || !registeredIdentity?.mac_address}>Vincular nodo</button>
         </form>}
       </details>
 
