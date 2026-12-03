@@ -21,7 +21,8 @@ describe("Dispositivos: paginación de la lista", () => {
       nombre: `Nodo ${index + 1}`,
       ubicacion_id: 1,
       estado: "OPERATIVO",
-      tipo_alimentacion: "CORRIENTE_DIRECTA",
+      tipo_alimentacion: index === 1 ? "BATERIA" : "CORRIENTE_DIRECTA",
+      bateria_porcentaje: index === 1 ? 42 : null,
       zona: "Zona A",
     })));
   });
@@ -49,5 +50,30 @@ describe("Dispositivos: paginación de la lista", () => {
     expect(within(list).getAllByRole("group")).toHaveLength(2);
     expect(within(list).getByRole("group", { name: "Nodo 12" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Página siguiente de nodos" })).toBeDisabled();
+  });
+
+  test("mantiene la lista breve y deja la zona y los datos completos en el detalle", async () => {
+    render(<Dispositivos />);
+
+    const list = await screen.findByRole("region", { name: "Nodos disponibles" });
+    const nodoDos = within(list).getByRole("group", { name: "Nodo 2" });
+    expect(within(nodoDos).getByText("Batería · 42.0%")).toBeInTheDocument();
+    expect(within(nodoDos).queryByText(/Zona:/)).not.toBeInTheDocument();
+    expect(within(nodoDos).queryByText(/Intervalo entre lecturas/)).not.toBeInTheDocument();
+    expect(within(nodoDos).queryByText(/ID del nodo/)).not.toBeInTheDocument();
+
+    fireEvent.click(within(nodoDos).getByRole("button"));
+    expect(await screen.findByText("Zona A")).toBeInTheDocument();
+    expect(screen.getByText("Intervalo entre lecturas:")).toBeInTheDocument();
+    expect(screen.getByText("Última comunicación:")).toBeInTheDocument();
+  });
+
+  test("muestra el identificador solo en el detalle de administración", async () => {
+    useAuth.mockReturnValue({ isAuthenticated: true });
+    render(<Dispositivos />);
+
+    const list = await screen.findByRole("region", { name: "Nodos disponibles" });
+    expect(within(list).queryByText(/ID del nodo/)).not.toBeInTheDocument();
+    expect(await screen.findByText("ID del nodo: 1")).toBeInTheDocument();
   });
 });

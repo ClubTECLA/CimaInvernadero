@@ -8,6 +8,7 @@ import { API_URL, fetchJson, getAssetUrl } from "../../utils/api";
 import DispositivosForm from "./DispositivoForm";
 
 import { AiFillEdit, AiFillDelete } from "react-icons/ai";
+import { FiBattery } from "react-icons/fi";
 
 import FallbackImage from "../ui/FallbackImage";
 
@@ -22,6 +23,19 @@ import {
   mostrarFecha,
   estadoEtiquetas,
 } from "../../utils/dispositivoFormatters";
+
+function tienePorcentajeBateria(dispositivo) {
+  return dispositivo?.bateria_porcentaje !== null &&
+    dispositivo?.bateria_porcentaje !== undefined &&
+    dispositivo?.bateria_porcentaje !== "" &&
+    Number.isFinite(Number(dispositivo.bateria_porcentaje));
+}
+
+function nivelBateria(dispositivo) {
+  if (!tienePorcentajeBateria(dispositivo)) return "";
+  const porcentaje = Number(dispositivo.bateria_porcentaje);
+  return porcentaje <= 20 ? "is-low" : porcentaje <= 50 ? "is-medium" : "is-high";
+}
 
 function Dispositivos() {
   const { isAuthenticated } = useAuth();
@@ -227,15 +241,23 @@ function Dispositivos() {
                     className={`dispositivo-img-list${d?.image_path ? "" : " dispositivo-img--default"}`}
                   />
                   <span className="node-card-name">{d.nombre}</span>
-                  {isAuthenticated && <small className="admin-record-id">ID del nodo: {d.id}</small>}
                   <span className={`estado-badge ${estadoClases[d?.estado]}`}>
                     {estadoEtiquetas[d.estado] || d.estado}
                   </span>
-                  <small className="nodo-card-meta nodo-card-zone">Zona: {d.zona || "Sin zona asignada"}</small>
-                  <small className="nodo-card-meta">Alimentación: {d?.tipo_alimentacion === "CORRIENTE_DIRECTA" ? "Corriente directa" : "Batería"}</small>
-                  {d?.tipo_alimentacion !== "CORRIENTE_DIRECTA" && <small className="nodo-card-telemetria">Batería: {mostrarPorcentajeBateria(d?.bateria_porcentaje)}</small>}
-                  <small className="nodo-card-meta">Intervalo entre lecturas: {mostrarIntervaloConfigurado(d)}</small>
-                  <small className="nodo-card-meta">Última: {mostrarFecha(d?.ultima_comunicacion)}</small>
+                  {d?.tipo_alimentacion !== "CORRIENTE_DIRECTA" && (
+                    <span className="node-card-battery" aria-label={`Batería: ${mostrarPorcentajeBateria(d?.bateria_porcentaje)}`}>
+                      <span className="node-card-battery-reading">Batería · {mostrarPorcentajeBateria(d?.bateria_porcentaje)}</span>
+                      {tienePorcentajeBateria(d) && (
+                        <span className={`node-card-battery-meter ${nivelBateria(d)}`} aria-hidden="true">
+                          <span style={{ width: `${Math.max(0, Math.min(100, Number(d.bateria_porcentaje)))}%` }} />
+                        </span>
+                      )}
+                      <FiBattery
+                        className={`node-card-battery-icon ${nivelBateria(d)}`}
+                        aria-hidden="true"
+                      />
+                    </span>
+                  )}
                 </div>
               </div>
             ))}
