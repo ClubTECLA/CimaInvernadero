@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Container from "react-bootstrap/Container";
 import Col from "react-bootstrap/Col";
 import Row from "react-bootstrap/Row";
+import Modal from "react-bootstrap/Modal";
 
 import { useAuth } from "../../context/AuthContext";
 import { useLocation } from "../../context/LocationContext";
@@ -49,6 +50,8 @@ function Configuracion() {
   const [editarUbicacion, setEditarUbicacion] = useState(null);
   const [editarUnidad, setEditarUnidad] = useState(null);
   const [error, setError] = useState(null);
+  const [eliminacionPendiente, setEliminacionPendiente] = useState(null);
+  const [eliminando, setEliminando] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -137,33 +140,63 @@ function Configuracion() {
     if (indiceZona >= 0) setPaginaZonas(Math.floor(indiceZona / ZONAS_POR_PAGINA) + 1);
   }
 
-  async function handleEliminar(id, nombre, ruta) {
-    const mensaje = ruta === "zonas"
-      ? `¿Desea eliminar la zona "${nombre}"? Los nodos asignados quedarán sin zona y conservarán sus coordenadas.`
-      : `¿Desea eliminar "${nombre}"? Esta acción no se puede deshacer.`;
-    const confirmado = window.confirm(mensaje);
+  function handleEliminar(id, nombre, ruta) {
+    setError(null);
+    setEliminacionPendiente({ id, nombre, ruta });
+  }
 
-    if (!confirmado) return;
-
+  async function confirmarEliminacion() {
+    if (!eliminacionPendiente || eliminando) return;
+    const { id, ruta } = eliminacionPendiente;
+    setEliminando(true);
     try {
       const res = await fetchAuth(`${API_URL}/api/catalogos/${ruta}/${id}`, {
         method: "DELETE",
       });
 
       if (!res.ok) {
-        const datos = await res.json();
-        alert(datos.error);
+        const datos = await res.json().catch(() => null);
+        setEliminacionPendiente(null);
+        setError(datos?.error || "No fue posible eliminar este elemento. Revise si todavía tiene elementos asociados.");
         return;
       }
 
-      refresh(ruta);
-    } catch (error) {
-      alert("Error al eliminar");
+      setEliminacionPendiente(null);
+      await refresh(ruta);
+    } catch (err) {
+      setEliminacionPendiente(null);
+      setError(err.message || "No fue posible completar la eliminación. Revise su conexión e inténtelo de nuevo.");
+    } finally {
+      setEliminando(false);
     }
   }
 
   return (
     <section>
+      <Modal
+        show={Boolean(eliminacionPendiente)}
+        onHide={() => !eliminando && setEliminacionPendiente(null)}
+        centered
+        aria-labelledby="catalogo-delete-title"
+      >
+        <Modal.Header closeButton={!eliminando}>
+          <Modal.Title id="catalogo-delete-title">Confirmar eliminación</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <p className="mb-0">
+            ¿Desea eliminar <strong>{eliminacionPendiente?.nombre}</strong>?
+            {eliminacionPendiente?.ruta === "zonas"
+              ? " Los nodos asignados quedarán sin zona y conservarán su posición."
+              : " Esta acción no se puede deshacer."}
+          </p>
+        </Modal.Body>
+        <Modal.Footer>
+          <button type="button" className="btn btn-secondary" onClick={() => setEliminacionPendiente(null)} disabled={eliminando}>Cancelar</button>
+          <button type="button" className="btn btn-danger" onClick={confirmarEliminacion} disabled={eliminando}>
+            {eliminando ? "Eliminando…" : "Eliminar"}
+          </button>
+        </Modal.Footer>
+      </Modal>
       {error && (
         <div className="container mt-3">
           <div className="alert alert-warning" role="alert">{error}</div>
@@ -173,7 +206,7 @@ function Configuracion() {
         <Row>
           <Col className="catalogos-display">
             <Container className="single-display card-component" id="ubicaciones">
-              <div className="single-display-title"><h2>Ubicaciones</h2>{isAuthenticated && <button className="single-display-add" onClick={() => setMostrarUbicacion(true)} aria-label="Agregar ubicación">+</button>}</div>
+              <div className="single-display-title"><h2>Ubicaciones</h2>{isAuthenticated && <button type="button" className="single-display-add" onClick={() => setMostrarUbicacion(true)} aria-label="Agregar ubicación">+</button>}</div>
               <div className="catalogos-location-toolbar">
                 <LocationSelect
                   id="configuracion-ubicacion"
@@ -190,7 +223,9 @@ function Configuracion() {
                 <h2>Zonas</h2>
                 {isAuthenticated && (
                   <button
+                    type="button"
                     className="single-display-add"
+                    aria-label="Agregar zona"
                     onClick={() => {
                       setMostrarZona(true);
                     }}
@@ -244,7 +279,7 @@ function Configuracion() {
               <div className="single-display-title">
                 <h2>Tipos de dispositivo</h2>
                 {isAuthenticated && (
-                  <button className="single-display-add" onClick={() => setMostrarTipo(true)} aria-label="Agregar tipo de dispositivo">
+                  <button type="button" className="single-display-add" onClick={() => setMostrarTipo(true)} aria-label="Agregar tipo de dispositivo">
                     +
                   </button>
                 )}
@@ -354,7 +389,9 @@ function Configuracion() {
                 <h2>Tipos de dato</h2>
                 {isAuthenticated && (
                   <button
+                    type="button"
                     className="single-display-add"
+                    aria-label="Agregar tipo de dato"
                     onClick={() => setMostrarUnidad(true)}
                   >
                     +

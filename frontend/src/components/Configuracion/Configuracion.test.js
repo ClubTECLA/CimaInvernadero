@@ -1,0 +1,92 @@
+import React from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+jest.mock("../../context/AuthContext", () => ({ useAuth: () => ({ isAuthenticated: true }) }));
+jest.mock("../../context/LocationContext", () => ({
+  useLocation: () => ({
+    ubicaciones: [{ id: 1, nombre: "Invernadero", largo: 10, ancho: 6, altura: 3 }],
+    ubicacionId: 1,
+    recargarUbicaciones: jest.fn(),
+  }),
+}));
+jest.mock("../../utils/api", () => ({
+  API_URL: "",
+  getAssetUrl: (path) => path,
+  fetchJson: jest.fn((url) => Promise.resolve(url.includes("/zonas") ? [] : [])),
+}));
+jest.mock("../../utils/fetchAuth", () => ({ fetchAuth: jest.fn() }));
+jest.mock("react-bootstrap/Modal", () => {
+  const Modal = ({ show, children }) => show ? <div role="dialog">{children}</div> : null;
+  Modal.Header = ({ children }) => <div>{children}</div>;
+  Modal.Title = ({ children, id }) => <h2 id={id}>{children}</h2>;
+  Modal.Body = ({ children }) => <div>{children}</div>;
+  Modal.Footer = ({ children }) => <div>{children}</div>;
+  return Modal;
+});
+jest.mock("./ZonasForm", () => (props) => props.show ? <div data-testid="form-zona" /> : null);
+jest.mock("./UbicacionesForm", () => (props) => props.show ? <div data-testid="form-ubicacion" /> : null);
+jest.mock("./TiposForm", () => (props) => props.show ? <div data-testid="form-dispositivo" /> : null);
+jest.mock("./UnidadForm", () => (props) => props.show ? <div data-testid="form-dato" /> : null);
+jest.mock("./MapaZonas", () => ({ __esModule: true, default: () => <div />, zonasConLimites: () => [] }));
+jest.mock("./GatewayAdmin", () => () => <div />);
+jest.mock("../ui/LocationSelect", () => () => <div />);
+
+import Configuracion from "./Configuracion";
+import { fetchAuth } from "../../utils/fetchAuth";
+
+describe("acciones de catálogos en Configuración", () => {
+  beforeEach(() => {
+    fetchAuth.mockReset();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test("los botones para agregar abren sus formularios dentro de la página", () => {
+    render(<Configuracion />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Agregar ubicación" }));
+    expect(screen.getByTestId("form-ubicacion")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Agregar zona" }));
+    expect(screen.getByTestId("form-zona")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Agregar tipo de dispositivo" }));
+    expect(screen.getByTestId("form-dispositivo")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Agregar tipo de dato" }));
+    expect(screen.getByTestId("form-dato")).toBeInTheDocument();
+  });
+
+  test("eliminar ubicación pide confirmación en la página y muestra errores en ella", async () => {
+    const confirmSpy = jest.spyOn(window, "confirm");
+    fetchAuth.mockResolvedValue({
+      ok: false,
+      json: async () => ({ error: "La ubicación tiene elementos asociados." }),
+    });
+    render(<Configuracion />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar Invernadero" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Confirmar eliminación");
+    expect(screen.getByRole("dialog")).toHaveTextContent("¿Desea eliminar Invernadero?");
+    expect(confirmSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("La ubicación tiene elementos asociados."));
+  });
+
+  test("cancelar evita la eliminación y confirmar ejecuta la acción elegida", async () => {
+    fetchAuth.mockResolvedValue({ ok: true });
+    render(<Configuracion />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar Invernadero" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(fetchAuth).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar Invernadero" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    await waitFor(() => expect(fetchAuth).toHaveBeenCalledWith("/api/catalogos/ubicaciones/1", { method: "DELETE" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});
