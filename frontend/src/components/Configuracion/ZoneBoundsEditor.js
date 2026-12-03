@@ -20,6 +20,7 @@ function ZoneBoundsEditor({ dimensions, zones, excludedZoneId, values, onChange,
   const canvasRef = useRef(null);
   const dragStart = useRef(null);
   const [dragPreview, setDragPreview] = useState(null);
+  const [dragLimits, setDragLimits] = useState(null);
   const siteLength = Number(dimensions?.largo);
   const siteWidth = Number(dimensions?.ancho);
   const hasDimensions = Number.isFinite(siteLength) && siteLength > 0 && Number.isFinite(siteWidth) && siteWidth > 0;
@@ -27,10 +28,15 @@ function ZoneBoundsEditor({ dimensions, zones, excludedZoneId, values, onChange,
   const backgroundImage = imageUrl ? `url("${imageUrl}"), url("${ilustracionTierra}")` : `url("${ilustracionTierra}")`;
 
   function toPoint(event) {
-    const bounds = canvasRef.current?.getBoundingClientRect();
-    if (!bounds?.width || !bounds?.height || !hasDimensions) return null;
-    const x = clamp((event.clientX - bounds.left) / bounds.width, 0, 1);
-    const y = clamp((event.clientY - bounds.top) / bounds.height, 0, 1);
+    const canvas = canvasRef.current;
+    const bounds = canvas?.getBoundingClientRect();
+    const width = canvas?.clientWidth || bounds?.width;
+    const height = canvas?.clientHeight || bounds?.height;
+    if (!bounds || !width || !height || !hasDimensions) return null;
+    const left = bounds.left + (canvas.clientLeft || 0);
+    const top = bounds.top + (canvas.clientTop || 0);
+    const x = clamp((event.clientX - left) / width, 0, 1);
+    const y = clamp((event.clientY - top) / height, 0, 1);
     return { x: x * siteLength, y: y * siteWidth, left: x * 100, top: y * 100 };
   }
 
@@ -41,6 +47,7 @@ function ZoneBoundsEditor({ dimensions, zones, excludedZoneId, values, onChange,
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     dragStart.current = { point, pointerId: event.pointerId };
+    setDragLimits(null);
     setDragPreview({ left: point.left, top: point.top, width: 0, height: 0 });
   }
 
@@ -49,6 +56,8 @@ function ZoneBoundsEditor({ dimensions, zones, excludedZoneId, values, onChange,
     const point = toPoint(event);
     if (!point) return;
     const start = dragStart.current.point;
+    const limits = limitesRectanguloDesdePuntos(start, point);
+    setDragLimits(limits);
     setDragPreview({
       left: Math.min(start.left, point.left),
       top: Math.min(start.top, point.top),
@@ -64,6 +73,7 @@ function ZoneBoundsEditor({ dimensions, zones, excludedZoneId, values, onChange,
     dragStart.current = null;
     setDragPreview(null);
     const limits = limitesRectanguloDesdePuntos(start, end);
+    setDragLimits(null);
     if (limits) onChange(limits);
   }
 
@@ -71,6 +81,7 @@ function ZoneBoundsEditor({ dimensions, zones, excludedZoneId, values, onChange,
     if (dragStart.current?.pointerId !== event.pointerId) return;
     dragStart.current = null;
     setDragPreview(null);
+    setDragLimits(null);
   }
 
   const previewRectangle = dragPreview || (() => {
@@ -87,6 +98,12 @@ function ZoneBoundsEditor({ dimensions, zones, excludedZoneId, values, onChange,
       height: ((y1 - y0) / siteWidth) * 100,
     };
   })();
+
+  const readoutLimits = dragPreview ? dragLimits : (
+    previewRectangle && Object.values(values).every((value) => value !== "")
+      ? values
+      : null
+  );
 
   const existingZones = zones.filter((zone) =>
     Number(zone.id) !== Number(excludedZoneId) &&
@@ -151,9 +168,9 @@ function ZoneBoundsEditor({ dimensions, zones, excludedZoneId, values, onChange,
         </div>
       )}
       <p className="zone-bounds-overlap-note">Las zonas existentes se muestran para ayudarle a evitar cruces. Si el rectángulo se traslapa con otra zona, no se podrá guardar.</p>
-      {previewRectangle && Object.values(values).every((value) => value !== "") && (
+      {readoutLimits && (
         <p className="zone-bounds-readout" aria-live="polite">
-          Largo: {Number(values.largo_inicio).toFixed(2)}–{Number(values.largo_fin).toFixed(2)} m · Ancho: {Number(values.ancho_inicio).toFixed(2)}–{Number(values.ancho_fin).toFixed(2)} m
+          Largo: {Number(readoutLimits.largo_inicio).toFixed(2)}–{Number(readoutLimits.largo_fin).toFixed(2)} m · Ancho: {Number(readoutLimits.ancho_inicio).toFixed(2)}–{Number(readoutLimits.ancho_fin).toFixed(2)} m
         </p>
       )}
     </div>

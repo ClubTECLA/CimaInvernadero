@@ -40,6 +40,35 @@ describe("límites de zona dibujados en el plano", () => {
     });
   });
 
+  test("mantiene el rectángulo y las medidas sincronizados durante el arrastre", () => {
+    const onChange = jest.fn();
+    const { container } = render(
+      <ZoneBoundsEditor
+        dimensions={{ largo: 10, ancho: 5 }}
+        zones={[]}
+        values={{ largo_inicio: "0", largo_fin: "10", ancho_inicio: "0", ancho_fin: "5" }}
+        onChange={onChange}
+      />,
+    );
+    const canvas = screen.getByRole("img", { name: /plano para dibujar una zona/i });
+    canvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 300, height: 200 });
+
+    fireEvent(canvas, pointerEvent("pointerdown", { pointerId: 1, isPrimary: true, button: 0, clientX: 160, clientY: 120 }));
+    fireEvent(canvas, pointerEvent("pointermove", { pointerId: 1, clientX: 40, clientY: 40 }));
+
+    const draft = container.querySelector(".zone-bounds-draft");
+    expect(draft).toHaveStyle({ left: "10%", top: "10%", width: "40%", height: "40%" });
+    expect(screen.getByText("Largo: 1.00–5.00 m · Ancho: 0.50–2.50 m")).toBeInTheDocument();
+
+    fireEvent(canvas, pointerEvent("pointerup", { pointerId: 1, clientX: 40, clientY: 40 }));
+    expect(onChange).toHaveBeenCalledWith({
+      largo_inicio: "1.00",
+      largo_fin: "5.00",
+      ancho_inicio: "0.50",
+      ancho_fin: "2.50",
+    });
+  });
+
   test("muestra las zonas ya delimitadas y excluye la que se está editando", () => {
     const zonas = [
       { id: 1, zona: "Zona norte", largo_inicio: 0, largo_fin: 4, ancho_inicio: 0, ancho_fin: 2 },
