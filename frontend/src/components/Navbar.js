@@ -35,13 +35,32 @@ function NavBar() {
   useEffect(() => {
     const mobileViewport = window.matchMedia("(max-width: 767.98px)");
     const resetCollapsedState = (event) => {
-      if (event.matches) setCollapsed(false);
+      if (event.matches) {
+        setCollapsed(false);
+      }
+      updateExpander(false);
     };
 
     resetCollapsedState(mobileViewport);
     mobileViewport.addEventListener("change", resetCollapsedState);
     return () => mobileViewport.removeEventListener("change", resetCollapsedState);
   }, []);
+
+  useEffect(() => {
+    if (!expand) return undefined;
+
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") updateExpander(false);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", closeOnEscape);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [expand]);
 
   const navLink = (to, label, icon, end = false) => (
     <Nav.Link
@@ -98,6 +117,7 @@ function NavBar() {
           <span></span>
           <span></span>
         </Navbar.Toggle>
+        {expand && <button className="mobile-nav-backdrop" type="button" aria-label="Cerrar menú" onClick={() => updateExpander(false)} />}
         <Navbar.Collapse id="responsive-navbar-nav">
           <Nav className="nav-primary">
             <Nav.Item>

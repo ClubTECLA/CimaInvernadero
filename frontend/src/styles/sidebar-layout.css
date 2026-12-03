@@ -87,9 +87,9 @@
 }
 
 @media (max-width: 767.98px) {
-  body { padding-top: 4.25rem; }
+  body { padding-top: 4.5rem; }
   .navbar.navbar-expand-md,
-  .navbar.navbar-expand-md.sticky { width: 100% !important; height: auto; left: 0 !important; right: 0; }
+  .navbar.navbar-expand-md.sticky { width: 100% !important; height: 4.5rem; left: 0 !important; right: 0; padding: 0.45rem 0.75rem !important; }
   .navbar.navbar-expand-md.navbar-collapsed,
   .navbar.navbar-expand-md.sticky.navbar-collapsed { width: 100% !important; }
   .navbar.navbar-expand-md.navbar-collapsed .navbar-brand { justify-content: flex-start; padding-inline: 0.65rem; }
@@ -102,6 +102,44 @@
   .App > .footer { margin-left: 0; }
   .App > .app-content { width: 100%; }
   .App > .footer { width: 100%; }
+  .navbar.navbar-expand-md .navbar-collapse {
+    position: fixed;
+    top: 4.5rem;
+    bottom: 0;
+    left: 0;
+    z-index: 2;
+    display: flex !important;
+    width: min(18rem, calc(100vw - 2.5rem));
+    height: calc(100vh - 4.5rem);
+    height: calc(100dvh - 4.5rem);
+    max-width: 85vw;
+    flex-direction: column;
+    align-items: stretch;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem 0.8rem;
+    background: #075b36;
+    box-shadow: 0.75rem 0 2rem rgb(0 0 0 / 22%);
+    visibility: hidden;
+    transform: translateX(-105%);
+    transition: transform 220ms ease, visibility 220ms ease;
+    pointer-events: none;
+  }
+  :root[data-theme="dark"] .navbar.navbar-expand-md .navbar-collapse { background: #142b22; }
+  .navbar.navbar-expand-md .navbar-collapse.show {
+    visibility: visible;
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+  .mobile-nav-backdrop {
+    position: fixed;
+    inset: 4.5rem 0 0;
+    z-index: 1;
+    border: 0;
+    background: rgb(8 20 14 / 48%);
+    cursor: pointer;
+  }
+  .mobile-nav-backdrop:focus-visible { outline: 2px solid #b8e6c6; outline-offset: -4px; }
   .navbar.navbar-expand-md .navbar-nav { align-items: stretch; }
   .navbar.navbar-expand-md .navbar-nav .nav-link { width: 100%; }
   .navbar.navbar-expand-md .nav-secondary { padding-top: 0.5rem; border-top: 1px solid rgb(255 255 255 / 18%); }

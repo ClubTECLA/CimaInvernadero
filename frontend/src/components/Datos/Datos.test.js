@@ -1,0 +1,69 @@
+import React from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import Datos from "./Datos";
+import { useLocation } from "../../context/LocationContext";
+
+jest.mock("../../context/LocationContext", () => ({ useLocation: jest.fn() }));
+
+function respuestaJson(datos) {
+  return { ok: true, status: 200, json: async () => datos };
+}
+
+function prepararApi() {
+  jest.spyOn(global, "fetch").mockImplementation((url) => {
+    const ruta = String(url);
+    if (ruta.includes("/api/dispositivos")) return Promise.resolve(respuestaJson([{ id: 1, nombre: "Nodo 1", zona_id: 1 }]));
+    if (ruta.includes("/api/catalogos/tipos-dato")) return Promise.resolve(respuestaJson([{ id: 1, nombre: "Temperatura" }]));
+    if (ruta.includes("/api/catalogos/zonas")) return Promise.resolve(respuestaJson([{ id: 1, zona: "Zona 1", ubicacion_id: 1 }]));
+    if (ruta.includes("/api/lecturas")) return Promise.resolve(respuestaJson({ datos: [], total_paginas: 1, total: 0 }));
+    return Promise.reject(new Error("Solicitud no esperada"));
+  });
+}
+
+describe("botón para restablecer filtros del historial", () => {
+  beforeEach(() => {
+    useLocation.mockReturnValue({
+      ubicacionId: "1",
+      ubicaciones: [{ id: 1, nombre: "Invernadero" }],
+      loading: false,
+      error: null,
+      seleccionarUbicacion: jest.fn(),
+      recargarUbicaciones: jest.fn(),
+    });
+    prepararApi();
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  test("mantiene el botón visible en el periodo predeterminado y restaura las últimas 24 horas", async () => {
+    render(<Datos />);
+    const fechaInicio = await screen.findByRole("textbox", { name: /Fecha y hora inicial/ });
+    const fechaFin = screen.getByRole("textbox", { name: /Fecha y hora final/ });
+    const inicioPredeterminado = fechaInicio.value;
+    const finPredeterminado = fechaFin.value;
+
+    expect(inicioPredeterminado).not.toBe("");
+    expect(finPredeterminado).not.toBe("");
+    expect(screen.getByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument();
+
+    fireEvent.change(fechaInicio, { target: { value: "01/12/2026 08:30" } });
+    expect(await screen.findByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Limpiar filtros" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument());
+    expect(fechaInicio).toHaveValue(inicioPredeterminado);
+    expect(fechaFin).toHaveValue(finPredeterminado);
+  });
+
+  test("mantiene el botón visible si se filtra por nodo y después de restaurarlo", async () => {
+    render(<Datos />);
+    const nodo = await screen.findByLabelText("Nodo");
+
+    fireEvent.change(nodo, { target: { value: "1" } });
+    expect(await screen.findByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Limpiar filtros" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument());
+    expect(nodo).toHaveValue("");
+  });
+});

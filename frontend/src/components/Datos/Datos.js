@@ -49,21 +49,20 @@ function Datos() {
   const [lecturasGrafica, setLecturasGrafica] = useState([]);
   const [reintentoLecturas, setReintentoLecturas] = useState(0);
 
+  const [fechasPredeterminadas] = useState(() => {
+    const fechaFin = new Date();
+    const fechaInicio = new Date(fechaFin.getTime() - 24 * 60 * 60 * 1000);
+    return {
+      inicio: fechaHoraLocal(fechaInicio),
+      fin: fechaHoraLocal(fechaFin),
+    };
+  });
   const [filtroDispositivo, setFiltroDispositivo] = useState("");
   const [filtroTipoDato, setFiltroTipoDato] = useState("");
   const [filtroZona, setFiltroZona] = useState("");
   const [filtroUbicacion, setFiltroUbicacion] = useState(ubicacionId);
-  const [filtroFechaFin, setFiltroFechaFin] = useState(() => fechaHoraLocal(new Date()));
-  const [filtroFechaInicio, setFiltroFechaInicio] = useState(() => {
-    return fechaHoraLocal(new Date(Date.now() - 24 * 60 * 60 * 1000));
-  });
-  const hayFiltros = Boolean(
-    filtroDispositivo ||
-      filtroTipoDato ||
-      filtroZona ||
-      filtroFechaInicio ||
-      filtroFechaFin,
-  );
+  const [filtroFechaFin, setFiltroFechaFin] = useState(fechasPredeterminadas.fin);
+  const [filtroFechaInicio, setFiltroFechaInicio] = useState(fechasPredeterminadas.inicio);
   const zonasDeUbicacion = zonas.filter((zona) => !filtroUbicacion || String(zona.ubicacion_id) === String(filtroUbicacion));
   const idsZonasDeUbicacion = new Set(zonasDeUbicacion.map((zona) => String(zona.id)));
   const dispositivosDeUbicacion = dispositivos.filter((dispositivo) => !filtroUbicacion || idsZonasDeUbicacion.has(String(dispositivo.zona_id)));
@@ -183,8 +182,8 @@ function Datos() {
     setFiltroDispositivo("");
     setFiltroTipoDato("");
     setFiltroZona("");
-    setFiltroFechaInicio("");
-    setFiltroFechaFin("");
+    setFiltroFechaInicio(fechasPredeterminadas.inicio);
+    setFiltroFechaFin(fechasPredeterminadas.fin);
   }
 
   function generarBotonesPagina() {
@@ -293,9 +292,7 @@ function Datos() {
         {filtrosCargados && <Container className="filter-section data-page-section card-component">
           <div className="filter-section-title">
             <h2>Filtros de búsqueda</h2>
-            {hayFiltros && (
-              <button className="filter-reset-button" onClick={reiniciarFiltros}>Limpiar filtros</button>
-            )}
+            <button className="filter-reset-button" onClick={reiniciarFiltros}>Limpiar filtros</button>
           </div>
           <Row className="filter-fields-row">
             <Col className="filter">
