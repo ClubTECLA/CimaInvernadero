@@ -194,6 +194,38 @@
 
 .gateway-feedback-error { border-color: #d98e88; color: #a3322c; }
 .gateway-feedback-success { border-color: #6fb286; color: #17653b; }
+.gateway-offline-state {
+  display: grid;
+  justify-items: start;
+  gap: 0.45rem;
+  padding: clamp(1rem, 3vw, 1.6rem);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-raised);
+}
+.gateway-offline-state > strong { color: var(--ui-danger); font-size: 1.05rem; }
+.gateway-offline-state > p { max-width: 42rem; margin: 0 0 0.35rem; color: var(--ui-muted); line-height: 1.5; }
+.gateway-offline-state > button { min-height: 2.6rem; }
+.gateway-sensor-unavailable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.8rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px dashed var(--ui-border-strong);
+  border-radius: 0.55rem;
+  color: var(--ui-muted);
+  font-size: 0.82rem;
+}
+.gateway-sensor-unavailable button {
+  min-height: 2rem;
+  padding: 0.25rem 0.55rem;
+  border-color: var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  font-size: 0.78rem;
+}
 .gateway-secret { border-color: #d8aa4a; background: color-mix(in srgb, #e9b949 13%, var(--ui-surface)); }
 .gateway-secret code { overflow-wrap: anywhere; color: var(--ui-text); font-size: 0.95rem; }
 .gateway-secret span { color: var(--ui-muted); font-size: 0.82rem; }
@@ -316,4 +348,97 @@
   .gateway-inline-form > button,
   .gateway-assignment-form > button,
   .gateway-sensor-form button { width: 100%; }
+}
+
+/* Directorio compacto para revisar listas extensas sin repetir tarjetas. */
+.gateway-register-card { margin-bottom: 0.9rem; }
+.gateway-management-layout {
+  display: grid;
+  grid-template-columns: minmax(14rem, 0.34fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0.9rem;
+  min-width: 0;
+}
+.gateway-directory,
+.gateway-workspace {
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface-raised);
+}
+.gateway-directory { display: flex; flex-direction: column; }
+.gateway-directory-heading,
+.gateway-selected-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+.gateway-directory-heading { align-items: center; margin-bottom: 0.4rem; }
+.gateway-directory-heading h3,
+.gateway-selected-heading h3 { margin: 0; color: var(--ui-text); font-size: 1rem; }
+.gateway-directory-heading > span { color: var(--ui-muted); font-size: 0.8rem; }
+.gateway-directory-list { display: grid; align-content: start; }
+.gateway-directory-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.15rem 0.6rem;
+  width: 100%;
+  min-height: 3.6rem !important;
+  padding: 0.6rem 0.45rem !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--ui-border) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--ui-text) !important;
+  text-align: left;
+}
+.gateway-directory-row:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-primary) 7%, var(--ui-surface-raised)) !important; }
+.gateway-directory-row.selected { box-shadow: inset 3px 0 var(--ui-primary); background: color-mix(in srgb, var(--ui-primary) 11%, var(--ui-surface-raised)) !important; }
+.gateway-directory-row strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gateway-directory-row > span { grid-column: 1 / -1; color: var(--ui-muted); font-size: 0.76rem; font-weight: 400; overflow-wrap: anywhere; }
+.gateway-workspace { display: grid; align-content: start; gap: 0.85rem; }
+.gateway-selected-heading { align-items: center; padding-bottom: 0.65rem; border-bottom: 1px solid var(--ui-border); }
+.gateway-selected-heading p { margin: 0.2rem 0 0; color: var(--ui-muted); font-size: 0.82rem; overflow-wrap: anywhere; }
+.gateway-workspace-tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; border-bottom: 1px solid var(--ui-border); }
+.gateway-workspace-tabs > button { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.5rem; padding: 0.45rem 0.7rem; border: 0; border-bottom: 2px solid transparent; border-radius: 0.35rem 0.35rem 0 0; background: transparent; color: var(--ui-muted); font-size: 0.84rem; }
+.gateway-workspace-tabs > button[aria-pressed="true"] { border-bottom-color: var(--ui-primary); background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-surface-raised)); color: var(--ui-text); }
+.gateway-workspace-tabs > button > span { color: var(--ui-muted); font-size: 0.74rem; }
+.gateway-workspace-panel { display: grid; gap: 0.75rem; min-width: 0; }
+.gateway-panel-help { margin: 0; color: var(--ui-muted); font-size: 0.82rem; }
+.gateway-workspace-empty { display: grid; justify-items: start; gap: 0.65rem; padding: 1.25rem 0.4rem; color: var(--ui-muted); }
+.gateway-workspace-empty p { margin: 0; }
+.gateway-workspace-empty button,
+.gateway-link-another { width: fit-content; }
+.gateway-pagination { display: flex; align-items: center; justify-content: space-between; gap: 0.65rem; padding-top: 0.65rem; color: var(--ui-muted); font-size: 0.76rem; }
+.gateway-pagination nav { display: flex; align-items: center; gap: 0.4rem; }
+.gateway-pagination nav span { white-space: nowrap; }
+.gateway-pagination nav button { min-height: 2.15rem; padding: 0.3rem 0.55rem; font-size: 0.76rem; }
+.gateway-assignment-list,
+.gateway-candidate-list { gap: 0; }
+.gateway-management-layout .gateway-assignment-row,
+.gateway-management-layout .gateway-candidate { grid-template-columns: minmax(0, 1fr) minmax(11rem, 0.65fr) auto; gap: 0.65rem; padding: 0.75rem 0.35rem; border: 0; border-bottom: 1px solid var(--ui-border); border-radius: 0; background: transparent; }
+.gateway-management-layout .gateway-candidate { grid-template-columns: minmax(0, 1fr) auto; }
+.gateway-management-layout .gateway-assignment-row > .gateway-sensor-manager { padding: 0.65rem 0 0; }
+.gateway-manual-assignment-card { margin-top: 0.2rem; padding-top: 0.75rem; border-top: 1px solid var(--ui-border); color: var(--ui-muted); }
+.gateway-manual-assignment-card > summary { width: fit-content; color: var(--ui-primary); font-weight: 650; cursor: pointer; }
+.gateway-manual-assignment-card[open] > summary { margin-bottom: 0.5rem; }
+.gateway-workspace-panel > .gateway-location-details { margin: 0; padding: 0; border: 0; }
+.gateway-workspace-panel > .gateway-delete-details { margin-top: 0.3rem; padding-top: 0.8rem; border-top: 1px solid var(--ui-border); }
+.gateway-admin .gateway-pagination button { border-color: var(--ui-border); background: var(--ui-surface); color: var(--ui-text); }
+.gateway-admin .gateway-pagination button:hover:not(:disabled) { background: var(--ui-surface-raised); }
+
+@container gateway-admin (max-width: 56rem) {
+  .gateway-management-layout { grid-template-columns: minmax(0, 1fr); }
+  .gateway-directory-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 0.75rem; }
+  .gateway-management-layout .gateway-assignment-row,
+  .gateway-management-layout .gateway-candidate { grid-template-columns: minmax(0, 1fr); }
+  .gateway-management-layout .gateway-assignment-row > button,
+  .gateway-management-layout .gateway-candidate > button { justify-self: start; }
+}
+@container gateway-admin (max-width: 34rem) {
+  .gateway-directory-list { grid-template-columns: minmax(0, 1fr); }
+  .gateway-directory,
+  .gateway-workspace { padding: 0.75rem; }
+  .gateway-workspace-tabs { display: grid; grid-template-columns: 1fr; }
+  .gateway-workspace-tabs > button { justify-content: flex-start; }
+  .gateway-pagination { align-items: flex-start; flex-direction: column; }
+  .gateway-pagination nav { flex-wrap: wrap; }
+  .gateway-selected-heading { align-items: flex-start; flex-direction: column; }
 }
