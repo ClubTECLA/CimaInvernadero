@@ -27,7 +27,7 @@
 
 .navbar-toggler span {
   display: block;
-  background-color: var(--verde-secundario);
+  background-color: #d8f1df;
   height: 4px;
   width: 27px;
   margin-top: 5px;
@@ -40,6 +40,12 @@
 .navbar-toggler:focus,
 .navbar-toggler:active {
   outline: 0;
+  box-shadow: none;
+}
+
+.navbar-toggler:focus-visible {
+  outline: 2px solid #d8f1df;
+  outline-offset: 2px;
   box-shadow: none;
 }
 
