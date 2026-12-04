@@ -355,7 +355,7 @@
 .gateway-management-layout {
   display: grid;
   grid-template-columns: minmax(14rem, 0.34fr) minmax(0, 1fr);
-  align-items: stretch;
+  align-items: start;
   gap: 0.9rem;
   min-width: 0;
 }
@@ -367,7 +367,7 @@
   border-radius: var(--ui-radius-md);
   background: var(--ui-surface-raised);
 }
-.gateway-directory { display: flex; flex-direction: column; }
+.gateway-directory { display: flex; flex-direction: column; align-self: start; }
 .gateway-directory-heading,
 .gateway-selected-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
 .gateway-directory-heading { align-items: center; margin-bottom: 0.4rem; }
@@ -397,8 +397,8 @@
 .gateway-selected-heading { align-items: center; padding-bottom: 0.65rem; border-bottom: 1px solid var(--ui-border); }
 .gateway-selected-heading p { margin: 0.2rem 0 0; color: var(--ui-muted); font-size: 0.82rem; overflow-wrap: anywhere; }
 .gateway-workspace-tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; border-bottom: 1px solid var(--ui-border); }
-.gateway-workspace-tabs > button { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.5rem; padding: 0.45rem 0.7rem; border: 0; border-bottom: 2px solid transparent; border-radius: 0.35rem 0.35rem 0 0; background: transparent; color: var(--ui-muted); font-size: 0.84rem; }
-.gateway-workspace-tabs > button[aria-pressed="true"] { border-bottom-color: var(--ui-primary); background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-surface-raised)); color: var(--ui-text); }
+.gateway-admin .gateway-workspace-tabs > button:not(.gateway-secret-dismiss):not(.gateway-revoke) { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.5rem; padding: 0.45rem 0.7rem; border: 0; border-bottom: 2px solid transparent; border-radius: 0.35rem 0.35rem 0 0; background: transparent; color: var(--ui-muted); font-size: 0.84rem; }
+.gateway-admin .gateway-workspace-tabs > button:not(.gateway-secret-dismiss):not(.gateway-revoke)[aria-pressed="true"] { border-bottom-color: var(--ui-primary); border-radius: 0.35rem 0.35rem 0 0; background: color-mix(in srgb, var(--ui-primary) 8%, var(--ui-surface-raised)); color: var(--ui-text); }
 .gateway-workspace-tabs > button > span { color: var(--ui-muted); font-size: 0.74rem; }
 .gateway-workspace-panel { display: grid; gap: 0.75rem; min-width: 0; }
 .gateway-panel-help { margin: 0; color: var(--ui-muted); font-size: 0.82rem; }

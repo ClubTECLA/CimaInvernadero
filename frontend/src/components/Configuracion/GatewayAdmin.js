@@ -533,8 +533,8 @@ export default function GatewayAdmin() {
               <button type="button" onClick={() => refreshGateway()} disabled={busy}>Reintentar</button>
             </div> : <>
             <div className="gateway-workspace-tabs" role="group" aria-label="Información del gateway">
-              <button type="button" aria-pressed={gatewayView === "nodes"} onClick={() => setGatewayView("nodes")}>Nodos vinculados <span>{assignments.length}</span></button>
-              <button type="button" aria-pressed={gatewayView === "detected"} onClick={() => setGatewayView("detected")}>Detectados <span>{candidates.length}</span></button>
+              <button type="button" aria-pressed={gatewayView === "nodes"} onClick={() => setGatewayView("nodes")}>Nodos vinculados {assignments.length > 0 && <span>{assignments.length}</span>}</button>
+              <button type="button" aria-pressed={gatewayView === "detected"} onClick={() => setGatewayView("detected")}>Detectados {candidates.length > 0 && <span>{candidates.length}</span>}</button>
               <button type="button" aria-pressed={gatewayView === "location"} onClick={() => setGatewayView("location")}>Ubicación y equipo</button>
             </div>
 
@@ -674,7 +674,7 @@ function GatewayPagination({ page, pageCount, total, onChange, label }) {
   const end = Math.min(page * REGISTROS_POR_PAGINA, total);
   return (
     <div className="gateway-pagination">
-      <span aria-live="polite">{total ? `Mostrando ${start}–${end} de ${total}` : "Sin registros"}</span>
+      {pageCount > 1 && <span aria-live="polite">Mostrando {start}–{end} de {total}</span>}
       {pageCount > 1 && <nav aria-label={label}>
         <button type="button" onClick={() => onChange((current) => Math.max(1, current - 1))} disabled={page <= 1}>Anterior</button>
         <span>Página {page} de {pageCount}</span>

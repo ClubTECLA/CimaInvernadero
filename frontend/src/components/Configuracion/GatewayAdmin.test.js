@@ -151,6 +151,23 @@ describe("GatewayAdmin: errores y estados vacíos", () => {
 describe("GatewayAdmin: lista paginada de equipos", () => {
   afterEach(() => jest.clearAllMocks());
 
+  test("oculta contadores en cero y el rango cuando solo hay una página", async () => {
+    useLocation.mockReturnValue({ ubicaciones: [] });
+    fetchJson.mockResolvedValue([]);
+    fetchAuth.mockImplementation(async (url) => {
+      if (url.endsWith("/api/gateway/v1/gateways")) return respuesta({ gateways: [{ gateway_id: 1, nombre: "Gateway único", activo: 1 }] });
+      if (/\/api\/gateway\/v1\/gateways\/1\/nodes$/.test(url)) return respuesta({ assignments: [] });
+      if (/\/api\/gateway\/v1\/gateways\/1\/candidates$/.test(url)) return respuesta({ candidates: [] });
+      throw new Error(`Solicitud inesperada: ${url}`);
+    });
+
+    render(<GatewayAdmin />);
+    expect(await screen.findByRole("button", { name: /Gateway único/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nodos vinculados", exact: true })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Detectados", exact: true })).toBeInTheDocument();
+    expect(screen.queryByText(/Mostrando/)).not.toBeInTheDocument();
+  });
+
   test("muestra cinco gateways por página y permite avanzar al resto", async () => {
     useLocation.mockReturnValue({ ubicaciones: [] });
     fetchJson.mockResolvedValue([]);
