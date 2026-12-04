@@ -35,7 +35,8 @@ describe("GatewayAdmin: errores y estados vacíos", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Reintentar conexión" }));
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
-    expect(screen.getByText("No hay gateways habilitados disponibles.")).toBeInTheDocument();
+    expect(screen.getByText("Aún no hay gateways registrados")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Registrar gateway" }));
     expect(screen.getByText("Registrar un gateway").closest("details")).toHaveAttribute("open");
   });
 
@@ -259,7 +260,7 @@ describe("GatewayAdmin: eliminación segura", () => {
     fireEvent.click(within(confirmation).getByRole("button", { name: "Eliminar gateway" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("Gateway eliminado.");
-    await waitFor(() => expect(screen.getByText("No hay gateways habilitados disponibles.")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Aún no hay gateways registrados")).toBeInTheDocument());
     expect(fetchAuth).toHaveBeenCalledWith("/api/gateway/v1/gateways/4", { method: "DELETE" });
   });
 

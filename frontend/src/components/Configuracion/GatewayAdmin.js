@@ -3,43 +3,11 @@ import Modal from "react-bootstrap/Modal";
 import { API_URL, fetchJson } from "../../utils/api";
 import { fetchAuth } from "../../utils/fetchAuth";
 import { useLocation } from "../../context/LocationContext";
+import GatewaySensorManager from "./GatewaySensorManager";
+import { gatewayApi, gatewayJson } from "./gatewayApi";
 import "../../styles/gateway-admin.css";
 
-const gatewayApi = `${API_URL}/api/gateway/v1`;
 const REGISTROS_POR_PAGINA = 5;
-
-async function gatewayJson(url, options) {
-  let response;
-  try {
-    response = await fetchAuth(url, options);
-  } catch (error) {
-    if (error?.name === "AbortError") throw error;
-    throw new Error("No fue posible conectar con el servidor. Compruebe su conexión e inténtelo de nuevo.");
-  }
-
-  const body = await response.json().catch(() => null);
-  if (!response.ok) {
-    if (response.status >= 500) {
-      throw new Error("El servidor encontró un problema. Inténtelo de nuevo más tarde.");
-    }
-    const messages = {
-      401: "La sesión terminó. Inicie sesión nuevamente.",
-      403: "No tiene permiso para realizar esta acción.",
-      404: "No se encontró la información solicitada.",
-      408: "La solicitud tardó demasiado. Inténtelo de nuevo.",
-      429: "Hay muchas solicitudes en este momento. Espere un momento e inténtelo de nuevo.",
-    };
-    const message = response.status === 409 && body?.error
-      ? body.error
-      : messages[response.status] || body?.error || `No se pudo completar la solicitud (${response.status}).`;
-    throw new Error(message);
-  }
-
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    throw new Error("El servidor devolvió una respuesta vacía o no válida. Actualice e inténtelo de nuevo.");
-  }
-  return body;
-}
 
 function manifestStatusText(value) {
   return ({
@@ -49,7 +17,6 @@ function manifestStatusText(value) {
     REVOKED: "Vínculo revocado",
   })[value] || "Esperando confirmación del nodo";
 }
-
 export default function GatewayAdmin() {
   const { ubicaciones } = useLocation();
   const [gateways, setGateways] = useState([]);
@@ -72,7 +39,7 @@ export default function GatewayAdmin() {
   const [registeredIdentity, setRegisteredIdentity] = useState(null);
   const [identityLoading, setIdentityLoading] = useState(false);
   const [identityError, setIdentityError] = useState("");
-  const [oneTimeKey, setOneTimeKey] = useState(null);
+  const [gatewayCredential, setGatewayCredential] = useState(null);
   const [credentialCopyStatus, setCredentialCopyStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -82,6 +49,7 @@ export default function GatewayAdmin() {
   const [notice, setNotice] = useState("");
   const [pendingConfirmation, setPendingConfirmation] = useState(null);
   const gatewayIdRef = useRef(gatewayId);
+  const registerRef = useRef(null);
   gatewayIdRef.current = gatewayId;
 
   const activeGateways = useMemo(() => gateways.filter((item) => Number(item.activo)), [gateways]);
@@ -115,12 +83,24 @@ export default function GatewayAdmin() {
 
   function selectGateway(id) {
     setGatewayId(String(id));
+    setGatewayCredential(null);
+    setCredentialCopyStatus("");
     setGatewayView("nodes");
     setGatewayDetailsUnavailable(false);
     setAssignments([]);
     setAssignmentPage(1);
     setManualSqlNodeId("");
     setManualLinkOpen(false);
+  }
+
+  function openGatewayRegistration() {
+    setRegisterOpen(true);
+    const focusName = () => {
+      registerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      registerRef.current?.querySelector("#gateway-new-name")?.focus({ preventScroll: true });
+    };
+    if (typeof window.requestAnimationFrame === "function") window.requestAnimationFrame(focusName);
+    else window.setTimeout(focusName, 0);
   }
 
   useEffect(() => {
@@ -216,6 +196,11 @@ export default function GatewayAdmin() {
 
   useEffect(() => { refreshInventory(); }, [refreshInventory]);
   useEffect(() => { refreshGateway(gatewayId); }, [gatewayId, refreshGateway]);
+  useEffect(() => {
+    setGatewayCredential(null);
+    setCredentialCopyStatus("");
+  }, [gatewayId]);
+
   async function createGateway(event) {
     event.preventDefault();
     if (!gatewayName.trim()) return;
@@ -232,14 +217,14 @@ export default function GatewayAdmin() {
           referencia_fisica: newGatewayPhysicalReference.trim() || null,
         }),
       });
-      setOneTimeKey(created);
-      setCredentialCopyStatus("");
       setGatewayName("");
       setNewGatewayLocationId("");
       setNewGatewayPhysicalReference("");
       const selected = await refreshInventory(String(created.gateway_id));
       await refreshGateway(selected || String(created.gateway_id));
-      setNotice("Gateway registrado. Guarda la clave ahora: la API solo la entrega una vez.");
+      setGatewayCredential(null);
+      setCredentialCopyStatus("");
+      setNotice("Gateway registrado. Selecciónelo y use “Mostrar clave” para consultarla.");
     } catch (err) {
       setError(err.message || "No fue posible registrar el gateway.");
     } finally {
@@ -248,11 +233,46 @@ export default function GatewayAdmin() {
   }
 
   async function copyGatewayCredential() {
+    if (!gatewayCredential?.api_key) return;
     try {
-      await navigator.clipboard.writeText(oneTimeKey.api_key);
-      setCredentialCopyStatus("Clave copiada. Guárdela en el provisionamiento seguro del gateway.");
+      await navigator.clipboard.writeText(gatewayCredential.api_key);
+      setCredentialCopyStatus("Clave copiada. Configúrela en el gateway y guárdela de forma segura.");
     } catch {
       setCredentialCopyStatus("No se pudo copiar automáticamente. Seleccione y copie la clave manualmente.");
+    }
+  }
+
+  async function showGatewayCredential() {
+    if (!selectedGateway) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const credential = await gatewayJson(`${gatewayApi}/gateways/${gatewayId}/credential`);
+      setGatewayCredential(credential);
+      setCredentialCopyStatus("");
+    } catch (err) {
+      setGatewayCredential(null);
+      setError(err.message || "No fue posible consultar la clave del gateway.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function rotateGatewayCredential() {
+    if (!selectedGateway || !window.confirm("La clave anterior dejará de funcionar de inmediato. El gateway deberá configurarse con la nueva clave. ¿Desea continuar?")) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const credential = await gatewayJson(`${gatewayApi}/gateways/${gatewayId}/credential/rotate`, { method: "POST" });
+      setGatewayCredential(credential);
+      setCredentialCopyStatus("");
+      setNotice("Clave renovada. Actualice la configuración del gateway antes de volver a conectarlo.");
+    } catch (err) {
+      setError(err.message || "No fue posible renovar la clave del gateway.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -292,7 +312,7 @@ export default function GatewayAdmin() {
       setGateways((current) => current.filter((item) => String(item.gateway_id) !== deletedId));
       setGatewayId("");
       setAssignments([]);
-      if (String(oneTimeKey?.gateway_id) === deletedId) setOneTimeKey(null);
+      if (String(gatewayCredential?.gateway_id) === deletedId) setGatewayCredential(null);
       setNotice("Gateway eliminado.");
       await refreshInventory("__select_first__");
     } catch (err) {
@@ -388,8 +408,8 @@ export default function GatewayAdmin() {
       </header>
 
       <div className="gateway-link-guidance" role="note" aria-label="Información sobre los vínculos">
-        <strong>Antes de vincular</strong>
-        <p>Seleccione manualmente el nodo registrado y confirme sus datos. El vínculo se guarda en la plataforma; aparecerá como confirmado cuando el nodo reporte su configuración. Cada nodo puede tener un solo vínculo vigente.</p>
+        <strong>Vínculo de nodos</strong>
+        <p>La vinculación es manual. El nodo debe reportar su configuración para confirmarla y solo puede tener un vínculo vigente.</p>
       </div>
 
       {inventoryUnavailable ? <div className="gateway-offline-state" role="alert">
@@ -398,39 +418,50 @@ export default function GatewayAdmin() {
         <button type="button" onClick={refreshAll} disabled={loading || busy}>{loading ? "Conectando…" : "Reintentar conexión"}</button>
       </div> : error && !gatewayDetailsUnavailable && <p className="gateway-feedback gateway-feedback-error" role="alert">{error}</p>}
       {notice && <p className="gateway-feedback gateway-feedback-success" role="status">{notice}</p>}
-      {oneTimeKey && <div className="gateway-secret" role="region" aria-labelledby="gateway-secret-title">
-        <strong id="gateway-secret-title">Guarde esta clave ahora; no volverá a mostrarse</strong>
-        <code>{oneTimeKey.api_key}</code>
-        <span>Gateway #{oneTimeKey.gateway_id} · Servidor: {oneTimeKey.api_base_url || "Sin configurar; consulte a quien instaló el sistema."}</span>
+      {gatewayCredential && <div className="gateway-secret" role="region" aria-labelledby="gateway-secret-title">
+        <strong id="gateway-secret-title">Clave de acceso del gateway</strong>
+        <code>{gatewayCredential.api_key}</code>
+        <span>Gateway #{gatewayCredential.gateway_id} · Servidor: {gatewayCredential.api_base_url || "configurado en el gateway"}</span>
         <details className="gateway-secret-help">
-          <summary>¿Qué hago con esta clave?</summary>
-          <p>Este registro no configura el equipo. La persona que instala el firmware debe agregar el ID del gateway y esta clave en su configuración segura y actualizar el equipo. La página local del ESP32 actualmente no permite ingresar estos dos datos.</p>
+          <summary>¿Cómo se protege?</summary>
+          <p>La clave no es de una sola vez: se conserva cifrada y un administrador puede consultarla cuando la necesite. Al renovarla, la clave anterior deja de funcionar y hay que actualizar el gateway.</p>
         </details>
         {credentialCopyStatus && <span role="status">{credentialCopyStatus}</span>}
         <div className="gateway-secret-actions">
           <button type="button" onClick={copyGatewayCredential}>Copiar clave</button>
-          <button type="button" className="gateway-secret-dismiss" onClick={() => { setOneTimeKey(null); setCredentialCopyStatus(""); }}>Ya guardé la clave</button>
+          <button type="button" className="gateway-secret-dismiss" onClick={() => { setGatewayCredential(null); setCredentialCopyStatus(""); }}>Ocultar clave</button>
         </div>
       </div>}
 
-      {!inventoryUnavailable && <details className="gateway-admin-card gateway-register-card" open={registerOpen} onToggle={(event) => setRegisterOpen(event.currentTarget.open)}>
+      {!inventoryUnavailable && <details ref={registerRef} className="gateway-admin-card gateway-register-card" open={registerOpen} onToggle={(event) => setRegisterOpen(event.currentTarget.open)}>
         <summary className="gateway-details-summary"><span><strong>Registrar un gateway</strong><small>Solo necesita hacerlo una vez por equipo.</small></span></summary>
-        <form onSubmit={createGateway} className="gateway-inline-form">
-          <label htmlFor="gateway-new-name">Nombre descriptivo</label>
-          <input id="gateway-new-name" value={gatewayName} maxLength={120} onChange={(event) => setGatewayName(event.target.value)} placeholder="Ej. Gateway principal" required />
-          <label htmlFor="gateway-new-location">Ubicación física (opcional)</label>
-          <select id="gateway-new-location" value={newGatewayLocationId} onChange={(event) => setNewGatewayLocationId(event.target.value)}>
-            <option value="">Sin ubicación física asignada</option>
-            {ubicaciones.map((location) => <option key={location.id} value={location.id}>{location.nombre}</option>)}
-          </select>
-          <label htmlFor="gateway-new-reference">Referencia de montaje (opcional)</label>
-          <input id="gateway-new-reference" value={newGatewayPhysicalReference} maxLength={255} onChange={(event) => setNewGatewayPhysicalReference(event.target.value)} placeholder="Ej. pared norte, cerca de la entrada" />
-          <button type="submit" disabled={busy || !gatewayName.trim()}>Registrar</button>
+        <form onSubmit={createGateway} className="gateway-inline-form gateway-register-form">
+          <div className="gateway-register-field">
+            <label htmlFor="gateway-new-name">Nombre descriptivo</label>
+            <input id="gateway-new-name" value={gatewayName} maxLength={120} onChange={(event) => setGatewayName(event.target.value)} placeholder="Ej. Gateway principal" required />
+          </div>
+          <div className="gateway-register-field">
+            <label htmlFor="gateway-new-location">Ubicación física (opcional)</label>
+            <select id="gateway-new-location" value={newGatewayLocationId} onChange={(event) => setNewGatewayLocationId(event.target.value)}>
+              <option value="">Sin ubicación física asignada</option>
+              {ubicaciones.map((location) => <option key={location.id} value={location.id}>{location.nombre}</option>)}
+            </select>
+          </div>
+          <div className="gateway-register-field gateway-register-reference">
+            <label htmlFor="gateway-new-reference">Referencia de montaje (opcional)</label>
+            <input id="gateway-new-reference" value={newGatewayPhysicalReference} maxLength={255} onChange={(event) => setNewGatewayPhysicalReference(event.target.value)} placeholder="Ej. pared norte, cerca de la entrada" />
+          </div>
+          <div className="gateway-register-actions">
+            <button type="submit" disabled={busy || !gatewayName.trim()}>Registrar</button>
+            <p className="gateway-help">La clave se conserva cifrada y puede consultarse aquí cuando la necesite. No tiene que copiarla al registrar el equipo.</p>
+          </div>
         </form>
-        <p className="gateway-help">La clave aparecerá una sola vez. Téngala lista para entregarla de forma segura a quien instalará el equipo.</p>
       </details>}
 
-      {!inventoryUnavailable && <div className="gateway-management-layout">
+      {!inventoryUnavailable && (!loading && activeGateways.length === 0 ? <section className="gateway-no-inventory" aria-labelledby="gateway-empty-title">
+        <div><h3 id="gateway-empty-title">{gateways.length ? "No hay gateways habilitados" : "Aún no hay gateways registrados"}</h3><p>{gateways.length ? "No hay equipos disponibles para vincular nodos." : "Registre el primer equipo para después vincular los nodos del inventario."}</p></div>
+        <button type="button" onClick={openGatewayRegistration}>Registrar gateway</button>
+      </section> : <div className="gateway-management-layout">
         <aside className="gateway-directory" aria-labelledby="gateway-directory-title">
           <div className="gateway-directory-heading">
             <h3 id="gateway-directory-title">Gateways habilitados</h3>
@@ -477,6 +508,14 @@ export default function GatewayAdmin() {
               </div>
               <span className="gateway-status-pill">Habilitado</span>
             </header>
+
+            <section className="gateway-credential-manager" aria-label="Clave del gateway">
+              <div><strong>Clave de acceso</strong><p>Solo administradores pueden consultarla cuantas veces necesiten. Consultarla no cambia la clave; renovarla invalida la anterior.</p></div>
+              <div className="gateway-secret-actions">
+                <button type="button" onClick={showGatewayCredential} disabled={busy}>Mostrar clave</button>
+                <button type="button" className="gateway-secret-dismiss" onClick={rotateGatewayCredential} disabled={busy}>Renovar clave</button>
+              </div>
+            </section>
 
             {gatewayDetailsUnavailable ? <div className="gateway-offline-state" role="alert">
               <strong>No se pudo actualizar este gateway</strong>
@@ -577,7 +616,7 @@ export default function GatewayAdmin() {
             </>}
           </>}
         </div>
-      </div>}
+      </div>)}
 
     </section>
   );
@@ -596,75 +635,4 @@ function GatewayPagination({ page, pageCount, total, onChange, label }) {
       </nav>}
     </div>
   );
-}
-
-function GatewaySensorManager({ gatewayId, nodeId, onSaved }) {
-  const [sensors, setSensors] = useState([]);
-  const [mappings, setMappings] = useState([]);
-  const [sensorId, setSensorId] = useState("");
-  const [confirmReplace, setConfirmReplace] = useState(false);
-  const [firmwareSensorId, setFirmwareSensorId] = useState("");
-  const [channel, setChannel] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const base = `${gatewayApi}/gateways/${gatewayId}/nodes/${nodeId}/sensors`;
-  const existingMapping = mappings.find((mapping) => String(mapping.sensor_id) === String(sensorId));
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [componentRows, mappingResponse] = await Promise.all([
-        fetchJson(`${API_URL}/api/dispositivos/nodos/${nodeId}/componentes`),
-        gatewayJson(base),
-      ]);
-      if (!Array.isArray(componentRows) || !Array.isArray(mappingResponse?.sensores)) {
-        throw new Error("El servidor devolvió datos incompletos de sensores. Vuelva a intentarlo.");
-      }
-      setSensors(componentRows.filter((item) => item.categoria === "SENSOR" && item.estado !== "RETIRADO"));
-      setMappings(mappingResponse.sensores);
-      setError("");
-    } catch (err) {
-      setError(err.message || "No fue posible cargar los mapeos de sensores.");
-    } finally { setLoading(false); }
-  }, [base, nodeId]);
-
-  useEffect(() => { refresh(); }, [refresh]);
-
-  async function assignSensor(event) {
-    event.preventDefault();
-    if (!sensorId || !firmwareSensorId.trim() || !channel.trim()) return;
-    setSaving(true); setError(""); setNotice("");
-    try {
-      await gatewayJson(base, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sensor_id: Number(sensorId), sensor_firmware_id: firmwareSensorId.trim(), canal: channel.trim() }),
-      });
-      setNotice("Mapeo guardado; queda sujeto a la sincronización del manifiesto del gateway.");
-      setSensorId(""); setConfirmReplace(false); setFirmwareSensorId(""); setChannel("");
-      await refresh();
-      onSaved?.();
-    } catch (err) { setError(err.message || "No fue posible guardar el mapeo."); }
-    finally { setSaving(false); }
-  }
-
-  return <div className="gateway-sensor-manager">
-    <div className="gateway-sensor-heading"><strong>Sensores del nodo</strong><span>{loading ? "Consultando…" : error ? "No disponible" : `${mappings.length} mapeados`}</span></div>
-    {loading ? <p className="gateway-help">Consultando sensores…</p> : error ? <div className="gateway-sensor-unavailable" role="status">
-      <span>No se pudieron cargar los sensores de este nodo.</span>
-      <button type="button" onClick={refresh} disabled={loading || saving}>Reintentar</button>
-    </div> : <>
-      {notice && <p className="gateway-feedback gateway-feedback-success" role="status">{notice}</p>}
-      {mappings.length > 0 ? <ul className="gateway-sensor-list">{mappings.map((mapping) => <li key={mapping.asignacion_sensor_id}><strong>{mapping.nombre}</strong><span>{mapping.tipo_sensor} · Sensor SQL #{mapping.sensor_id}</span><code>ID firmware {mapping.sensor_firmware_id} · Canal {mapping.canal}</code></li>)}</ul> : <p className="gateway-help">No hay sensores mapeados actualmente.</p>}
-      {sensors.length ? <form className="gateway-sensor-form" onSubmit={assignSensor}>
-        <div className="gateway-sensor-field"><label htmlFor={`gateway-sensor-${gatewayId}-${nodeId}`}>Sensor instalado</label><select id={`gateway-sensor-${gatewayId}-${nodeId}`} value={sensorId} onChange={(event) => { setSensorId(event.target.value); setConfirmReplace(false); }} required><option value="">Seleccione un sensor</option>{sensors.map((sensor) => <option key={sensor.id} value={sensor.id}>#{sensor.id} · {sensor.nombre || sensor.tipo}</option>)}</select></div>
-        <div className="gateway-sensor-field"><label htmlFor={`gateway-sensor-fw-${gatewayId}-${nodeId}`}>ID del sensor en firmware</label><input id={`gateway-sensor-fw-${gatewayId}-${nodeId}`} value={firmwareSensorId} onChange={(event) => setFirmwareSensorId(event.target.value)} maxLength={100} pattern="[A-Za-z0-9._:-]+" required /></div>
-        <div className="gateway-sensor-field"><label htmlFor={`gateway-sensor-channel-${gatewayId}-${nodeId}`}>Canal reportado</label><input id={`gateway-sensor-channel-${gatewayId}-${nodeId}`} value={channel} onChange={(event) => setChannel(event.target.value)} maxLength={100} pattern="[A-Za-z0-9._:-]+" required /></div>
-        {existingMapping && <label className="gateway-confirm-check"><input type="checkbox" checked={confirmReplace} onChange={(event) => setConfirmReplace(event.target.checked)} required /> Confirmo que deseo sustituir el mapeo actual.</label>}
-        <button type="submit" disabled={saving || Boolean(existingMapping && !confirmReplace)}>{saving ? "Guardando…" : "Guardar mapeo"}</button>
-      </form> : <p className="gateway-help">Este nodo no tiene sensores activos para mapear.</p>}
-    </>}
-  </div>;
 }
