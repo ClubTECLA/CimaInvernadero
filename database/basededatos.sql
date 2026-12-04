@@ -203,6 +203,7 @@ CREATE TABLE IF NOT EXISTS gateway (
     ubicacion_id INT NULL,
     referencia_fisica VARCHAR(255) NULL,
     credential_hash CHAR(64) NOT NULL,
+    credential_ciphertext TEXT NULL,
     activo TINYINT(1) NOT NULL DEFAULT 1,
     creado_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_gateway_ubicacion FOREIGN KEY (ubicacion_id) REFERENCES ubicacion(id) ON DELETE SET NULL,

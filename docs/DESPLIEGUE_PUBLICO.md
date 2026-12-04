@@ -42,6 +42,7 @@ Crear una base MySQL administrada en Railway, en la misma región/red privada qu
 | Railway API | `CORS_ORIGINS` | Orígenes HTTPS exactos de Vercel separados por comas; omitir localhost en producción si no hace falta. |
 | Railway API | `RUN_SEED` | Ausente o `false` en producción. `true` solo en base demo/staging descartable. |
 | Railway API | `GATEWAY_API_BASE_URL` | URL HTTPS pública de la API, con el prefijo `/api`. Es necesaria para registrar un gateway desde la interfaz y para provisionarlo; registrarlo no integra ni conecta por sí solo el firmware. |
+| Railway API | `GATEWAY_CREDENTIAL_ENCRYPTION_KEY` | Recomendado: clave persistente de 32 bytes en hexadecimal (64 caracteres) para cifrar credenciales de gateway. Si se omite, se deriva de `JWT_SECRET`; mantenga estable el secreto usado para poder consultar claves ya registradas. |
 | Railway API | `GATEWAY_API_KEY` | La API no lee esta variable global en el código auditado; cada gateway genera una clave propia. No configurarla sin aclarar ese contrato. |
 | Railway API opcionales | `HEARTBEAT_GRACE_SECONDS`, `COMMAND_DELIVERY_MARGIN_SECONDS`, `COMMAND_LATE_ACK_WINDOW_SECONDS` | Dejar defaults al inicio; cambiar solo con valores revisados junto al firmware/operación. |
 | Railway API | volumen `/app/uploads` | Persistencia de imágenes cargadas. No es variable de entorno. |

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { pool } from "../db.js";
 import { verificarToken } from "../middleware/auth.js";
 import { verificarGateway } from "../middleware/gatewayAuth.js";
@@ -8,6 +8,12 @@ import { validateGatewayCommandAck } from "../utils/gatewayCommandAck.js";
 import { validateSensorMeasurementConfig } from "../utils/sensorMeasurementValidation.js";
 import { calculateGatewayAssignmentRevision, calculateGatewayManifestRevision } from "../utils/gatewayRevisions.js";
 import { ALLOWED_SAMPLE_INTERVAL_SECONDS, isAllowedSampleInterval } from "../utils/sampleInterval.js";
+import {
+  decryptGatewayCredential,
+  encryptGatewayCredential,
+  gatewayCredentialEncryptionKey,
+  hashGatewayCredential,
+} from "../utils/gatewayCredentials.js";
 
 const router = Router();
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -98,28 +104,96 @@ function comandoPublico(fila) {
   };
 }
 
-// Registro operativo autenticado: la API key se entrega una sola vez.
+// La clave se guarda cifrada para que el administrador pueda consultarla después.
 router.post("/v1/gateways", verificarToken, async (req, res) => {
   const nombre = typeof req.body.nombre === "string" ? req.body.nombre.trim() : "";
   if (!nombre || nombre.length > 120) return res.status(400).json({ error: "nombre es obligatorio (máximo 120 caracteres)" });
   const apiBaseUrl = configuredApiBaseUrl();
   if (!apiBaseUrl) return res.status(503).json({ error: "No se puede registrar el gateway hasta configurar GATEWAY_API_BASE_URL con la URL pública de la API." });
+  if (!gatewayCredentialEncryptionKey()) return res.status(503).json({ error: "No se puede registrar el gateway: falta una clave de cifrado válida para sus credenciales." });
   const locationValue = req.body.ubicacion_id;
   const locationId = locationValue === undefined || locationValue === null || locationValue === "" ? null : Number(locationValue);
   const physicalReference = req.body.referencia_fisica == null ? null : String(req.body.referencia_fisica).trim();
   if (locationId !== null && (!Number.isInteger(locationId) || locationId < 1)) return res.status(400).json({ error: "ubicacion_id debe ser un ID positivo o null" });
   if (physicalReference !== null && physicalReference.length > 255) return res.status(400).json({ error: "referencia_fisica no debe superar 255 caracteres" });
   const apiKey = randomBytes(32).toString("base64url");
+  let connection;
+  let transactionStarted = false;
   try {
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+    transactionStarted = true;
     if (locationId !== null) {
-      const [location] = await pool.query("SELECT id FROM ubicacion WHERE id=?", [locationId]);
-      if (!location.length) return res.status(404).json({ error: "No existe la ubicación física indicada" });
+      const [location] = await connection.query("SELECT id FROM ubicacion WHERE id=?", [locationId]);
+      if (!location.length) {
+        await connection.rollback();
+        transactionStarted = false;
+        return res.status(404).json({ error: "No existe la ubicación física indicada" });
+      }
     }
-    const [result] = await pool.query("INSERT INTO gateway (nombre, ubicacion_id, referencia_fisica, credential_hash) VALUES (?, ?, ?, ?)", [nombre, locationId, physicalReference || null, createHash("sha256").update(apiKey).digest("hex")]);
+    const [result] = await connection.query(
+      "INSERT INTO gateway (nombre, ubicacion_id, referencia_fisica, credential_hash, credential_ciphertext) VALUES (?, ?, ?, ?, ?)",
+      [nombre, locationId, physicalReference || null, hashGatewayCredential(apiKey), "pending"],
+    );
+    const encryptedCredential = encryptGatewayCredential(apiKey, Number(result.insertId));
+    await connection.query("UPDATE gateway SET credential_ciphertext=? WHERE id=?", [encryptedCredential, result.insertId]);
+    await connection.commit();
+    transactionStarted = false;
+    res.set("Cache-Control", "no-store, private");
     return res.status(201).json({ schema_version: 1, gateway_id: result.insertId, api_key: apiKey, api_base_url: apiBaseUrl });
   } catch (error) {
+    if (transactionStarted && connection) {
+      try { await connection.rollback(); } catch {
+        // Se conserva el error de registro como causa principal.
+      }
+    }
     console.error("No fue posible registrar el gateway:", error.message);
     return res.status(500).json({ error: "No fue posible registrar el gateway" });
+  } finally {
+    connection?.release();
+  }
+});
+
+router.get("/v1/gateways/:gateway_id/credential", verificarToken, async (req, res) => {
+  const gatewayId = Number(req.params.gateway_id);
+  if (!Number.isInteger(gatewayId) || gatewayId < 1) return res.status(400).json({ error: "gateway_id inválido" });
+  if (!gatewayCredentialEncryptionKey()) return res.status(503).json({ error: "No se puede consultar la clave: falta una clave de cifrado válida." });
+  try {
+    const [rows] = await pool.query("SELECT id, credential_ciphertext FROM gateway WHERE id=?", [gatewayId]);
+    if (!rows.length) return res.status(404).json({ error: "Gateway no encontrado" });
+    if (!rows[0].credential_ciphertext || rows[0].credential_ciphertext === "pending") {
+      return res.status(409).json({
+        error: "Esta clave se creó antes de habilitar su recuperación. Renueve la clave para poder consultarla después.",
+        credential_recoverable: false,
+      });
+    }
+    const apiKey = decryptGatewayCredential(rows[0].credential_ciphertext, gatewayId);
+    console.info("Clave de gateway consultada por administrador", { gateway_id: gatewayId, usuario: req.usuario?.usuario || "desconocido" });
+    res.set("Cache-Control", "no-store, private");
+    return res.json({ schema_version: 1, gateway_id: gatewayId, api_key: apiKey });
+  } catch (error) {
+    console.error("No fue posible consultar la clave del gateway:", error.message);
+    return res.status(500).json({ error: "No fue posible descifrar la clave del gateway" });
+  }
+});
+
+router.post("/v1/gateways/:gateway_id/credential/rotate", verificarToken, async (req, res) => {
+  const gatewayId = Number(req.params.gateway_id);
+  if (!Number.isInteger(gatewayId) || gatewayId < 1) return res.status(400).json({ error: "gateway_id inválido" });
+  if (!gatewayCredentialEncryptionKey()) return res.status(503).json({ error: "No se puede renovar la clave: falta una clave de cifrado válida." });
+  const apiKey = randomBytes(32).toString("base64url");
+  try {
+    const [result] = await pool.query(
+      "UPDATE gateway SET credential_hash=?, credential_ciphertext=? WHERE id=?",
+      [hashGatewayCredential(apiKey), encryptGatewayCredential(apiKey, gatewayId), gatewayId],
+    );
+    if (!result.affectedRows) return res.status(404).json({ error: "Gateway no encontrado" });
+    console.info("Clave de gateway renovada por administrador", { gateway_id: gatewayId, usuario: req.usuario?.usuario || "desconocido" });
+    res.set("Cache-Control", "no-store, private");
+    return res.json({ schema_version: 1, gateway_id: gatewayId, api_key: apiKey, rotated: true });
+  } catch (error) {
+    console.error("No fue posible renovar la clave del gateway:", error.message);
+    return res.status(500).json({ error: "No fue posible renovar la clave del gateway" });
   }
 });
 

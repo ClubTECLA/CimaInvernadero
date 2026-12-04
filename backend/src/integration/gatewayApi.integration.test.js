@@ -119,7 +119,13 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   } });
   assert.equal(registeredGateway.status, 201);
   assert.equal(registeredGateway.body.api_base_url, "http://gateway-api.lan/api");
-  assert.ok(registeredGateway.body.api_key, "gateway registration returns its one-time credential");
+  assert.ok(registeredGateway.body.api_key, "gateway registration returns its initial credential");
+  const firstCredentialRead = await request(`/api/gateway/v1/gateways/${registeredGateway.body.gateway_id}/credential`, { headers: adminHeaders });
+  const secondCredentialRead = await request(`/api/gateway/v1/gateways/${registeredGateway.body.gateway_id}/credential`, { headers: adminHeaders });
+  assert.equal(firstCredentialRead.status, 200, "an administrator can read the saved credential");
+  assert.equal(firstCredentialRead.body.api_key, registeredGateway.body.api_key);
+  assert.equal(secondCredentialRead.status, 200, "credential reads remain available without rotating the key");
+  assert.equal(secondCredentialRead.body.api_key, firstCredentialRead.body.api_key);
   const emptyGateway = await request("/api/gateway/v1/gateways", { method: "POST", headers: adminHeaders, body: {
     nombre: "gateway vacío para eliminar", ubicacion_id: physicalLocationId,
   } });
