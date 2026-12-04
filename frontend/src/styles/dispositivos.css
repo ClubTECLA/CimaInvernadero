@@ -414,7 +414,7 @@
 
 .node-component-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(120px, 0.9fr) minmax(150px, 0.9fr) auto;
+  grid-template-columns: minmax(150px, 1fr) minmax(220px, 1.4fr) minmax(130px, 0.8fr) minmax(145px, 0.9fr) auto;
   align-items: center;
   gap: 0.65rem;
   padding: 0.55rem 0.65rem;
@@ -426,6 +426,11 @@
 .node-component-info { display: flex; min-width: 0; flex-direction: column; }
 .node-component-info strong { color: #173d30; }
 .node-component-info small { color: #687b71; font-size: 0.75rem; }
+.node-component-display-name { display: grid; min-width: 0; gap: 0.3rem; }
+.node-component-display-name label { margin: 0; color: #173d30; font-size: 0.78rem; font-weight: 700; }
+.node-component-display-name > div { display: flex; min-width: 0; gap: 0.4rem; }
+.node-component-display-name .form-control { min-width: 0; }
+.node-component-display-name .btn { flex: 0 0 auto; white-space: nowrap; }
 
 @media (max-width: 575px) {
   .node-location-card, .node-components-card, .node-telemetry-card { padding: 0.75rem; }
@@ -436,4 +441,7 @@
   .node-component-add { grid-template-columns: 1fr; }
   .node-component-item { grid-template-columns: 1fr auto; }
   .node-component-item .form-select { grid-column: 1 / -1; }
+  .node-component-display-name { grid-column: 1 / -1; }
+  .node-component-display-name > div { flex-wrap: wrap; }
+  .node-component-display-name .btn { flex: 1 1 100%; }
 }

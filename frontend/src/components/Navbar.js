@@ -94,8 +94,8 @@ function NavBar() {
     >
       <Container>
         <Navbar.Brand as={Link} to="/" className="d-flex" onClick={() => updateExpander(false)}>
-          <img src={logo} className="img-fluid logo" alt="brand" />
-          <p className="d-none d-md-inline">Monitoreo del sitio</p>
+          <img src={logo} className="img-fluid logo" alt="UABC" />
+          <p>Monitorin</p>
         </Navbar.Brand>
         <button
           type="button"
@@ -165,6 +165,12 @@ function NavBar() {
               )}
             </Nav.Item>
           </Nav>
+          <div className="sidebar-botanical" aria-hidden="true">
+            <svg viewBox="0 0 240 130" fill="none" focusable="false">
+              <path d="M8 118C69 98 126 72 224 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              <path d="M53 101C37 80 20 78 8 81c10 15 23 24 47 21Zm43-21C86 56 88 39 95 25c14 15 16 31 5 55Zm39-23c-2-19 7-34 20-42 5 18 1 32-17 45Zm-11 29c17-18 35-19 49-13-10 15-25 23-48 17Z" fill="currentColor" fillOpacity=".25" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+            </svg>
+          </div>
         </Navbar.Collapse>
       </Container>
     </Navbar>

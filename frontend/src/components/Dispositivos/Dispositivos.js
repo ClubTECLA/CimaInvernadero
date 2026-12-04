@@ -8,7 +8,8 @@ import { API_URL, fetchJson, getAssetUrl } from "../../utils/api";
 import DispositivosForm from "./DispositivoForm";
 
 import { AiFillEdit, AiFillDelete } from "react-icons/ai";
-import { FiBattery } from "react-icons/fi";
+import { FiBattery, FiChevronLeft, FiChevronRight, FiClock, FiZap } from "react-icons/fi";
+import { iconoTipoDato } from "../../utils/tipoDatoIconos";
 
 import FallbackImage from "../ui/FallbackImage";
 
@@ -50,7 +51,15 @@ function Dispositivos() {
   const [filtroEstado, setFiltroEstado] = useState("");
   const [filtroUbicacion, setFiltroUbicacion] = useState(ubicacionId);
   const [paginaNodos, setPaginaNodos] = useState(1);
+  const [lecturasRecientes, setLecturasRecientes] = useState([]);
+  const [actuadoresNodo, setActuadoresNodo] = useState([]);
+  const [cargandoDetalleNodo, setCargandoDetalleNodo] = useState(false);
+  const [errorDetalleNodo, setErrorDetalleNodo] = useState("");
+  const [paginaLecturas, setPaginaLecturas] = useState(1);
+  const [paginaActuadores, setPaginaActuadores] = useState(1);
   const NODOS_POR_PAGINA = 5;
+  const LECTURAS_POR_PAGINA = 6;
+  const ACTUADORES_POR_PAGINA = 4;
 
   const dispositivosFiltrados = useMemo(
     () =>
@@ -155,8 +164,53 @@ function Dispositivos() {
     if (ubicacionId && String(filtroUbicacion) !== String(ubicacionId)) setFiltroUbicacion(ubicacionId);
   }, [ubicacionId, filtroUbicacion]);
 
+  useEffect(() => {
+    if (!display?.id) {
+      setLecturasRecientes([]);
+      setActuadoresNodo([]);
+      setErrorDetalleNodo("");
+      setCargandoDetalleNodo(false);
+      return undefined;
+    }
+
+    let vigente = true;
+    setCargandoDetalleNodo(true);
+    setErrorDetalleNodo("");
+    setLecturasRecientes([]);
+    setActuadoresNodo([]);
+    setPaginaLecturas(1);
+    setPaginaActuadores(1);
+
+    Promise.allSettled([
+      fetchJson(`${API_URL}/api/lecturas/ultimas?dispositivo_id=${display.id}`),
+      fetchJson(`${API_URL}/api/dispositivos/actuadores`),
+    ]).then(([lecturasResultado, componentesResultado]) => {
+      if (!vigente) return;
+      if (lecturasResultado.status === "fulfilled") {
+        setLecturasRecientes(lecturasResultado.value.datos || []);
+      }
+      if (componentesResultado.status === "fulfilled") {
+        setActuadoresNodo((componentesResultado.value || []).filter((item) => String(item.nodo_id) === String(display.id)));
+      }
+      if (lecturasResultado.status === "rejected" || componentesResultado.status === "rejected") {
+        setErrorDetalleNodo("Parte de la información reciente no está disponible.");
+      }
+    }).finally(() => {
+      if (vigente) setCargandoDetalleNodo(false);
+    });
+
+    return () => { vigente = false; };
+  }, [display?.id]);
+
+  const totalPaginasLecturas = Math.max(1, Math.ceil(lecturasRecientes.length / LECTURAS_POR_PAGINA));
+  const lecturasVisibles = lecturasRecientes.slice((paginaLecturas - 1) * LECTURAS_POR_PAGINA, paginaLecturas * LECTURAS_POR_PAGINA);
+  const totalPaginasActuadores = Math.max(1, Math.ceil(actuadoresNodo.length / ACTUADORES_POR_PAGINA));
+  const actuadoresVisibles = actuadoresNodo.slice((paginaActuadores - 1) * ACTUADORES_POR_PAGINA, paginaActuadores * ACTUADORES_POR_PAGINA);
+
+  useEffect(() => setPaginaActuadores((pagina) => Math.min(pagina, totalPaginasActuadores)), [totalPaginasActuadores]);
+
   return (
-    <section>
+    <section className="monitorin-nodes">
       <Container className="dispositivos-page">
         <Container className="dispositivos-title dispositivos-section">
           <Row className="align-items-center">
@@ -228,6 +282,7 @@ function Dispositivos() {
                   onClick={() => setDisplay(d)}
                   role="button"
                   tabIndex={0}
+                  aria-pressed={display?.id === d.id}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
                       event.preventDefault();
@@ -246,16 +301,14 @@ function Dispositivos() {
                   </span>
                   {d?.tipo_alimentacion !== "CORRIENTE_DIRECTA" && (
                     <span className="node-card-battery" aria-label={`Batería: ${mostrarPorcentajeBateria(d?.bateria_porcentaje)}`}>
-                      <span className="node-card-battery-reading">Batería · {mostrarPorcentajeBateria(d?.bateria_porcentaje)}</span>
-                      {tienePorcentajeBateria(d) && (
-                        <span className={`node-card-battery-meter ${nivelBateria(d)}`} aria-hidden="true">
-                          <span style={{ width: `${Math.max(0, Math.min(100, Number(d.bateria_porcentaje)))}%` }} />
-                        </span>
-                      )}
-                      <FiBattery
-                        className={`node-card-battery-icon ${nivelBateria(d)}`}
-                        aria-hidden="true"
-                      />
+                      <span className={`node-card-battery-glyph ${nivelBateria(d)}`} aria-hidden="true">
+                        {tienePorcentajeBateria(d) ? (
+                          <span className="node-card-battery-fill" style={{ width: `${Math.max(0, Math.min(100, Number(d.bateria_porcentaje)) * 0.7)}%` }} />
+                        ) : (
+                          <span className="node-card-battery-unknown">?</span>
+                        )}
+                        <FiBattery className="node-card-battery-icon" />
+                      </span>
                     </span>
                   )}
                 </div>
@@ -333,6 +386,43 @@ function Dispositivos() {
                       {mostrarFecha(display?.ultima_comunicacion)}
                     </span>
                   </div>
+                  <section className="node-readings-section" aria-labelledby="node-readings-title">
+                    <div className="node-readings-heading">
+                      <div><h3 id="node-readings-title">Mediciones recientes</h3><p>Último valor de cada punto de medición, sin combinar lecturas.</p></div>
+                      {lecturasRecientes.length > 0 && <span className="node-readings-count">{lecturasRecientes.length} puntos</span>}
+                    </div>
+                    {cargandoDetalleNodo ? <p className="node-detail-status" role="status">Cargando información reciente…</p>
+                      : lecturasVisibles.length ? <>
+                        <div className="node-readings-list">{lecturasVisibles.map((lectura) => {
+                          const fechaLectura = lectura.captured_at || lectura.received_at || lectura.created_at;
+                          const IconoDato = iconoTipoDato(lectura.icono, lectura.tipo_dato);
+                          const origen = lectura.sensor || lectura.sensor_modelo || (lectura.sensor_id ? `Sensor ${lectura.sensor_id}` : "Dispositivo sin identificar");
+                          return <article className="node-reading-row" key={`${lectura.sensor_id ?? "sin-sensor"}-${lectura.tipo_dato_id || lectura.tipo_dato}`}>
+                            <div className="node-reading-copy"><span className="node-reading-icon"><IconoDato aria-hidden="true" /></span><div><strong>{lectura.tipo_dato}</strong><span title={origen}>{origen}</span></div></div>
+                            <div className="node-reading-measure"><b>{lectura.dato} <small>{lectura.unidad}</small></b>{fechaLectura && <time dateTime={fechaLectura}><FiClock aria-hidden="true" />{new Date(fechaLectura).toLocaleString("es-MX", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</time>}</div>
+                          </article>;
+                        })}</div>
+                        {totalPaginasLecturas > 1 && <div className="node-readings-pagination" aria-label="Paginación de mediciones">
+                          <span>{paginaLecturas} / {totalPaginasLecturas}</span>
+                          <button type="button" onClick={() => setPaginaLecturas((pagina) => pagina - 1)} disabled={paginaLecturas === 1} aria-label="Mediciones anteriores"><FiChevronLeft aria-hidden="true" /></button>
+                          <button type="button" onClick={() => setPaginaLecturas((pagina) => pagina + 1)} disabled={paginaLecturas === totalPaginasLecturas} aria-label="Más mediciones"><FiChevronRight aria-hidden="true" /></button>
+                        </div>}
+                      </> : errorDetalleNodo ? <p className="node-detail-status" role="status">{errorDetalleNodo}</p>
+                        : <p className="node-detail-status">Este nodo aún no tiene mediciones registradas.</p>}
+                  </section>
+                  {actuadoresNodo.length > 0 && <section className="node-actuators-section" aria-labelledby="node-actuators-title">
+                    <div className="node-readings-heading"><div><h3 id="node-actuators-title">Actuadores</h3><p>Equipos de acción instalados en este nodo.</p></div>{actuadoresNodo.length > 0 && <span className="node-readings-count">{actuadoresNodo.length}</span>}</div>
+                    {actuadoresVisibles.length ? <div className="node-actuators-list">{actuadoresVisibles.map((actuador) => {
+                      const estado = String(actuador.estado || "").toUpperCase();
+                      const encendido = actuador.encendido === true || Number(actuador.encendido) === 1;
+                      const estadoVisible = estado === "OPERATIVO" && actuador.encendido !== null && actuador.encendido !== undefined
+                        ? (encendido ? "Encendido" : "Apagado")
+                        : (estadoEtiquetas[estado] || actuador.estado || "Sin estado informado");
+                      return <div className="node-actuator-row" key={actuador.id}><span><FiZap aria-hidden="true" /><span className="node-actuator-name">{actuador.nombre || actuador.tipo || "Actuador"}</span></span><strong className={`node-actuator-state${encendido ? " is-on" : ""}`}>{estadoVisible}</strong></div>;
+                    })}</div> : <p className="node-detail-status">Este nodo aún no tiene actuadores asociados.</p>}
+                    {totalPaginasActuadores > 1 && <div className="node-readings-pagination" aria-label="Paginación de actuadores"><span>{paginaActuadores} / {totalPaginasActuadores}</span><button type="button" onClick={() => setPaginaActuadores((pagina) => pagina - 1)} disabled={paginaActuadores === 1} aria-label="Actuadores anteriores"><FiChevronLeft aria-hidden="true" /></button><button type="button" onClick={() => setPaginaActuadores((pagina) => pagina + 1)} disabled={paginaActuadores === totalPaginasActuadores} aria-label="Más actuadores"><FiChevronRight aria-hidden="true" /></button></div>}
+                  </section>}
+                  {errorDetalleNodo && lecturasRecientes.length > 0 && <p className="node-detail-partial-note" role="status">{errorDetalleNodo}</p>}
               </div>
             </div>
           ) : (

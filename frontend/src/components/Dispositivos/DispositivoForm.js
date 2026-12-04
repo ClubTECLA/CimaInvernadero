@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import Modal from "react-bootstrap/Modal";
-import CreatableSelect from "react-select/creatable";
 
 import { fetchAuth } from "../../utils/fetchAuth";
 import { API_URL, getAssetUrl } from "../../utils/api";
@@ -51,6 +50,8 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
   const [zonas, setZonas] = useState([]);
   const [tiposComponente, setTiposComponente] = useState([]);
   const [componentes, setComponentes] = useState([]);
+  const [nombresSensores, setNombresSensores] = useState({});
+  const [guardandoNombreSensor, setGuardandoNombreSensor] = useState(null);
   const [nuevoTipoComponente, setNuevoTipoComponente] = useState("");
   const [nuevoEstadoComponente, setNuevoEstadoComponente] = useState("OPERATIVO");
   const [guardandoComponente, setGuardandoComponente] = useState(false);
@@ -146,6 +147,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
       const respuesta = await fetch(`${API_URL}/api/dispositivos/nodos/${id}/componentes`);
       const datos = await leerRespuesta(respuesta, "No fue posible cargar los dispositivos del nodo");
       setComponentes(datos);
+      setNombresSensores((actuales) => Object.fromEntries(datos.filter((item) => item.categoria === "SENSOR").map((item) => [item.id, actuales[item.id] ?? item.nombre_personalizado ?? ""])));
     } catch (errorCarga) {
       setError(errorCarga.message);
     }
@@ -159,6 +161,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
     setQuitarImagen(false);
     setError(null);
     setComponentes([]);
+    setNombresSensores({});
     setNuevoTipoComponente("");
     setNuevoEstadoComponente("OPERATIVO");
     if (!dispositivo) limpiarForm();
@@ -238,9 +241,18 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
       });
       await leerRespuesta(respuesta, "No fue posible actualizar el componente");
       await cargarComponentes(nodoActivoId);
+      return true;
     } catch (errorComponente) {
       setError(errorComponente.message);
+      return false;
     }
+  }
+
+  async function guardarNombreSensor(componente) {
+    setGuardandoNombreSensor(componente.id);
+    setError(null);
+    await actualizarComponente(componente, { nombre_personalizado: nombresSensores[componente.id] ?? "" });
+    setGuardandoNombreSensor(null);
   }
 
   async function eliminarComponente(componente) {
@@ -472,23 +484,26 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
         </div>
 
         <div className="form-group mb-3">
-          <label className="form-label fw-bold">Estado *</label>
-          <CreatableSelect
+          <label htmlFor="node-status" className="form-label fw-bold">Estado *</label>
+          <select
+            id="node-status"
             ref={estadoRef}
-            classNamePrefix="node-state"
-            className={campoError === "estado" ? "is-invalid" : ""}
-            options={opcionesEstadoNodo}
-            value={estado}
-            onChange={(value) => {
-              if (value?.value === "FALLANDO" || value?.value === "SIN INICIALIZAR") return;
-              setEstado(value);
+            className={`form-select${campoError === "estado" ? " is-invalid" : ""}`}
+            value={estado?.value || ""}
+            onChange={(event) => {
+              const opcion = opcionesEstadoNodo.find((item) => item.value === event.target.value);
+              if (!opcion || opcion.isDisabled) return;
+              setEstado(opcion);
               if (campoError === "estado") setCampoError(null);
             }}
-            isOptionDisabled={(option) => option.value === "FALLANDO" || option.value === "SIN INICIALIZAR"}
-            isClearable={false}
-            placeholder="Seleccione un estado"
-            isValidNewOption={() => false}
-          />
+          >
+            <option value="" disabled>Seleccione un estado</option>
+            {opcionesEstadoNodo.map((opcion) => (
+              <option key={opcion.value} value={opcion.value} disabled={opcion.isDisabled}>
+                {opcion.label}
+              </option>
+            ))}
+          </select>
           {!dispositivo && <small className="node-state-hint">Al guardarlo aparecerá como “Sin inicializar” hasta recibir la primera comunicación.</small>}
         </div>
 
@@ -596,6 +611,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
               {componentes.map((item) => (
                 <div className="node-component-item" key={`${item.categoria}-${item.id}`}>
                   <div className="node-component-info"><strong>{item.categoria === "ACTUADOR" ? "Actuador" : "Sensor"}</strong><small>{item.tipos_dato || item.tipo || item.nombre}</small><small className="admin-record-id">ID del dispositivo: {item.id}</small></div>
+                  {item.categoria === "SENSOR" && <div className="node-component-display-name"><label htmlFor={`sensor-display-name-${item.id}`}>Nombre para mostrar</label><div><input id={`sensor-display-name-${item.id}`} className="form-control" maxLength={255} placeholder={`Por ejemplo, ${item.nombre || "Sensor"} 1 o Tomate norte`} value={nombresSensores[item.id] ?? item.nombre_personalizado ?? ""} onChange={(event) => setNombresSensores((actuales) => ({ ...actuales, [item.id]: event.target.value }))} /><button type="button" className="btn btn-outline-success btn-sm" disabled={guardandoNombreSensor === item.id || (nombresSensores[item.id] ?? item.nombre_personalizado ?? "") === (item.nombre_personalizado ?? "")} onClick={() => guardarNombreSensor(item)}>{guardandoNombreSensor === item.id ? "Guardando…" : "Guardar nombre"}</button></div></div>}
                   <select className="form-select" value={item.tipo_id || ""} onChange={(e) => actualizarComponente(item, { tipo_id: Number(e.target.value) })} aria-label={`Tipo de ${item.tipo || item.nombre}`}>
                     {tiposComponente.filter((opcion) => opcion.categoria === item.categoria).map((opcion) => <option key={opcion.id} value={opcion.id}>{opcion.nombre}</option>)}
                   </select>

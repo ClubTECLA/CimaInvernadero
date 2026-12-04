@@ -9,6 +9,7 @@ import { useLocation } from "../../context/LocationContext";
 import LocationSelect from "../ui/LocationSelect";
 import DateTime24Input from "./DateTime24Input";
 import GraficaLecturas from "./GraficasLecturas";
+import FiltroMultiple from "./FiltroMultiple";
 
 import { CiExport } from "react-icons/ci";
 
@@ -21,6 +22,19 @@ function fechaHoraLocal(valor) {
 
 function ordenarPorNombre(elementos, campo) {
   return [...elementos].sort((a, b) => comparadorEspanol.compare(a[campo] || "", b[campo] || ""));
+}
+
+function agregarFiltrosMultiples(params, nombre, valores) {
+  valores.forEach((valor) => params.append(nombre, valor));
+}
+
+function nombreSensorLectura(lectura) {
+  return lectura.nombre_personalizado || lectura.nombre_mostrar || lectura.sensor_nombre || lectura.sensor ||
+    (lectura.sensor_id ? `Sensor ${lectura.sensor_id}` : "Sensor sin identificar");
+}
+
+function detalleSensorLectura(lectura) {
+  return lectura.sensor_identificador || lectura.sensor_serie || (lectura.sensor && lectura.sensor_id ? `ID ${lectura.sensor_id}` : "");
 }
 
 function fechaHoraParaApi(valor, esFechaFinal = false) {
@@ -57,14 +71,14 @@ function Datos() {
       fin: fechaHoraLocal(fechaFin),
     };
   });
-  const [filtroDispositivo, setFiltroDispositivo] = useState("");
-  const [filtroTipoDato, setFiltroTipoDato] = useState("");
-  const [filtroZona, setFiltroZona] = useState("");
+  const [filtroDispositivos, setFiltroDispositivos] = useState([]);
+  const [filtroTiposDato, setFiltroTiposDato] = useState([]);
+  const [filtroZonas, setFiltroZonas] = useState([]);
   const [filtroUbicacion, setFiltroUbicacion] = useState(ubicacionId);
   const [filtroFechaFin, setFiltroFechaFin] = useState(fechasPredeterminadas.fin);
   const [filtroFechaInicio, setFiltroFechaInicio] = useState(fechasPredeterminadas.inicio);
   const hayFiltrosParaLimpiar = Boolean(
-    filtroDispositivo || filtroTipoDato || filtroZona || filtroFechaInicio || filtroFechaFin,
+    filtroDispositivos.length || filtroTiposDato.length || filtroZonas.length || filtroFechaInicio || filtroFechaFin,
   );
   const zonasDeUbicacion = zonas.filter((zona) => !filtroUbicacion || String(zona.ubicacion_id) === String(filtroUbicacion));
   const idsZonasDeUbicacion = new Set(zonasDeUbicacion.map((zona) => String(zona.id)));
@@ -101,17 +115,17 @@ function Datos() {
   useEffect(() => {
     if (ubicacionId && String(filtroUbicacion) !== String(ubicacionId)) {
       setFiltroUbicacion(ubicacionId);
-      setFiltroZona("");
-      setFiltroDispositivo("");
+      setFiltroZonas([]);
+      setFiltroDispositivos([]);
     }
   }, [ubicacionId, filtroUbicacion]);
 
   useEffect(() => {
     setPagina(1);
   }, [
-    filtroDispositivo,
-    filtroTipoDato,
-    filtroZona,
+    filtroDispositivos,
+    filtroTiposDato,
+    filtroZonas,
     filtroFechaInicio,
     filtroFechaFin,
     filtroUbicacion,
@@ -125,9 +139,9 @@ function Datos() {
 
     const timer = setTimeout(async () => {
       const params = new URLSearchParams();
-      if (filtroDispositivo) params.append("dispositivo_id", filtroDispositivo);
-      if (filtroTipoDato) params.append("tipo_dato_id", filtroTipoDato);
-      if (filtroZona) params.append("zona_id", filtroZona);
+      agregarFiltrosMultiples(params, "dispositivo_id", filtroDispositivos);
+      agregarFiltrosMultiples(params, "tipo_dato_id", filtroTiposDato);
+      agregarFiltrosMultiples(params, "zona_id", filtroZonas);
       if (filtroUbicacion) params.append("ubicacion_id", filtroUbicacion);
       if (filtroFechaInicio) params.append("fecha_inicio", fechaHoraParaApi(filtroFechaInicio));
       if (filtroFechaFin) params.append("fecha_fin", fechaHoraParaApi(filtroFechaFin, true));
@@ -170,9 +184,9 @@ function Datos() {
       controller.abort();
     };
   }, [
-    filtroDispositivo,
-    filtroTipoDato,
-    filtroZona,
+    filtroDispositivos,
+    filtroTiposDato,
+    filtroZonas,
     filtroFechaInicio,
     filtroFechaFin,
     filtroUbicacion,
@@ -182,9 +196,9 @@ function Datos() {
   ]);
 
   function reiniciarFiltros() {
-    setFiltroDispositivo("");
-    setFiltroTipoDato("");
-    setFiltroZona("");
+    setFiltroDispositivos([]);
+    setFiltroTiposDato([]);
+    setFiltroZonas([]);
     setFiltroFechaInicio("");
     setFiltroFechaFin("");
   }
@@ -211,9 +225,9 @@ function Datos() {
 
   function obtenerParametrosExportacion() {
     const params = new URLSearchParams();
-    if (filtroDispositivo) params.append("dispositivo_id", filtroDispositivo);
-    if (filtroTipoDato) params.append("tipo_dato_id", filtroTipoDato);
-    if (filtroZona) params.append("zona_id", filtroZona);
+    agregarFiltrosMultiples(params, "dispositivo_id", filtroDispositivos);
+    agregarFiltrosMultiples(params, "tipo_dato_id", filtroTiposDato);
+    agregarFiltrosMultiples(params, "zona_id", filtroZonas);
     if (filtroUbicacion) params.append("ubicacion_id", filtroUbicacion);
     if (filtroFechaInicio) params.append("fecha_inicio", fechaHoraParaApi(filtroFechaInicio));
     if (filtroFechaFin) params.append("fecha_fin", fechaHoraParaApi(filtroFechaFin, true));
@@ -253,18 +267,18 @@ function Datos() {
   }
 
   return (
-    <section>
-      <Container className="data-page">
-        <Container className="data-section data-page-section">
-          <Row>
-            <Col>
+    <section className="monitorin-history">
+      <Container className="data-page monitorin-history__page">
+        <Container className="data-section data-page-section monitorin-history__hero">
+          <Row className="align-items-center g-3">
+            <Col xs={12} md>
                 <h1>Historial de lecturas</h1>
                 <p>
                 En esta sección se muestran las mediciones registradas por los
                 nodos registrados en el sitio.
               </p>
             </Col>
-            <Col className="text-end align-content-center">
+            <Col xs="auto" className="monitorin-history__export-col">
               <button
                 className="add-button datos-export-button"
                 onClick={handleExportar}
@@ -292,7 +306,7 @@ function Datos() {
             </button>
           </div>
         )}
-        {filtrosCargados && <Container className="filter-section data-page-section card-component">
+        {filtrosCargados && <Container className="filter-section data-page-section card-component monitorin-history__filters">
           <div className="filter-section-title">
             <h2>Filtros de búsqueda</h2>
             {hayFiltrosParaLimpiar && (
@@ -301,52 +315,37 @@ function Datos() {
           </div>
           <Row className="filter-fields-row">
             <Col className="filter">
-              <LocationSelect id="ubicacion" value={filtroUbicacion} onChange={(value) => { setFiltroUbicacion(value); setFiltroZona(""); }} label="Ubicación" />
+              <LocationSelect id="ubicacion" value={filtroUbicacion} onChange={(value) => { setFiltroUbicacion(value); setFiltroZonas([]); setFiltroDispositivos([]); }} label="Ubicación" bloquearSiUnica />
             </Col>
             <Col className="filter">
-              <label htmlFor="dispositivo">Nodo</label>
-              <select
+              <FiltroMultiple
                 id="dispositivo"
-                onChange={(e) => setFiltroDispositivo(e.target.value)}
-                value={filtroDispositivo}
-              >
-                <option value="">Todos los nodos</option>
-                {ordenarPorNombre(dispositivosDeUbicacion, "nombre").map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.nombre}
-                  </option>
-                ))}
-              </select>
+                etiqueta="Nodo"
+                etiquetaTodos="Todos los nodos"
+                opciones={ordenarPorNombre(dispositivosDeUbicacion, "nombre").map((d) => ({ id: d.id, nombre: d.nombre }))}
+                seleccionados={filtroDispositivos}
+                onChange={setFiltroDispositivos}
+              />
             </Col>
             <Col className="filter">
-              <label htmlFor="tipo_dato">Tipo de dato</label>
-              <select
+              <FiltroMultiple
                 id="tipo_dato"
-                onChange={(e) => setFiltroTipoDato(e.target.value)}
-                value={filtroTipoDato}
-              >
-                <option value="">Todos los tipos</option>
-                {ordenarPorNombre(tiposDato, "nombre").map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.nombre}
-                  </option>
-                ))}
-              </select>
+                etiqueta="Tipo de dato"
+                etiquetaTodos="Todos los tipos"
+                opciones={ordenarPorNombre(tiposDato, "nombre").map((t) => ({ id: t.id, nombre: t.nombre }))}
+                seleccionados={filtroTiposDato}
+                onChange={setFiltroTiposDato}
+              />
             </Col>
             <Col className="filter">
-              <label htmlFor="tipo_zona">Zona</label>
-              <select
+              <FiltroMultiple
                 id="tipo_zona"
-                onChange={(e) => setFiltroZona(e.target.value)}
-                value={filtroZona}
-              >
-                <option value="">Todas las zonas</option>
-                {ordenarPorNombre(zonasDeUbicacion, "zona").map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.zona}
-                  </option>
-                ))}
-              </select>
+                etiqueta="Zona"
+                etiquetaTodos="Todas las zonas"
+                opciones={ordenarPorNombre(zonasDeUbicacion, "zona").map((t) => ({ id: t.id, nombre: t.zona }))}
+                seleccionados={filtroZonas}
+                onChange={setFiltroZonas}
+              />
             </Col>
             <Col className="filter filter-date-time">
               <label htmlFor="fecha_inicio">Fecha y hora inicial</label>
@@ -374,7 +373,7 @@ function Datos() {
         {!cargando && !error && <GraficaLecturas lecturas={lecturasGrafica} />}
 
         {/* TABLA*/}
-        <Container className="all-section data-page-section card-component">
+        <Container className="all-section data-page-section card-component monitorin-history__records">
           <div className="lecturas-title">
             <div className="lecturas-title-copy">
               <h2>Lecturas registradas</h2>
@@ -401,26 +400,27 @@ function Datos() {
           </div>
 
           <div className="table-section">
-            <Table>
+            <Table className="lecturas-table">
               <thead className="table-head">
                 <tr>
                   <th>Nodo</th>
+                  <th>Nombre</th>
                   <th className="d-none d-md-table-cell">Tipo de dato</th>
                   <th>Valor</th>
                   <th>Zona</th>
-                  <th>Fecha</th>
+                  <th>Fecha y hora</th>
                 </tr>
               </thead>
               <tbody className="table-body">
                 {cargando ? (
                   <tr>
-                    <td colSpan={5} className="text-center">
+                    <td colSpan={7} className="text-center">
                       Cargando...
                     </td>
                   </tr>
                 ) : error ? (
                   <tr>
-                    <td colSpan={5}>
+                    <td colSpan={7}>
                       <div className="table-error-state" role="alert">
                         <span>{error}</span>
                         <button type="button" className="btn btn-outline-success btn-sm" onClick={() => setReintentoLecturas((actual) => actual + 1)}>
@@ -431,7 +431,7 @@ function Datos() {
                   </tr>
                 ) : lecturas.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="text-center">
+                    <td colSpan={7} className="text-center">
                       No hay lecturas
                     </td>
                   </tr>
@@ -439,13 +439,24 @@ function Datos() {
                   lecturas.map((l) => (
                     <tr key={l.id}>
                       <td>{l.dispositivo}</td>
+                      <td className="reading-source">
+                        <span>{nombreSensorLectura(l)}</span>
+                        {detalleSensorLectura(l) && <small>{detalleSensorLectura(l)}</small>}
+                      </td>
                       <td className="d-none d-md-table-cell">{l.tipo_dato}</td>
                       <td>
-                        {l.dato} {l.unidad}
+                        <span className="reading-type-mobile">{l.tipo_dato}</span>
+                        <span>{l.dato} {l.unidad}</span>
                       </td>
                       <td>{l.zona}</td>
                       <td className="d-none d-md-table-cell">
-                        {new Date(l.created_at).toLocaleString("es-MX")}
+                        {new Date(l.created_at).toLocaleString("es-MX", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
                       </td>
                       <td className="d-md-none">
                         {new Date(l.created_at).toLocaleTimeString("es-MX", {

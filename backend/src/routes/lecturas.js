@@ -29,6 +29,50 @@ function convertirFechaComparacion(valor, esFinal = false) {
   return Date.parse(valor);
 }
 
+function agregarFiltroMultiple(condiciones, valores, columna, valor) {
+  if (valor === undefined) return;
+  const ids = (Array.isArray(valor) ? valor : [valor]).filter((id) => id !== "" && id !== null);
+  if (ids.length === 0) return;
+  if (ids.length === 1) {
+    condiciones.push(`${columna} = ?`);
+    valores.push(ids[0]);
+    return;
+  }
+  condiciones.push(`${columna} IN (${ids.map(() => "?").join(", ")})`);
+  valores.push(...ids);
+}
+
+function nombreSensorParaExportacion(lectura) {
+  return lectura.nombre_personalizado?.trim()
+    || lectura.sensor?.trim()
+    || (lectura.sensor_id ? `Sensor ${lectura.sensor_id}` : "Origen no registrado");
+}
+
+function valoresDeFiltro(valor) {
+  return (Array.isArray(valor) ? valor : valor === undefined || valor === null ? [] : [valor])
+    .map((elemento) => String(elemento).trim())
+    .filter(Boolean);
+}
+
+async function textoFiltroCatalogo(valor, tabla, columna, todos = "Todos") {
+  const ids = valoresDeFiltro(valor);
+  if (ids.length === 0) return todos;
+  const marcadores = ids.map(() => "?").join(", ");
+  const [rows] = await pool.query(
+    `SELECT id, ${columna} AS etiqueta FROM ${tabla} WHERE id IN (${marcadores})`,
+    ids,
+  );
+  const etiquetas = new Map(rows.map((fila) => [String(fila.id), fila.etiqueta]));
+  return ids.map((id) => {
+    const etiqueta = etiquetas.get(id);
+    return etiqueta ? `${etiqueta} (ID ${id})` : `ID ${id}`;
+  }).join(", ");
+}
+
+function fechaFiltroExcel(valor) {
+  return valor ? new Date(valor) : "Sin límite";
+}
+
 // GET /api/lecturas -> todas las lecturas, con filtros opcionales
 router.get("/", async (req, res) => {
   const {
@@ -40,6 +84,7 @@ router.get("/", async (req, res) => {
     fecha_inicio,
     fecha_fin,
   } = req.query;
+
   const page = parsePositiveInteger(req.query.page, 1);
   const limit = parsePositiveInteger(req.query.limit, 20, 100);
 
@@ -65,18 +110,9 @@ router.get("/", async (req, res) => {
   const condiciones = [];
   const valores = [];
 
-  if (dispositivo_id !== undefined) {
-    condiciones.push("l.dispositivo_id = ?");
-    valores.push(dispositivo_id);
-  }
-  if (tipo_dato_id !== undefined) {
-    condiciones.push("l.tipo_dato_id = ?");
-    valores.push(tipo_dato_id);
-  }
-  if (zona_id !== undefined) {
-    condiciones.push("d.zona_id = ?");
-    valores.push(zona_id);
-  }
+  agregarFiltroMultiple(condiciones, valores, "l.dispositivo_id", dispositivo_id);
+  agregarFiltroMultiple(condiciones, valores, "l.tipo_dato_id", tipo_dato_id);
+  agregarFiltroMultiple(condiciones, valores, "d.zona_id", zona_id);
   if (ubicacion_id !== undefined) {
     condiciones.push("z.ubicacion_id = ?");
     valores.push(ubicacion_id);
@@ -104,15 +140,20 @@ router.get("/", async (req, res) => {
         l.id,
         l.dato,
         l.bateria_porcentaje,
+        l.sensor_id,
         l.created_at,
         td.nombre  AS tipo_dato,
         td.unidad,
         d.nombre   AS dispositivo,
+        s.nombre   AS sensor,
+        s.identificador_fisico AS sensor_identificador,
+        s.numero_serie AS sensor_serie,
         z.zona     AS zona,
         t.nombre   AS tipo_dispositivo
       FROM lecturas l
       JOIN tipo_dato        td ON l.tipo_dato_id   = td.id
       JOIN dispositivo      d  ON l.dispositivo_id = d.id
+      LEFT JOIN sensor      s  ON l.sensor_id      = s.id
       LEFT JOIN zona        z  ON d.zona_id        = z.id
       LEFT JOIN tipo_dispositivo t  ON d.tipo_id        = t.id
       ${where}
@@ -216,6 +257,10 @@ router.get("/exportar", async (req, res) => {
     fecha_fin,
   } = req.query;
 
+  if (Array.isArray(ubicacion_id)) {
+    return res.status(400).json({ error: "La exportación admite una sola ubicación por solicitud" });
+  }
+
   if (!isIsoDateOrDateTime(fecha_inicio) || !isIsoDateOrDateTime(fecha_fin)) {
     return res
       .status(400)
@@ -231,18 +276,9 @@ router.get("/exportar", async (req, res) => {
   const condiciones = [];
   const valores = [];
 
-  if (dispositivo_id) {
-    condiciones.push("l.dispositivo_id = ?");
-    valores.push(dispositivo_id);
-  }
-  if (tipo_dato_id) {
-    condiciones.push("l.tipo_dato_id = ?");
-    valores.push(tipo_dato_id);
-  }
-  if (zona_id) {
-    condiciones.push("d.zona_id = ?");
-    valores.push(zona_id);
-  }
+  agregarFiltroMultiple(condiciones, valores, "l.dispositivo_id", dispositivo_id);
+  agregarFiltroMultiple(condiciones, valores, "l.tipo_dato_id", tipo_dato_id);
+  agregarFiltroMultiple(condiciones, valores, "d.zona_id", zona_id);
   if (ubicacion_id) {
     condiciones.push("z.ubicacion_id = ?");
     valores.push(ubicacion_id);
@@ -268,13 +304,20 @@ router.get("/exportar", async (req, res) => {
       `
       SELECT 
         l.id,
+        l.tipo_dato_id,
         l.dato,
+        l.sensor_id,
         l.created_at,
         td.nombre AS tipo_dato,
         td.unidad,
+        d.id AS dispositivo_id,
         d.nombre  AS dispositivo,
+        s.nombre_personalizado,
+        s.nombre AS sensor,
         d.tipo_alimentacion,
         d.bateria_porcentaje AS bateria_actual,
+        z.id AS zona_id,
+        z.ubicacion_id,
         CASE WHEN d.specs_id IS NOT NULL AND d.specs_id <> 1 THEN e.largo END AS ubicacion_largo,
         CASE WHEN d.specs_id IS NOT NULL AND d.specs_id <> 1 THEN e.ancho END AS ubicacion_ancho,
         CASE WHEN d.specs_id IS NOT NULL AND d.specs_id <> 1 THEN e.altura END AS ubicacion_altura,
@@ -283,6 +326,7 @@ router.get("/exportar", async (req, res) => {
       FROM lecturas l
       JOIN tipo_dato        td ON l.tipo_dato_id   = td.id
       JOIN dispositivo      d  ON l.dispositivo_id = d.id
+      LEFT JOIN sensor      s  ON l.sensor_id      = s.id
       LEFT JOIN especificaciones e ON e.id = d.specs_id
       LEFT JOIN zona        z  ON d.zona_id        = z.id
       LEFT JOIN ubicacion   u  ON z.ubicacion_id   = u.id
@@ -293,100 +337,168 @@ router.get("/exportar", async (req, res) => {
       valores,
     );
 
+    const [ubicacionFiltro, zonaFiltro, nodoFiltro, tipoDatoFiltro, tipoNodoFiltro] = await Promise.all([
+      textoFiltroCatalogo(ubicacion_id, "ubicacion", "nombre"),
+      textoFiltroCatalogo(zona_id, "zona", "zona"),
+      textoFiltroCatalogo(dispositivo_id, "dispositivo", "nombre"),
+      textoFiltroCatalogo(tipo_dato_id, "tipo_dato", "nombre"),
+      textoFiltroCatalogo(tipo_dispositivo_id, "tipo_dispositivo", "nombre"),
+    ]);
+
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = "Monitoreo del sitio";
+    workbook.creator = "Monitorin";
     workbook.created = new Date();
     workbook.modified = new Date();
 
+    const resumen = workbook.addWorksheet("Resumen", {
+      properties: { defaultRowHeight: 20 },
+      pageSetup: { orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 1 },
+    });
     const lecturasSheet = workbook.addWorksheet("Lecturas", {
       properties: { defaultRowHeight: 20 },
       pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
     });
-    lecturasSheet.mergeCells("A1:I1");
-    lecturasSheet.getCell("A1").value = "Historial de lecturas";
-    lecturasSheet.getCell("A1").font = { bold: true, size: 18, color: { argb: "FF234A35" } };
-    lecturasSheet.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFB7CDBB" } };
-    lecturasSheet.getCell("A1").alignment = { vertical: "middle", horizontal: "left" };
-    lecturasSheet.getRow(1).height = 32;
-    lecturasSheet.mergeCells("A2:I2");
-    lecturasSheet.getCell("A2").value = `Generado el ${new Date().toLocaleString("es-MX")}`;
-    lecturasSheet.getCell("A2").font = { italic: true, color: { argb: "FF557166" } };
-    const ubicacionesInforme = [...new Set(rows.map((l) => l.ubicacion).filter(Boolean))];
-    const ubicacionInforme = ubicacionesInforme.length === 0
-      ? "Sin ubicación registrada"
-      : ubicacionesInforme.length === 1 ? ubicacionesInforme[0] : "Varias ubicaciones";
-    lecturasSheet.mergeCells("A3:I3");
-    lecturasSheet.getCell("A3").value = `Ubicación: ${ubicacionInforme}`;
-    lecturasSheet.getCell("A3").font = { bold: true, color: { argb: "FF3F7054" } };
-    lecturasSheet.mergeCells("A4:I4");
-    lecturasSheet.getCell("A4").value = `Registros exportados: ${rows.length.toLocaleString("es-MX")}`;
-    lecturasSheet.getCell("A4").font = { bold: true, color: { argb: "FF3F7054" } };
+
+    const ubicacionesIncluidas = new Set(rows.map((lectura) => lectura.ubicacion_id).filter((id) => id !== null && id !== undefined));
+    const zonasIncluidas = new Set(rows.map((lectura) => lectura.zona_id).filter((id) => id !== null && id !== undefined));
+    const nodosIncluidos = new Set(rows.map((lectura) => lectura.dispositivo_id));
+    const sensoresIncluidos = new Set(rows.map((lectura) => lectura.sensor_id).filter((id) => id !== null && id !== undefined));
+    const tiposIncluidos = new Set(rows.map((lectura) => lectura.tipo_dato_id));
+    const filtrosAplicados = [
+      ["Ubicación", ubicacionFiltro],
+      ["Zona", zonaFiltro],
+      ["Nodo", nodoFiltro],
+      ["Sensor o punto", "Todos"],
+      ["Tipo de dato", tipoDatoFiltro],
+      ["Tipo de nodo", tipoNodoFiltro],
+      ["Fecha inicial", fechaFiltroExcel(fecha_inicio)],
+      ["Fecha final", fechaFiltroExcel(fecha_fin)],
+    ];
+
+    resumen.mergeCells("A1:F1");
+    resumen.getCell("A1").value = "Resumen de lecturas";
+    resumen.getCell("A1").font = { bold: true, size: 18, color: { argb: "FF234A35" } };
+    resumen.getCell("A1").border = { bottom: { style: "thin", color: { argb: "FFD6E0D5" } } };
+    resumen.getRow(1).height = 32;
+    resumen.getCell("A2").value = "Fecha de exportación";
+    resumen.getCell("B2").value = workbook.created;
+    resumen.getCell("B2").numFmt = "dd/mm/yyyy hh:mm";
+    resumen.getCell("A4").value = "Indicador";
+    resumen.getCell("B4").value = "Resultado";
+    [
+      ["Lecturas exportadas", rows.length],
+      ["Ubicaciones incluidas", ubicacionesIncluidas.size],
+      ["Zonas incluidas", zonasIncluidas.size],
+      ["Nodos incluidos", nodosIncluidos.size],
+      ["Sensores incluidos", sensoresIncluidos.size],
+      ["Tipos de dato incluidos", tiposIncluidos.size],
+    ].forEach((fila) => resumen.addRow(fila));
+    resumen.mergeCells("A12:B12");
+    resumen.getCell("A12").value = "Filtros aplicados en Historial";
+    filtrosAplicados.forEach(([etiqueta, valor]) => resumen.addRow([etiqueta, valor]));
+
+    [4, 12].forEach((rowNumber) => {
+      [1, 2].forEach((columnNumber) => {
+        const cell = resumen.getCell(rowNumber, columnNumber);
+        cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF315C45" } };
+      });
+    });
+    resumen.getColumn(1).width = 30;
+    resumen.getColumn(2).width = 62;
+    resumen.getColumn(3).width = 3;
+    resumen.getCell("B19").numFmt = "dd/mm/yyyy hh:mm";
+    resumen.getCell("B20").numFmt = "dd/mm/yyyy hh:mm";
+    resumen.eachRow((row, rowNumber) => {
+      row.alignment = { vertical: "middle", wrapText: true };
+      row.eachCell((cell) => {
+        const font = cell.font || {};
+        cell.font = { ...font, name: "Helvetica Neue", size: font.size || 10 };
+      });
+      if (rowNumber >= 5 && rowNumber <= 10 && rowNumber % 2 === 1) {
+        row.eachCell((cell) => { cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F6E8" } }; });
+      }
+      if (rowNumber >= 13 && rowNumber <= 20 && rowNumber % 2 === 0) {
+        row.eachCell((cell) => { cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F6E8" } }; });
+      }
+    });
 
     const columnas = [
-      "ID de lectura", "Zona", "Nodo", "Tipo de dato", "Valor",
-      "Unidad", "Batería (%)", "Fecha y hora", "Posición del nodo (m)",
+      "Ubicación", "Zona", "Nodo", "Sensor o punto", "Tipo de dato",
+      "ID de lectura", "Valor", "Unidad", "Batería (%)", "Fecha y hora", "Dimensiones del nodo (m)",
     ];
-    const filas = rows.map((l) => {
-      const tienePosicion = l.ubicacion_largo !== null && l.ubicacion_largo !== undefined;
-      const posicion = tienePosicion
-        ? `${Number(l.ubicacion_largo).toFixed(2)} × ${Number(l.ubicacion_ancho).toFixed(2)} × ${Number(l.ubicacion_altura).toFixed(2)}`
-        : "Sin posición registrada";
-      const bateria = l.tipo_alimentacion === "CORRIENTE_DIRECTA"
+    const filas = rows.map((lectura) => {
+      const dimensiones = lectura.ubicacion_largo !== null && lectura.ubicacion_largo !== undefined
+        ? `${Number(lectura.ubicacion_largo).toFixed(2)} × ${Number(lectura.ubicacion_ancho).toFixed(2)} × ${Number(lectura.ubicacion_altura).toFixed(2)}`
+        : "Sin dato";
+      const bateria = lectura.tipo_alimentacion === "CORRIENTE_DIRECTA"
         ? "No aplica"
-        : l.bateria_actual === null || l.bateria_actual === undefined || l.bateria_actual === ""
+        : lectura.bateria_actual === null || lectura.bateria_actual === undefined || lectura.bateria_actual === ""
           ? "Sin dato"
-          : Number(l.bateria_actual);
+          : Number(lectura.bateria_actual);
       return [
-        l.id, l.zona || "Sin zona asignada", l.dispositivo, l.tipo_dato,
-        Number(l.dato), l.unidad, bateria, new Date(l.created_at), posicion,
+        lectura.ubicacion || "Sin ubicación registrada",
+        lectura.zona || "Sin zona asignada",
+        lectura.dispositivo,
+        nombreSensorParaExportacion(lectura),
+        lectura.tipo_dato,
+        Number(lectura.id),
+        lectura.dato === null || lectura.dato === undefined || String(lectura.dato).trim() === ""
+          ? null
+          : Number(lectura.dato),
+        lectura.unidad,
+        bateria,
+        new Date(lectura.created_at),
+        dimensiones,
       ];
     });
 
-    const encabezadoLecturas = lecturasSheet.getRow(6);
-    encabezadoLecturas.values = columnas;
-    encabezadoLecturas.height = 24;
-    encabezadoLecturas.eachCell((cell) => {
-      cell.font = { bold: true, color: { argb: "FF234A35" } };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFC7D9B5" } };
-      cell.alignment = { vertical: "middle", horizontal: "left" };
-      cell.border = { bottom: { style: "thin", color: { argb: "FF9DBB8A" } } };
-    });
-    filas.forEach((fila, indice) => {
-      const row = lecturasSheet.addRow(fila);
-      row.alignment = { vertical: "middle" };
-      if (indice % 2 === 1) {
-        row.eachCell((cell) => {
-          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F6E8" } };
-        });
-      }
+    lecturasSheet.mergeCells("A1:K1");
+    lecturasSheet.getCell("A1").value = "Historial de lecturas";
+    lecturasSheet.getCell("A1").font = { bold: true, size: 18, color: { argb: "FF234A35" } };
+    lecturasSheet.getCell("A1").border = { bottom: { style: "thin", color: { argb: "FFD6E0D5" } } };
+    lecturasSheet.getRow(1).height = 32;
+    lecturasSheet.getCell("A2").value = "Fecha de exportación";
+    lecturasSheet.getCell("B2").value = workbook.created;
+    lecturasSheet.getCell("B2").numFmt = "dd/mm/yyyy hh:mm";
+    lecturasSheet.getCell("D2").value = "Lecturas exportadas";
+    lecturasSheet.getCell("E2").value = rows.length;
+    lecturasSheet.getCell("E2").numFmt = "#,##0";
+    lecturasSheet.addTable({
+      name: "LecturasExportadas",
+      ref: "A6",
+      headerRow: true,
+      totalsRow: false,
+      style: { theme: "TableStyleLight1", showRowStripes: true, showColumnStripes: false },
+      columns: columnas.map((name) => ({ name, filterButton: true })),
+      rows: filas,
     });
     lecturasSheet.views = [{ state: "frozen", ySplit: 6 }];
-    [14, 22, 18, 22, 12, 12, 15, 22, 25].forEach((width, index) => {
+    lecturasSheet.getRow(6).height = 30;
+    lecturasSheet.getRow(6).eachCell((cell) => {
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF315C45" } };
+      cell.font = { name: "Helvetica Neue", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+      cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+      cell.border = { bottom: { style: "thin", color: { argb: "FFFFFFFF" } } };
+    });
+    [19, 20, 18, 26, 20, 15, 14, 12, 15, 21, 28].forEach((width, index) => {
       lecturasSheet.getColumn(index + 1).width = width;
     });
-    lecturasSheet.getColumn(6).numFmt = "0.00";
-    lecturasSheet.getColumn(7).numFmt = "0.00";
-    lecturasSheet.getColumn(8).numFmt = "dd/mm/yyyy hh:mm:ss";
-    lecturasSheet.eachRow((row, rowNumber) => {
-      if (rowNumber >= 6) row.alignment = { vertical: "middle" };
+    filas.forEach((fila, indice) => {
+      const row = lecturasSheet.getRow(indice + 7);
+      row.alignment = { vertical: "middle" };
+      row.font = { name: "Helvetica Neue", size: 10, color: { argb: "FF24332A" } };
+      row.getCell(6).numFmt = "0";
+      row.getCell(6).alignment = { vertical: "middle", horizontal: "right" };
+      const unidad = fila[7];
+      row.getCell(7).numFmt = unidad === "%" ? (Number.isInteger(fila[6]) ? "0" : "0.0")
+        : unidad === "°C" ? "0.0" : unidad === "kPa" ? "0.00" : unidad === "lux" ? "#,##0" : "0.00";
+      row.getCell(7).alignment = { vertical: "middle", horizontal: "right" };
+      if (typeof fila[8] === "number") row.getCell(9).numFmt = "0.0\"%\"";
+      row.getCell(9).alignment = { vertical: "middle", horizontal: typeof fila[8] === "number" ? "right" : "center" };
+      row.getCell(10).numFmt = "dd/mm/yyyy hh:mm:ss";
+      row.getCell(10).alignment = { vertical: "middle", horizontal: "center" };
     });
-
-    const resumen = workbook.addWorksheet("Resumen");
-    resumen.mergeCells("A1:B1");
-    resumen.getCell("A1").value = "Resumen de la exportación";
-    resumen.getCell("A1").font = { bold: true, size: 18, color: { argb: "FF234A35" } };
-    resumen.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFB7CDBB" } };
-    resumen.getRow(1).height = 32;
-    resumen.addRow(["Indicador", "Resultado"]);
-    resumen.addRow(["Lecturas exportadas", rows.length]);
-    resumen.addRow(["Cantidad de dispositivos", new Set(rows.map((l) => l.dispositivo)).size]);
-    resumen.addRow(["Tipos de dato incluidos", new Set(rows.map((l) => l.tipo_dato)).size]);
-    ["A2", "B2"].forEach((celda) => {
-      resumen.getCell(celda).font = { bold: true, color: { argb: "FF234A35" } };
-      resumen.getCell(celda).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFC7D9B5" } };
-    });
-    resumen.columns = [{ width: 28 }, { width: 24 }];
-    resumen.views = [{ state: "frozen", ySplit: 2 }];
 
     const archivo = await workbook.xlsx.writeBuffer();
     const selloFecha = new Date().toISOString().slice(0, 19).replace("T", "_").replace(/:/g, "-");
@@ -417,7 +529,8 @@ router.get("/ultimas", async (req, res) => {
         FROM lecturas l WHERE l.dispositivo_id=?
       )
       SELECT l.id, l.dato, l.created_at AS received_at, l.captured_at, l.sensor_id,
-             s.nombre AS sensor, td.nombre AS tipo_dato, td.unidad,
+             COALESCE(NULLIF(TRIM(s.nombre_personalizado), ''), NULLIF(TRIM(s.nombre), '')) AS sensor,
+             s.nombre AS sensor_modelo, td.nombre AS tipo_dato, td.unidad,
              d.id AS dispositivo_id, d.nombre AS dispositivo,
              z.zona AS zona,
              t.nombre AS tipo_dispositivo

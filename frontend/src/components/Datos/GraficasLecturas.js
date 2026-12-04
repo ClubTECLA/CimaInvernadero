@@ -109,6 +109,7 @@ export function GraficaLecturas({ lecturas }) {
     const punto = indiceActivo === null ? null : coordenadas[indiceActivo];
     const idsFechas = [...new Set([0, Math.floor((coordenadas.length - 1) / 2), coordenadas.length - 1])];
     const formatearValor = (valor) => valor.toLocaleString("es-MX", { maximumFractionDigits: 2 });
+    const promedio = estadisticas(grupo).promedio;
     const seleccionarPorPosicion = (evento) => {
       const svg = evento.currentTarget.querySelector("svg");
       const rect = svg?.getBoundingClientRect();
@@ -134,7 +135,7 @@ export function GraficaLecturas({ lecturas }) {
           <div className="data-chart-title-wrap">
             <h3>{grupo.nombre}</h3>
           </div>
-          <strong>{grupo.puntos[grupo.puntos.length - 1].valor.toLocaleString("es-MX")} {grupo.unidad}</strong>
+          <strong>Promedio: {formatearValor(promedio)} {grupo.unidad}</strong>
         </div>
         <div
           className="data-chart-plot"
@@ -180,7 +181,7 @@ export function GraficaLecturas({ lecturas }) {
             <time dateTime={punto.fecha}>{fechaDetallada(punto.fecha)}</time>
           </div>}
         </div>
-        <div className="data-chart-dates">{idsFechas.map((indice, posicion) => <span key={indice}><b>{idsFechas.length === 1 ? "Lectura" : posicion === 0 ? "Inicio" : posicion === idsFechas.length - 1 ? "Fin" : "Intermedio"}</b>{fechaCorta(coordenadas[indice].fecha)}</span>)}</div>
+        <div className="data-chart-dates">{idsFechas.map((indice) => <span key={indice}>{fechaCorta(coordenadas[indice].fecha)}</span>)}</div>
       </article>
     );
   };
@@ -218,7 +219,6 @@ export function GraficaLecturas({ lecturas }) {
           <span className="data-section-kicker">TENDENCIA EN EL PERIODO</span>
           <h2 id="graficas-lecturas-title">Gráficas por tipo de dato</h2>
         </div>
-        <span className="data-charts-note">Pase el cursor, toque la gráfica o use las flechas del teclado para consultar cada lectura.</span>
       </div>
       <div className="data-chart-featured-layout">
         {renderGrafica(grupoSeleccionado)}

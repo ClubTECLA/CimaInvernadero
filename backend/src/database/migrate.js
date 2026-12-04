@@ -207,6 +207,8 @@ export async function migrate() {
     if (!sensorSerialColumn.length) await connection.query(`ALTER TABLE sensor ADD COLUMN numero_serie VARCHAR(255) NULL`);
     const [sensorDescriptionColumn] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='sensor' AND COLUMN_NAME='descripcion'`);
     if (!sensorDescriptionColumn.length) await connection.query(`ALTER TABLE sensor ADD COLUMN descripcion VARCHAR(500) NULL`);
+    const [sensorDisplayNameColumn] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='sensor' AND COLUMN_NAME='nombre_personalizado'`);
+    if (!sensorDisplayNameColumn.length) await connection.query(`ALTER TABLE sensor ADD COLUMN nombre_personalizado VARCHAR(255) NULL AFTER nombre`);
     await connection.query(`CREATE TABLE IF NOT EXISTS nodo_sensor (
       id INT AUTO_INCREMENT PRIMARY KEY, dispositivo_id INT NOT NULL, sensor_id INT NOT NULL,
       sensor_firmware_id VARCHAR(100) NULL,

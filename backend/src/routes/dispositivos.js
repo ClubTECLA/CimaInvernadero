@@ -129,7 +129,7 @@ router.get("/nodos/:id/componentes", async (req, res) => {
     `, [req.params.id]);
     const [componentes] = await pool.query(`
       SELECT s.id, s.dispositivo_id AS nodo_id, s.tipo_dispositivo_id AS tipo_id,
-             s.nombre, s.estado, NULL AS encendido, NULL AS control_automatico_activo,
+             s.nombre, s.nombre_personalizado, s.estado, NULL AS encendido, NULL AS control_automatico_activo,
              t.nombre AS tipo, COALESCE(t.categoria, 'SENSOR') AS categoria,
              COALESCE(GROUP_CONCAT(DISTINCT td.nombre ORDER BY td.id SEPARATOR ', '), '') AS tipos_dato
       FROM sensor s
@@ -140,7 +140,7 @@ router.get("/nodos/:id/componentes", async (req, res) => {
       GROUP BY s.id
       UNION ALL
       SELECT a.id, a.dispositivo_id AS nodo_id, a.tipo_dispositivo_id AS tipo_id,
-             a.nombre, a.estado, a.encendido, a.control_automatico_activo,
+             a.nombre, NULL AS nombre_personalizado, a.estado, a.encendido, a.control_automatico_activo,
              t.nombre AS tipo, 'ACTUADOR' AS categoria, '' AS tipos_dato
       FROM actuador a
       LEFT JOIN tipo_dispositivo t ON t.id = a.tipo_dispositivo_id
@@ -291,13 +291,14 @@ router.post("/nodos/:id/componentes", verificarToken, async (req, res) => {
 
 router.patch("/nodos/:nodoId/componentes/:categoria/:id", verificarToken, async (req, res) => {
   const componente = categoriasComponente[req.params.categoria];
-  const { estado, tipo_id, encendido, control_automatico_activo: controlAutomaticoActivo } = req.body;
+  const { estado, tipo_id, encendido, nombre_personalizado: nombrePersonalizado, control_automatico_activo: controlAutomaticoActivo } = req.body;
   if (!componente) return res.status(400).json({ error: "La categoría debe ser sensor o actuador" });
   if (encendido !== undefined && (componente.categoria !== "ACTUADOR" || typeof encendido !== "boolean")) return res.status(400).json({ error: "El control de encendido solo acepta true o false para actuadores" });
   if (controlAutomaticoActivo !== undefined && (componente.categoria !== "ACTUADOR" || typeof controlAutomaticoActivo !== "boolean")) return res.status(400).json({ error: "El control automático solo acepta true o false para actuadores" });
   if (tipo_id !== undefined && (!Number.isInteger(Number(tipo_id)) || Number(tipo_id) < 1)) return res.status(400).json({ error: "Selecciona un tipo válido" });
+  if (nombrePersonalizado !== undefined && (componente.categoria !== "SENSOR" || (nombrePersonalizado !== null && (typeof nombrePersonalizado !== "string" || nombrePersonalizado.trim().length > 255)))) return res.status(400).json({ error: "El nombre para mostrar debe tener hasta 255 caracteres" });
   if (estado !== undefined && !estadoComponenteValido(estado, componente.categoria)) return res.status(400).json({ error: "Estado de componente no válido; Fallando es automático y Retirado solo aplica a sensores" });
-  if (estado === undefined && tipo_id === undefined && encendido === undefined && controlAutomaticoActivo === undefined) return res.status(400).json({ error: "Indica qué dato deseas actualizar" });
+  if (estado === undefined && tipo_id === undefined && encendido === undefined && nombrePersonalizado === undefined && controlAutomaticoActivo === undefined) return res.status(400).json({ error: "Indica qué dato deseas actualizar" });
   try {
     if (controlAutomaticoActivo === true) {
       const [nodo] = await pool.query(`
@@ -346,6 +347,7 @@ router.patch("/nodos/:nodoId/componentes/:categoria/:id", verificarToken, async 
     const campos = [];
     const valores = [];
     if (estado !== undefined) { campos.push("estado = ?"); valores.push(estado); }
+    if (nombrePersonalizado !== undefined) { campos.push("nombre_personalizado = ?"); valores.push(nombrePersonalizado === null || nombrePersonalizado.trim() === "" ? null : nombrePersonalizado.trim()); }
     if (encendido !== undefined) { campos.push("encendido = ?"); valores.push(encendido ? 1 : 0); }
     if (controlAutomaticoActivo !== undefined) { campos.push("control_automatico_activo = ?"); valores.push(controlAutomaticoActivo ? 1 : 0); }
     if (tipo_id !== undefined) {

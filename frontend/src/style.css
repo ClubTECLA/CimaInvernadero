@@ -11,3 +11,7 @@
 @import "./styles/ui-system.css";
 @import "./styles/sidebar-layout.css";
 @import "./styles/nodes-workspace.css";
+@import "./styles/monitorin-nature.css";
+@import "./styles/nodes-nature.css";
+@import "./styles/control-nature.css";
+@import "./styles/system-nature.css";

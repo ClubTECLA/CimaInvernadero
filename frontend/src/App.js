@@ -24,7 +24,6 @@ const Control = lazy(() => import("./components/Control/Control"));
 
 function App() {
   const [load, updateLoad] = useState(true);
-  const modoDemoLocal = process.env.REACT_APP_LOCAL_TEST_MODE === "true";
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -41,11 +40,6 @@ function App() {
         <Preloader load={load} />
         <div className="App" id={load ? "no-scroll" : "scroll"}>
           <NavBar />
-          {modoDemoLocal && (
-            <div role="status" className="local-demo-banner">
-              DEMO LOCAL: nodos, estados y lecturas usan datos sintéticos; no provienen de sensores conectados.
-            </div>
-          )}
           <div className="app-content">
             <AppErrorBoundary>
               <Suspense fallback={<div className="app-loading" role="status">Cargando pantalla…</div>}>
