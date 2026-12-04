@@ -1,4 +1,39 @@
 /* SECCION: CATALOGOS/CONFIGURACION */
+.configuration-heading {
+  width: min(100%, 78rem);
+  margin: 1.25rem auto 0;
+  padding: 0 0.75rem;
+}
+.configuration-heading h1 { margin: 0; color: var(--theme-text); font-size: clamp(1.6rem, 2.3vw, 2rem); }
+.configuration-heading p { margin: 0.25rem 0 0; color: var(--theme-muted); }
+.configuration-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.3rem;
+  width: min(100% - 1.5rem, 78rem);
+  margin: 1rem auto 0;
+  padding: 0.3rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--theme-border);
+  scrollbar-width: thin;
+}
+.configuration-tabs button {
+  flex: 0 0 auto;
+  min-height: 2.65rem;
+  padding: 0.55rem 0.9rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0.45rem 0.45rem 0 0;
+  background: transparent;
+  color: var(--theme-muted);
+  font: inherit;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.configuration-tabs button:hover { background: var(--theme-surface-raised); color: var(--theme-text); }
+.configuration-tabs button.active { border-bottom-color: var(--ui-primary, #198754); background: var(--theme-surface-raised); color: var(--theme-text); }
+.configuration-tabs button:focus-visible { outline: 3px solid var(--ui-focus, #4fba84); outline-offset: 2px; }
 .catalogos-display > .card-component {
   scroll-margin-top: 90px;
 }

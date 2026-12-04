@@ -1,7 +1,8 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
-jest.mock("../../context/AuthContext", () => ({ useAuth: () => ({ isAuthenticated: true }) }));
+let mockIsAuthenticated = true;
+jest.mock("../../context/AuthContext", () => ({ useAuth: () => ({ isAuthenticated: mockIsAuthenticated }) }));
 jest.mock("../../context/LocationContext", () => ({
   useLocation: () => ({
     ubicaciones: [{ id: 1, nombre: "Invernadero", largo: 10, ancho: 6, altura: 3 }],
@@ -32,10 +33,22 @@ jest.mock("./GatewayAdmin", () => () => <div />);
 jest.mock("../ui/LocationSelect", () => () => <div />);
 
 import Configuracion from "./Configuracion";
+import { fetchJson } from "../../utils/api";
 import { fetchAuth } from "../../utils/fetchAuth";
+
+async function renderConfiguracion() {
+  const view = render(<Configuracion />);
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  return view;
+}
 
 describe("acciones de catálogos en Configuración", () => {
   beforeEach(() => {
+    mockIsAuthenticated = true;
+    fetchJson.mockResolvedValue([]);
     fetchAuth.mockReset();
   });
 
@@ -43,8 +56,8 @@ describe("acciones de catálogos en Configuración", () => {
     jest.restoreAllMocks();
   });
 
-  test("los botones para agregar abren sus formularios dentro de la página", () => {
-    render(<Configuracion />);
+  test("los botones para agregar abren sus formularios dentro de la página", async () => {
+    await renderConfiguracion();
 
     fireEvent.click(screen.getByRole("button", { name: "Agregar ubicación" }));
     expect(screen.getByTestId("form-ubicacion")).toBeInTheDocument();
@@ -52,11 +65,21 @@ describe("acciones de catálogos en Configuración", () => {
     fireEvent.click(screen.getByRole("button", { name: "Agregar zona" }));
     expect(screen.getByTestId("form-zona")).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "Tipos de dispositivo" }));
     fireEvent.click(screen.getByRole("button", { name: "Agregar tipo de dispositivo" }));
     expect(screen.getByTestId("form-dispositivo")).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole("button", { name: "Tipos de datos" }));
     fireEvent.click(screen.getByRole("button", { name: "Agregar tipo de dato" }));
     expect(screen.getByTestId("form-dato")).toBeInTheDocument();
+  });
+
+  test("Gateways aparece solo para la sesión administrativa", async () => {
+    mockIsAuthenticated = false;
+    await renderConfiguracion();
+
+    expect(screen.queryByRole("button", { name: "Gateways" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Nodos vinculados")).not.toBeInTheDocument();
   });
 
   test("eliminar ubicación pide confirmación en la página y muestra errores en ella", async () => {
@@ -65,7 +88,7 @@ describe("acciones de catálogos en Configuración", () => {
       ok: false,
       json: async () => ({ error: "La ubicación tiene elementos asociados." }),
     });
-    render(<Configuracion />);
+    await renderConfiguracion();
 
     fireEvent.click(screen.getByRole("button", { name: "Eliminar Invernadero" }));
     expect(screen.getByRole("dialog")).toHaveTextContent("Confirmar eliminación");
@@ -78,7 +101,7 @@ describe("acciones de catálogos en Configuración", () => {
 
   test("cancelar evita la eliminación y confirmar ejecuta la acción elegida", async () => {
     fetchAuth.mockResolvedValue({ ok: true });
-    render(<Configuracion />);
+    await renderConfiguracion();
 
     fireEvent.click(screen.getByRole("button", { name: "Eliminar Invernadero" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));

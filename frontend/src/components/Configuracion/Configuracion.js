@@ -29,6 +29,13 @@ function normalizarTextoFiltro(valor) {
 function Configuracion() {
   const { isAuthenticated } = useAuth();
   const { ubicaciones, ubicacionId, recargarUbicaciones } = useLocation();
+  const [seccionConfiguracion, setSeccionConfiguracion] = useState("ubicaciones");
+  const seccionesConfiguracion = [
+    { id: "ubicaciones", label: "Ubicaciones" },
+    { id: "dispositivos", label: "Tipos de dispositivo" },
+    { id: "datos", label: "Tipos de datos" },
+    ...(isAuthenticated ? [{ id: "gateways", label: "Gateways" }] : []),
+  ];
 
   const [zonas, setZonas] = useState([]);
   const [ubicacionSeleccionadaId, setUbicacionSeleccionadaId] = useState(ubicacionId);
@@ -202,9 +209,27 @@ function Configuracion() {
           <div className="alert alert-warning" role="alert">{error}</div>
         </div>
       )}
+      <header className="configuration-heading">
+        <h1>Configuración</h1>
+        <p>Administre las ubicaciones y los elementos del sitio.</p>
+      </header>
+      <nav className="configuration-tabs" aria-label="Secciones de configuración">
+        {seccionesConfiguracion.map((seccion) => (
+          <button
+            key={seccion.id}
+            type="button"
+            className={seccionConfiguracion === seccion.id ? "active" : ""}
+            aria-current={seccionConfiguracion === seccion.id ? "page" : undefined}
+            onClick={() => setSeccionConfiguracion(seccion.id)}
+          >
+            {seccion.label}
+          </button>
+        ))}
+      </nav>
       <Container className="catalogos-section">
         <Row>
           <Col className="catalogos-display">
+            {seccionConfiguracion === "ubicaciones" && <>
             <Container className="single-display card-component" id="ubicaciones">
               <div className="single-display-title"><h2>Ubicaciones</h2>{isAuthenticated && <button type="button" className="single-display-add" onClick={() => setMostrarUbicacion(true)} aria-label="Agregar ubicación">+</button>}</div>
               <div className="catalogos-location-toolbar">
@@ -275,6 +300,8 @@ function Configuracion() {
                 </Col>
               </Row>
             </Container>
+            </>}
+            {seccionConfiguracion === "dispositivos" && <>
             <Container className="single-display card-component" id="dispositivos">
               <div className="single-display-title">
                 <h2>Tipos de dispositivo</h2>
@@ -384,6 +411,8 @@ function Configuracion() {
                 </div>}
               </div>
             </Container>
+            </>}
+            {seccionConfiguracion === "datos" && <>
             <Container className="single-display card-component" id="datos">
               <div className="single-display-title">
                 <h2>Tipos de dato</h2>
@@ -438,7 +467,8 @@ function Configuracion() {
                 ))}
               </div>
             </Container>
-            {isAuthenticated && <GatewayAdmin />}
+            </>}
+            {isAuthenticated && seccionConfiguracion === "gateways" && <GatewayAdmin />}
           </Col>
         </Row>
       </Container>
