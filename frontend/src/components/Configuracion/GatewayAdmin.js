@@ -28,6 +28,7 @@ export default function GatewayAdmin() {
   const [assignmentPage, setAssignmentPage] = useState(1);
   const [gatewayView, setGatewayView] = useState("nodes");
   const [assignments, setAssignments] = useState([]);
+  const [sampleIntervals, setSampleIntervals] = useState({});
   const [gatewayName, setGatewayName] = useState("");
   const [registerOpen, setRegisterOpen] = useState(false);
   const [newGatewayLocationId, setNewGatewayLocationId] = useState("");
@@ -35,6 +36,7 @@ export default function GatewayAdmin() {
   const [gatewayLocationId, setGatewayLocationId] = useState("");
   const [gatewayPhysicalReference, setGatewayPhysicalReference] = useState("");
   const [manualSqlNodeId, setManualSqlNodeId] = useState("");
+  const [newSampleInterval, setNewSampleInterval] = useState("600");
   const [manualLinkOpen, setManualLinkOpen] = useState(false);
   const [registeredIdentity, setRegisteredIdentity] = useState(null);
   const [identityLoading, setIdentityLoading] = useState(false);
@@ -180,6 +182,9 @@ export default function GatewayAdmin() {
         throw new Error("El servidor devolvió datos incompletos del gateway. Actualice e inténtelo de nuevo.");
       }
       setAssignments(assignmentResponse.assignments);
+      setSampleIntervals(Object.fromEntries(assignmentResponse.assignments.map((item) => [
+        String(item.nodo_id), item.sample_interval_s == null ? "" : String(item.sample_interval_s),
+      ])));
       setGatewayDetailsUnavailable(false);
       setError("");
     } catch (err) {
@@ -325,6 +330,11 @@ export default function GatewayAdmin() {
   async function assignKnownNode(event) {
     event.preventDefault();
     if (!gatewayId || !manualSqlNodeId || !registeredIdentity?.firmware_node_id || !registeredIdentity?.mac_address) return;
+    const sampleInterval = Number(newSampleInterval);
+    if (!Number.isInteger(sampleInterval) || sampleInterval < 30 || sampleInterval > 65535) {
+      setError("El intervalo debe ser un número entero entre 30 y 65535 segundos.");
+      return;
+    }
     setBusy(true);
     setError("");
     setNotice("");
@@ -336,16 +346,49 @@ export default function GatewayAdmin() {
           nodo_id: Number(manualSqlNodeId),
           firmware_node_id: Number(registeredIdentity.firmware_node_id),
           mac_address: registeredIdentity.mac_address,
+          sample_interval_s: sampleInterval,
         }),
       });
       setNotice("Vínculo guardado en la plataforma. Queda pendiente hasta que el nodo reporte esta configuración.");
       setManualSqlNodeId("");
       setManualLinkOpen(false);
+      setNewSampleInterval("600");
       await refreshGateway();
       await refreshInventory(gatewayId);
       setGatewayView("nodes");
     } catch (err) {
       setError(err.message || "No fue posible vincular el nodo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveNodeSampleInterval(event, item) {
+    event.preventDefault();
+    const sampleInterval = Number(sampleIntervals[String(item.nodo_id)]);
+    if (!Number.isInteger(sampleInterval) || sampleInterval < 30 || sampleInterval > 65535) {
+      setError("El intervalo debe ser un número entero entre 30 y 65535 segundos.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await gatewayJson(`${gatewayApi}/gateways/${gatewayId}/nodes`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nodo_id: Number(item.nodo_id),
+          firmware_node_id: Number(item.firmware_node_id),
+          mac_address: item.mac_address,
+          management_poll_interval_seconds: Number(item.management_poll_interval_seconds) || 600,
+          sample_interval_s: sampleInterval,
+        }),
+      });
+      setNotice(`Intervalo guardado: ${sampleInterval} segundos. El gateway lo aplicará al sincronizar el manifiesto.`);
+      await refreshGateway();
+    } catch (err) {
+      setError(err.message || "No fue posible guardar el intervalo de lectura.");
     } finally {
       setBusy(false);
     }
@@ -540,7 +583,13 @@ export default function GatewayAdmin() {
                     <div className="gateway-assignment-main">
                       <strong>{item.nombre || `Nodo ${item.nodo_id}`}</strong>
                       <span>{ubicaciones.find((location) => Number(location.id) === Number(nodes.find((node) => Number(node.id) === Number(item.nodo_id))?.ubicacion_id))?.nombre || "Ubicación pendiente"} · {nodes.find((node) => Number(node.id) === Number(item.nodo_id))?.zona || "Sin zona"}</span>
-                      <details className="gateway-technical-details"><summary>Datos de identificación</summary><span>Registro web #{item.nodo_id} · ID de placa {item.firmware_node_id}</span><code>{item.mac_address || "Dirección MAC no disponible"}</code><span>Consulta cada {item.management_poll_interval_seconds || 600} segundos</span></details>
+                      <details className="gateway-technical-details"><summary>Datos del nodo y tiempos</summary><span>Registro web #{item.nodo_id} · ID de placa {item.firmware_node_id}</span><code>{item.mac_address || "Dirección MAC no disponible"}</code><span>Consulta de gestión cada {item.management_poll_interval_seconds || 600} segundos</span>
+                        {Number(item.activo) === 1 && <form className="gateway-sample-interval-form" onSubmit={(event) => saveNodeSampleInterval(event, item)}>
+                          <label htmlFor={`gateway-sample-interval-${item.nodo_id}`}>Lectura ambiental cada (segundos)</label>
+                          <div><input id={`gateway-sample-interval-${item.nodo_id}`} type="number" min="30" max="65535" step="1" required value={sampleIntervals[String(item.nodo_id)] ?? ""} onChange={(event) => setSampleIntervals((current) => ({ ...current, [String(item.nodo_id)]: event.target.value }))} /><button type="submit" disabled={busy}>Guardar</button></div>
+                          <small>Pruebas: 30 s. El intervalo debe coincidir con el firmware del nodo.</small>
+                        </form>}
+                      </details>
                     </div>
                     <div className="gateway-assignment-status"><span className="gateway-status-pill">{Number(item.activo) ? "Vínculo guardado" : "Vínculo revocado"}</span><span>Estado del nodo: {item.estado || "Sin dato"}</span><span className={item.manifest_sync_status === "CURRENT" ? "gateway-confirmed-status" : "gateway-pending-status"} role="status">{manifestStatusText(item.manifest_sync_status)}</span>
                       {Number(item.activo) && item.manifest_sync_status !== "CURRENT" && <button type="button" className="gateway-check-status" onClick={() => refreshGateway()} disabled={busy}>Comprobar estado</button>}
@@ -568,6 +617,9 @@ export default function GatewayAdmin() {
                     return <option key={node.id} value={node.id}>{`${node.nombre} · ${locationName || "Sin ubicación"} · ${node.zona || "Sin zona"}`}</option>;
                   })}
                 </select>
+                <label htmlFor="gateway-manual-sample-interval">Lectura ambiental cada (segundos)</label>
+                <input id="gateway-manual-sample-interval" type="number" min="30" max="65535" step="1" required value={newSampleInterval} onChange={(event) => setNewSampleInterval(event.target.value)} />
+                <p className="gateway-sample-interval-help">El valor debe coincidir con el firmware. Para las pruebas actuales, use 30 segundos.</p>
                 {manualSqlNodeId && <div className="gateway-registered-identity" aria-live="polite">
                   <strong>Datos de la ficha del nodo</strong>
                   {identityLoading ? <span>Consultando datos…</span> : identityError ? <span role="alert">{identityError}</span> : registeredIdentity ? <>

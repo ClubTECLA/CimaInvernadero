@@ -39,6 +39,14 @@
 .gateway-secret-help { margin-top: 0.35rem; }
 .gateway-optional-reference input { margin-top: 0.4rem; }
 .gateway-technical-details { display: grid; gap: 0.25rem; margin-top: 0.25rem; }
+.gateway-sample-interval-form { display: grid; gap: 0.35rem; margin-top: 0.35rem; padding-top: 0.45rem; border-top: 1px solid var(--ui-border); }
+.gateway-sample-interval-form label { color: var(--ui-muted); font-size: 0.78rem; font-weight: 700; }
+.gateway-sample-interval-form > div { display: flex; align-items: center; gap: 0.45rem; }
+.gateway-sample-interval-form input { width: 8rem; min-width: 0; }
+.gateway-sample-interval-form button { min-height: 2.2rem; padding: 0.35rem 0.7rem; }
+.gateway-sample-interval-form small,
+.gateway-sample-interval-help { color: var(--ui-muted); font-size: 0.76rem; line-height: 1.4; }
+.gateway-sample-interval-help { grid-column: 1 / -1; margin: -0.25rem 0 0; }
 
 .gateway-admin-heading,
 .gateway-card-heading {
