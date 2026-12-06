@@ -11,7 +11,7 @@ import {
 } from "../utils/validation.js";
 import { calculateGatewayAssignmentRevision, calculateGatewayManifestRevision } from "../utils/gatewayRevisions.js";
 import { validateSensorMeasurement } from "../utils/sensorMeasurementValidation.js";
-import { ALLOWED_SAMPLE_INTERVAL_SECONDS, isAllowedSampleInterval } from "../utils/sampleInterval.js";
+import { SAMPLE_INTERVAL_MAX_SECONDS, SAMPLE_INTERVAL_MIN_SECONDS, isAllowedSampleInterval } from "../utils/sampleInterval.js";
 
 const router = Router();
 
@@ -656,10 +656,10 @@ router.post("/", verificarGateway, async (req, res) => {
   const hasCanonicalSampleInterval = Object.hasOwn(req.body, "sample_interval_s");
   const hasLegacySampleInterval = intervaloRecibido !== undefined && intervaloRecibido !== null && intervaloRecibido !== "";
   if (hasCanonicalSampleInterval && !isAllowedSampleInterval(sampleIntervalReceived)) {
-    return res.status(400).json({ error: `sample_interval_s debe ser uno de: ${ALLOWED_SAMPLE_INTERVAL_SECONDS.join(", ")} segundos` });
+    return res.status(400).json({ error: `sample_interval_s debe ser un entero entre ${SAMPLE_INTERVAL_MIN_SECONDS} y ${SAMPLE_INTERVAL_MAX_SECONDS} segundos` });
   }
   if (hasLegacySampleInterval && (!Number.isInteger(Number(intervaloRecibido)) || !isAllowedSampleInterval(Number(intervaloRecibido)))) {
-    return res.status(400).json({ error: `intervalo_lectura_segundos debe ser uno de: ${ALLOWED_SAMPLE_INTERVAL_SECONDS.join(", ")} segundos` });
+    return res.status(400).json({ error: `intervalo_lectura_segundos debe ser un entero entre ${SAMPLE_INTERVAL_MIN_SECONDS} y ${SAMPLE_INTERVAL_MAX_SECONDS} segundos` });
   }
   if (hasCanonicalSampleInterval && hasLegacySampleInterval && sampleIntervalReceived !== Number(intervaloRecibido)) {
     return res.status(400).json({ error: "sample_interval_s e intervalo_lectura_segundos no pueden tener valores distintos" });

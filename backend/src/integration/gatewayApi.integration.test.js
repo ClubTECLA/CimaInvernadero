@@ -261,13 +261,29 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   const manifestNode = manifest.body.nodes.find((node) => Number(node.nodo_id) === nodeId);
   assert.equal(manifestNode.sample_interval_s, 600, "manifest exposes the validated canonical sample cadence");
   const [[originalNodeInterval]] = await pool.query("SELECT intervalo_lectura_segundos FROM dispositivo WHERE id=?", [nodeId]);
-  await pool.query("UPDATE dispositivo SET intervalo_lectura_segundos=900 WHERE id=?", [nodeId]);
+  await pool.query("UPDATE dispositivo SET intervalo_lectura_segundos=29 WHERE id=?", [nodeId]);
   const unsupportedManifest = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });
-  assert.equal(unsupportedManifest.status, 409, "manifest fails closed on an unsupported configured cadence");
-  assert.match(unsupportedManifest.body.error, /600, 1200, 2400, 3600/);
+  assert.equal(unsupportedManifest.status, 409, "manifest fails closed below the safe minimum cadence");
+  assert.match(unsupportedManifest.body.error, /30 y 65535/);
   await pool.query("UPDATE dispositivo SET intervalo_lectura_segundos=? WHERE id=?", [originalNodeInterval.intervalo_lectura_segundos, nodeId]);
   manifest = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });
   assert.equal(manifest.status, 200);
+  const testCadenceSave = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
+    nodo_id: nodeId, firmware_node_id: 70001, mac_address: "24:6F:28:AA:BB:CC",
+    management_poll_interval_seconds: 600, sample_interval_s: 30,
+  } });
+  assert.equal(testCadenceSave.status, 200, "an administrator can set the 30-second test cadence on an existing assignment");
+  assert.equal(testCadenceSave.body.sample_interval_s, 30);
+  manifest = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });
+  assert.equal(manifest.status, 200);
+  assert.equal(manifest.body.nodes.find((node) => Number(node.nodo_id) === nodeId).sample_interval_s, 30);
+  const testCadenceRestore = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
+    nodo_id: nodeId, firmware_node_id: 70001, mac_address: "24:6F:28:AA:BB:CC",
+    management_poll_interval_seconds: 600, sample_interval_s: 600,
+  } });
+  assert.equal(testCadenceRestore.status, 200);
+  manifest = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });
+  assert.equal(manifest.body.nodes.find((node) => Number(node.nodo_id) === nodeId).sample_interval_s, 600);
   const manifestSensor = manifestNode.sensores.find((sensor) => Number(sensor.sensor_id) === sensorId);
   assert.equal(manifestSensor.mediciones[0].unidad, "°C");
   assert.equal(manifestSensor.mediciones[0].installation_limits.minimum, 10);
@@ -359,11 +375,11 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
     manifest_revision: manifest.body.manifest_revision, assignment_revision: manifest.body.assignment_revision,
   };
   const invalidSampleInterval = await request("/api/lecturas", { method: "POST", headers: gatewayHeaders, body: {
-    ...telemetryBase, sample_interval_s: 900,
+    ...telemetryBase, sample_interval_s: 29,
     lecturas: [{ sensor_id: sensorId, sensor_firmware_id: "dht22-1", canal: "gpio4", tipo_dato_id: typeId, dato: 23, unidad: "°C" }],
   } });
   assert.equal(invalidSampleInterval.status, 400, "telemetry rejects unsupported v3 sampling interval without rounding");
-  assert.match(invalidSampleInterval.body.error, /600, 1200, 2400, 3600/);
+  assert.match(invalidSampleInterval.body.error, /30 y 65535/);
   const staleManifestSample = await request("/api/lecturas", { method: "POST", headers: gatewayHeaders, body: {
     ...telemetryBase, seq: 99, manifest_revision: currentManifest.body.manifest_revision,
     lecturas: [{ sensor_id: sensorId, sensor_firmware_id: "dht22-1", canal: "gpio4", tipo_dato_id: typeId, dato: 30, unidad: "°C" }],
@@ -435,10 +451,10 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
 
   const commandPath = "/api/gateway/commands";
   const invalidCommandInterval = await request(commandPath, { method: "POST", headers: adminHeaders, body: {
-    nodo_id: nodeId, tipo: "CONFIGURAR_NODO", payload: { sample_interval_s: 900 }, idempotency_key: randomUUID(),
+    nodo_id: nodeId, tipo: "CONFIGURAR_NODO", payload: { sample_interval_s: 29 }, idempotency_key: randomUUID(),
   } });
-  assert.equal(invalidCommandInterval.status, 400, "command creation rejects unsupported sample interval");
-  const commandPayload = { nodo_id: nodeId, tipo: "CONFIGURAR_NODO", payload: { sample_interval_s: 600 }, idempotency_key: randomUUID() };
+  assert.equal(invalidCommandInterval.status, 400, "command creation rejects intervals below the safe minimum");
+  const commandPayload = { nodo_id: nodeId, tipo: "CONFIGURAR_NODO", payload: { sample_interval_s: 30 }, idempotency_key: randomUUID() };
   const created = await request(commandPath, { method: "POST", headers: adminHeaders, body: commandPayload });
   assert.equal(created.status, 202);
   assert.equal(created.body.estado, "EN_COLA");
