@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { pool } from "../db.js";
 import { verificarToken } from "../middleware/auth.js";
 import { verificarGateway } from "../middleware/gatewayAuth.js";
