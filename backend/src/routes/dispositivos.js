@@ -3,7 +3,7 @@ import { pool } from "../db.js";
 
 import { verificarToken } from "../middleware/auth.js";
 import { DIMENSIONES_SITIO } from "../config/sitio.js";
-import { parseHeartbeatGraceSeconds } from "../utils/heartbeat.js";
+import { deriveNodeCommunicationState, parseHeartbeatGraceSeconds } from "../utils/heartbeat.js";
 
 const estadosValidos = [
   "OPERATIVO",
@@ -429,32 +429,35 @@ const FUENTE_ULTIMA_COMUNICACION_SQL = `CASE
   ELSE 'LECTURA_RECIBIDA'
 END`;
 
+function aplicarEstadoComunicacion(nodo) {
+  return {
+    ...nodo,
+    ...deriveNodeCommunicationState({
+      administrativeState: nodo.estado_administrativo,
+      lastCommunicationAt: nodo.ultima_comunicacion,
+      source: nodo.estado_comunicacion_fuente,
+      managementIntervalSeconds: nodo.management_poll_interval_seconds,
+      sampleIntervalSeconds: nodo.intervalo_calculado_segundos || nodo.intervalo_lectura_segundos,
+      graceSeconds: nodo.heartbeat_grace_seconds,
+    }),
+  };
+}
+
 // GET /api/dispositivos -> dispositivos con sus especificaciones, zona y tipo.
 router.get("/", async (req, res) => {
   try {
     const [rows] = await pool.query(`
   SELECT 
     d.id,
-    CASE
-      WHEN d.estado IN ('INACTIVO', 'EN MANTENIMIENTO') THEN d.estado
-      WHEN ${ULTIMA_COMUNICACION_SQL} IS NULL THEN 'SIN INICIALIZAR'
-      WHEN ${ULTIMA_COMUNICACION_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
-        THEN 'FALLANDO'
-      ELSE 'OPERATIVO'
-    END AS estado,
     d.estado AS estado_administrativo,
     ${FUENTE_ULTIMA_COMUNICACION_SQL} AS estado_comunicacion_fuente,
-    CASE
-      WHEN ${ULTIMA_COMUNICACION_SQL} IS NULL THEN 'SIN_COMUNICACION'
-      WHEN ${ULTIMA_COMUNICACION_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND) THEN 'ATRASADO'
-      ELSE 'RECIBIENDO'
-    END AS estado_comunicacion,
     d.nombre,
     d.descripcion AS descripcion_nodo,
     d.tipo_alimentacion,
     d.bateria_quimica,
     d.bateria_capacidad_mah,
     d.intervalo_lectura_segundos,
+    d.management_poll_interval_seconds,
     ${HEARTBEAT_GRACE_SECONDS} AS heartbeat_grace_seconds,
     intervalo.intervalo_calculado_segundos,
     d.bateria_porcentaje,
@@ -520,7 +523,7 @@ router.get("/", async (req, res) => {
    )
   ORDER BY d.created_at DESC
 `);
-    res.json(rows);
+    res.json(rows.map(aplicarEstadoComunicacion));
   } catch (error) {
     console.error("Error al consultar dispositivos:", error.message);
     res.status(500).json({ error: "Error al consultar los dispositivos" });
@@ -535,26 +538,15 @@ router.get("/:id", async (req, res) => {
       `
       SELECT 
         d.id,
-        CASE
-          WHEN d.estado IN ('INACTIVO', 'EN MANTENIMIENTO') THEN d.estado
-          WHEN ${ULTIMA_COMUNICACION_SQL} IS NULL THEN 'SIN INICIALIZAR'
-          WHEN ${ULTIMA_COMUNICACION_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
-            THEN 'FALLANDO'
-          ELSE 'OPERATIVO'
-        END AS estado,
         d.estado AS estado_administrativo,
         ${FUENTE_ULTIMA_COMUNICACION_SQL} AS estado_comunicacion_fuente,
-        CASE
-          WHEN ${ULTIMA_COMUNICACION_SQL} IS NULL THEN 'SIN_COMUNICACION'
-          WHEN ${ULTIMA_COMUNICACION_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND) THEN 'ATRASADO'
-          ELSE 'RECIBIENDO'
-        END AS estado_comunicacion,
         d.nombre,
         d.descripcion AS descripcion_nodo,
         d.tipo_alimentacion,
         d.bateria_quimica,
         d.bateria_capacidad_mah,
         d.intervalo_lectura_segundos,
+        d.management_poll_interval_seconds,
         ${HEARTBEAT_GRACE_SECONDS} AS heartbeat_grace_seconds,
         intervalo.intervalo_calculado_segundos,
         d.bateria_porcentaje,
@@ -625,7 +617,7 @@ router.get("/:id", async (req, res) => {
     if (rows.length === 0) {
       return res.status(404).json({ error: `Dispositivo ${id} no encontrado` });
     }
-    res.json(rows[0]);
+    res.json(aplicarEstadoComunicacion(rows[0]));
   } catch (error) {
     console.error("Error al consultar el dispositivo:", error.message);
     res.status(500).json({ error: "Error al consultar el dispositivo" });
