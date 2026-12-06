@@ -100,7 +100,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
     };
   }, [show, mapaProporcion]);
   const opcionesEstadoNodo = estado?.value === "FALLANDO"
-    ? [...estadoOpciones, { value: "FALLANDO", label: "Problemas o fallas (automático)", isDisabled: true }]
+    ? [...estadoOpciones, { value: "FALLANDO", label: "Sin respuesta reciente (automático)", isDisabled: true }]
     : estado?.value === "SIN INICIALIZAR"
       ? [...estadoOpciones, { value: "SIN INICIALIZAR", label: "Sin inicializar (automático)", isDisabled: true }]
       : estadoOpciones;
@@ -187,7 +187,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
       setEstado(
         estadoOpciones.find((e) => e.value === estadoGuardado) ||
           (estadoGuardado === "FALLANDO"
-            ? { value: "FALLANDO", label: "Problemas o fallas (automático)", isDisabled: true }
+            ? { value: "FALLANDO", label: "Sin respuesta reciente (automático)", isDisabled: true }
             : estadoGuardado === "SIN INICIALIZAR"
               ? { value: "SIN INICIALIZAR", label: "Sin inicializar (automático)", isDisabled: true }
               : null),
@@ -616,7 +616,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
                     {tiposComponente.filter((opcion) => opcion.categoria === item.categoria).map((opcion) => <option key={opcion.id} value={opcion.id}>{opcion.nombre}</option>)}
                   </select>
                   <select className="form-select" value={item.estado} onChange={(e) => actualizarComponente(item, { estado: e.target.value })} aria-label={`Estado de ${item.tipo || item.nombre}`}>
-                    {item.estado === "FALLANDO" && <option value="FALLANDO" disabled>Problemas o fallas (automático)</option>}
+                    {item.estado === "FALLANDO" && <option value="FALLANDO" disabled>Sin respuesta reciente (automático)</option>}
                     {item.estado === "RETIRADO" && <option value="RETIRADO">Retirado (historial conservado)</option>}
                     {estadoOpciones.map((opcion) => <option key={opcion.value} value={opcion.value}>{opcion.label}</option>)}
                   </select>

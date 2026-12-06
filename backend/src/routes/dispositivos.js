@@ -408,6 +408,26 @@ router.delete("/nodos/:nodoId/componentes/:categoria/:id", verificarToken, async
 
 // FALLANDO es una proyección de salud de comunicación sobre el estado administrativo.
 const HEARTBEAT_GRACE_SECONDS = parseHeartbeatGraceSeconds(process.env.HEARTBEAT_GRACE_SECONDS);
+const CONTACTO_FECHA_MINIMA_SQL = "'1970-01-01 00:00:01'";
+const ULTIMA_COMUNICACION_SQL = `CASE
+  WHEN d.ultimo_heartbeat_at IS NULL
+    AND d.ultima_comunicacion IS NULL
+    AND ultima_lectura.ultima_lectura_at IS NULL THEN NULL
+  ELSE NULLIF(GREATEST(
+    COALESCE(d.ultimo_heartbeat_at, ${CONTACTO_FECHA_MINIMA_SQL}),
+    COALESCE(d.ultima_comunicacion, ${CONTACTO_FECHA_MINIMA_SQL}),
+    COALESCE(ultima_lectura.ultima_lectura_at, ${CONTACTO_FECHA_MINIMA_SQL})
+  ), ${CONTACTO_FECHA_MINIMA_SQL})
+END`;
+const FUENTE_ULTIMA_COMUNICACION_SQL = `CASE
+  WHEN d.ultimo_heartbeat_at IS NULL
+    AND d.ultima_comunicacion IS NULL
+    AND ultima_lectura.ultima_lectura_at IS NULL THEN 'SIN_REPORTE'
+  WHEN COALESCE(d.ultimo_heartbeat_at, ${CONTACTO_FECHA_MINIMA_SQL}) >= COALESCE(d.ultima_comunicacion, ${CONTACTO_FECHA_MINIMA_SQL})
+    AND COALESCE(d.ultimo_heartbeat_at, ${CONTACTO_FECHA_MINIMA_SQL}) >= COALESCE(ultima_lectura.ultima_lectura_at, ${CONTACTO_FECHA_MINIMA_SQL}) THEN 'HEARTBEAT'
+  WHEN COALESCE(d.ultima_comunicacion, ${CONTACTO_FECHA_MINIMA_SQL}) >= COALESCE(ultima_lectura.ultima_lectura_at, ${CONTACTO_FECHA_MINIMA_SQL}) THEN 'LEGACY_TELEMETRY_COMPAT'
+  ELSE 'LECTURA_RECIBIDA'
+END`;
 
 // GET /api/dispositivos -> dispositivos con sus especificaciones, zona y tipo.
 router.get("/", async (req, res) => {
@@ -417,16 +437,16 @@ router.get("/", async (req, res) => {
     d.id,
     CASE
       WHEN d.estado IN ('INACTIVO', 'EN MANTENIMIENTO') THEN d.estado
-      WHEN COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) IS NULL THEN 'SIN INICIALIZAR'
-      WHEN COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
+      WHEN ${ULTIMA_COMUNICACION_SQL} IS NULL THEN 'SIN INICIALIZAR'
+      WHEN ${ULTIMA_COMUNICACION_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
         THEN 'FALLANDO'
       ELSE 'OPERATIVO'
     END AS estado,
     d.estado AS estado_administrativo,
-    IF(d.ultimo_heartbeat_at IS NULL AND d.ultima_comunicacion IS NOT NULL, 'LEGACY_TELEMETRY_COMPAT', 'HEARTBEAT') AS estado_comunicacion_fuente,
+    ${FUENTE_ULTIMA_COMUNICACION_SQL} AS estado_comunicacion_fuente,
     CASE
-      WHEN COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) IS NULL THEN 'SIN_COMUNICACION'
-      WHEN COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND) THEN 'ATRASADO'
+      WHEN ${ULTIMA_COMUNICACION_SQL} IS NULL THEN 'SIN_COMUNICACION'
+      WHEN ${ULTIMA_COMUNICACION_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND) THEN 'ATRASADO'
       ELSE 'RECIBIENDO'
     END AS estado_comunicacion,
     d.nombre,
@@ -439,7 +459,7 @@ router.get("/", async (req, res) => {
     intervalo.intervalo_calculado_segundos,
     d.bateria_porcentaje,
     d.bateria_actualizada_at,
-    COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) AS ultima_comunicacion,
+    ${ULTIMA_COMUNICACION_SQL} AS ultima_comunicacion,
     d.created_at,
     d.specs_id,
     d.zona_id,
@@ -517,16 +537,16 @@ router.get("/:id", async (req, res) => {
         d.id,
         CASE
           WHEN d.estado IN ('INACTIVO', 'EN MANTENIMIENTO') THEN d.estado
-          WHEN COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) IS NULL THEN 'SIN INICIALIZAR'
-          WHEN COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
+          WHEN ${ULTIMA_COMUNICACION_SQL} IS NULL THEN 'SIN INICIALIZAR'
+          WHEN ${ULTIMA_COMUNICACION_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
             THEN 'FALLANDO'
           ELSE 'OPERATIVO'
         END AS estado,
         d.estado AS estado_administrativo,
-        IF(d.ultimo_heartbeat_at IS NULL AND d.ultima_comunicacion IS NOT NULL, 'LEGACY_TELEMETRY_COMPAT', 'HEARTBEAT') AS estado_comunicacion_fuente,
+        ${FUENTE_ULTIMA_COMUNICACION_SQL} AS estado_comunicacion_fuente,
         CASE
-          WHEN COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) IS NULL THEN 'SIN_COMUNICACION'
-          WHEN COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND) THEN 'ATRASADO'
+          WHEN ${ULTIMA_COMUNICACION_SQL} IS NULL THEN 'SIN_COMUNICACION'
+          WHEN ${ULTIMA_COMUNICACION_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND) THEN 'ATRASADO'
           ELSE 'RECIBIENDO'
         END AS estado_comunicacion,
         d.nombre,
@@ -539,7 +559,7 @@ router.get("/:id", async (req, res) => {
         intervalo.intervalo_calculado_segundos,
         d.bateria_porcentaje,
         d.bateria_actualizada_at,
-        COALESCE(d.ultimo_heartbeat_at, d.ultima_comunicacion) AS ultima_comunicacion,
+        ${ULTIMA_COMUNICACION_SQL} AS ultima_comunicacion,
         d.created_at,
         d.specs_id,
         d.image_path AS image_path_nodo,
