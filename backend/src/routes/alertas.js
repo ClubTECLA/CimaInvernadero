@@ -1,0 +1,241 @@
+import { Router } from "express";
+import { pool } from "../db.js";
+import { verificarToken } from "../middleware/auth.js";
+import { correoConfigurado, enviarCorreo } from "../alerts/mailer.js";
+import { ALERT_EVENT_TYPES } from "../alerts/rules.js";
+import { parseHeartbeatGraceSeconds } from "../utils/heartbeat.js";
+
+const router = Router();
+const EVENT_TYPES = new Set(Object.values(ALERT_EVENT_TYPES));
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const HEARTBEAT_GRACE_SECONDS = parseHeartbeatGraceSeconds(process.env.HEARTBEAT_GRACE_SECONDS);
+
+router.use(verificarToken);
+
+function normalizarCorreos(value) {
+  if (!Array.isArray(value)) return { error: "Indique la lista de correos destinatarios" };
+  const correos = [...new Set(value.map((email) => String(email || "").trim().toLowerCase()).filter(Boolean))];
+  if (correos.length > 20) return { error: "Puede registrar hasta 20 destinatarios por ubicación" };
+  if (correos.some((email) => email.length > 254 || !EMAIL_PATTERN.test(email))) return { error: "Revise el formato de los correos destinatarios" };
+  return { correos };
+}
+
+function validarEventos(value) {
+  if (!Array.isArray(value) || value.length !== EVENT_TYPES.size) return { error: "Configure los dos tipos de alerta disponibles" };
+  const eventos = new Map();
+  for (const item of value) {
+    if (!item || !EVENT_TYPES.has(item.event_type) || eventos.has(item.event_type) || typeof item.enabled !== "boolean" || !Array.isArray(item.node_ids)) {
+      return { error: "La configuración de alertas no es válida" };
+    }
+    const nodeIds = [...new Set(item.node_ids.map(Number))];
+    if (nodeIds.some((id) => !Number.isSafeInteger(id) || id < 1) || nodeIds.length > 100) return { error: "La selección de nodos no es válida" };
+    const threshold = Number(item.battery_threshold ?? 20);
+    if (item.event_type === ALERT_EVENT_TYPES.LOW_BATTERY && (!Number.isFinite(threshold) || threshold < 1 || threshold > 50)) {
+      return { error: "El umbral de batería debe estar entre 1 % y 50 %" };
+    }
+    eventos.set(item.event_type, { ...item, node_ids: nodeIds, battery_threshold: threshold });
+  }
+  return { eventos: [...eventos.values()] };
+}
+
+router.get("/configuracion", async (req, res) => {
+  const locationId = Number(req.query.ubicacion_id);
+  if (!Number.isSafeInteger(locationId) || locationId < 1) return res.status(400).json({ error: "Seleccione una ubicación válida" });
+  try {
+    const [[locationRows], [nodeRows], [subscriptionRows], [recipientRows]] = await Promise.all([
+      pool.query("SELECT id, nombre FROM ubicacion WHERE id=?", [locationId]),
+      pool.query(`SELECT d.id, d.nombre, d.estado AS estado_administrativo, d.estado,
+          d.tipo_alimentacion, d.management_poll_interval_seconds, z.zona,
+          CASE
+            WHEN contact.last_at IS NULL THEN 'SIN_COMUNICACION'
+            WHEN TIMESTAMPDIFF(SECOND, CAST(contact.last_at AS DATETIME), NOW()) >
+              (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS})
+              THEN 'ATRASADO'
+            ELSE 'RECIBIENDO'
+          END AS estado_comunicacion,
+          CASE WHEN contact.last_at IS NULL THEN NULL
+            ELSE TIMESTAMPDIFF(SECOND, CAST(contact.last_at AS DATETIME), NOW()) END AS segundos_desde_comunicacion
+        FROM dispositivo d
+        JOIN zona z ON z.id=d.zona_id
+        LEFT JOIN (
+          SELECT d2.id, CASE
+            WHEN d2.ultimo_heartbeat_at IS NULL AND d2.ultima_comunicacion IS NULL AND l.ultima_at IS NULL THEN NULL
+            ELSE GREATEST(
+              COALESCE(d2.ultimo_heartbeat_at,'1970-01-01 00:00:01'),
+              COALESCE(d2.ultima_comunicacion,'1970-01-01 00:00:01'),
+              COALESCE(l.ultima_at,'1970-01-01 00:00:01')
+            )
+          END AS last_at
+          FROM dispositivo d2
+          LEFT JOIN (
+            SELECT dispositivo_id, MAX(created_at) AS ultima_at
+            FROM lecturas GROUP BY dispositivo_id
+          ) l ON l.dispositivo_id=d2.id
+        ) contact ON contact.id=d.id
+        WHERE z.ubicacion_id=? ORDER BY d.nombre,d.id`, [locationId]),
+      pool.query(`SELECT s.id, s.event_type, s.enabled, s.battery_threshold, n.dispositivo_id
+        FROM alert_subscription s LEFT JOIN alert_subscription_node n ON n.subscription_id=s.id
+        WHERE s.ubicacion_id=? ORDER BY s.id`, [locationId]),
+      pool.query("SELECT email FROM alert_subscription_recipient WHERE ubicacion_id=? ORDER BY email", [locationId]),
+    ]);
+    if (!locationRows.length) return res.status(404).json({ error: "No se encontró la ubicación" });
+    const eventos = [...EVENT_TYPES].map((eventType) => {
+      const rows = subscriptionRows.filter((row) => row.event_type === eventType);
+      return {
+        event_type: eventType,
+        enabled: Boolean(rows[0]?.enabled),
+        battery_threshold: Number(rows[0]?.battery_threshold ?? 20),
+        node_ids: rows.filter((row) => row.dispositivo_id !== null).map((row) => Number(row.dispositivo_id)),
+      };
+    });
+    const [incidents] = await pool.query(`SELECT i.id, i.event_type, i.status, i.observed_value, i.opened_at,
+        d.id AS dispositivo_id, d.nombre AS dispositivo, z.zona,
+        COALESCE(delivery.correo_estado,'SIN_DESTINATARIO') AS correo_estado
+      FROM alert_incident i JOIN alert_subscription s ON s.id=i.subscription_id
+      JOIN dispositivo d ON d.id=i.dispositivo_id LEFT JOIN zona z ON z.id=d.zona_id
+      LEFT JOIN (SELECT incident_id,
+        CASE WHEN SUM(status='FAILED')>0 THEN 'FAILED'
+          WHEN SUM(status='PENDING')>0 THEN 'PENDING'
+          WHEN COUNT(*)>0 AND SUM(status='SENT')=COUNT(*) THEN 'SENT'
+          ELSE 'SIN_DESTINATARIO' END AS correo_estado
+        FROM alert_email_outbox GROUP BY incident_id) delivery ON delivery.incident_id=i.id
+      WHERE s.ubicacion_id=? AND i.status='OPEN' ORDER BY i.opened_at DESC`, [locationId]);
+    res.json({
+      ubicacion: locationRows[0],
+      nodos: nodeRows,
+      correos: recipientRows.map((row) => row.email),
+      eventos,
+      alertas_activas: incidents,
+      correo_configurado: correoConfigurado(),
+    });
+  } catch (error) {
+    console.error("Error al consultar alertas:", error.message);
+    res.status(500).json({ error: "No fue posible cargar la configuración de alertas" });
+  }
+});
+
+router.get("/activas", async (req, res) => {
+  const locationId = Number(req.query.ubicacion_id);
+  if (!Number.isSafeInteger(locationId) || locationId < 1) return res.status(400).json({ error: "Seleccione una ubicación válida" });
+  try {
+    const [incidents] = await pool.query(`SELECT i.id,i.event_type,i.status,i.observed_value,i.opened_at,
+        d.id AS dispositivo_id,d.nombre AS dispositivo,z.zona,
+        COALESCE(delivery.correo_estado,'SIN_DESTINATARIO') AS correo_estado
+      FROM alert_incident i JOIN alert_subscription s ON s.id=i.subscription_id
+      JOIN dispositivo d ON d.id=i.dispositivo_id LEFT JOIN zona z ON z.id=d.zona_id
+      LEFT JOIN (SELECT incident_id,
+        CASE WHEN SUM(status='FAILED')>0 THEN 'FAILED'
+          WHEN SUM(status='PENDING')>0 THEN 'PENDING'
+          WHEN COUNT(*)>0 AND SUM(status='SENT')=COUNT(*) THEN 'SENT'
+          ELSE 'SIN_DESTINATARIO' END AS correo_estado
+        FROM alert_email_outbox GROUP BY incident_id) delivery ON delivery.incident_id=i.id
+      WHERE s.ubicacion_id=? AND i.status='OPEN' ORDER BY i.opened_at DESC`, [locationId]);
+    res.json({ alertas_activas: incidents });
+  } catch (error) {
+    console.error("Error al consultar las alertas activas:", error.message);
+    res.status(500).json({ error: "No fue posible actualizar las alertas activas" });
+  }
+});
+
+router.put("/configuracion/:ubicacionId", async (req, res) => {
+  const locationId = Number(req.params.ubicacionId);
+  if (!Number.isSafeInteger(locationId) || locationId < 1) return res.status(400).json({ error: "Seleccione una ubicación válida" });
+  const recipients = normalizarCorreos(req.body?.correos);
+  const eventConfig = validarEventos(req.body?.eventos);
+  if (recipients.error) return res.status(400).json({ error: recipients.error });
+  if (eventConfig.error) return res.status(400).json({ error: eventConfig.error });
+  const enabledEvents = eventConfig.eventos.filter((item) => item.enabled);
+  if (enabledEvents.length && !recipients.correos.length) return res.status(400).json({ error: "Agregue al menos un correo para activar las alertas" });
+  if (enabledEvents.some((item) => !item.node_ids.length)) return res.status(400).json({ error: "Seleccione al menos un nodo para cada tipo de alerta habilitado" });
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [[locations], [nodes]] = await Promise.all([
+      connection.query("SELECT id FROM ubicacion WHERE id=? FOR UPDATE", [locationId]),
+      connection.query(`SELECT d.id,d.tipo_alimentacion FROM dispositivo d JOIN zona z ON z.id=d.zona_id
+        WHERE z.ubicacion_id=? FOR UPDATE`, [locationId]),
+    ]);
+    if (!locations.length) { await connection.rollback(); return res.status(404).json({ error: "No se encontró la ubicación" }); }
+    const validNodes = new Map(nodes.map((node) => [Number(node.id), node]));
+    if (eventConfig.eventos.some((item) => item.node_ids.some((id) => !validNodes.has(id)))) {
+      await connection.rollback();
+      return res.status(400).json({ error: "Todos los nodos seleccionados deben pertenecer a esta ubicación" });
+    }
+    const batteryEvent = eventConfig.eventos.find((item) => item.event_type === ALERT_EVENT_TYPES.LOW_BATTERY);
+    if (batteryEvent.node_ids.some((id) => validNodes.get(id)?.tipo_alimentacion !== "BATERIA")) {
+      await connection.rollback();
+      return res.status(400).json({ error: "La alerta de batería solo puede asignarse a nodos alimentados por batería" });
+    }
+
+    await connection.query("DELETE FROM alert_subscription_recipient WHERE ubicacion_id=?", [locationId]);
+    for (const email of recipients.correos) {
+      await connection.query("INSERT INTO alert_subscription_recipient (ubicacion_id,email) VALUES (?,?)", [locationId, email]);
+    }
+
+    for (const item of eventConfig.eventos) {
+      const [existing] = await connection.query("SELECT id FROM alert_subscription WHERE ubicacion_id=? AND event_type=? FOR UPDATE", [locationId, item.event_type]);
+      let subscriptionId;
+      if (existing.length) {
+        subscriptionId = Number(existing[0].id);
+        await connection.query("UPDATE alert_subscription SET enabled=?,battery_threshold=? WHERE id=?", [item.enabled ? 1 : 0, item.battery_threshold, subscriptionId]);
+      } else {
+        const [inserted] = await connection.query("INSERT INTO alert_subscription (ubicacion_id,event_type,enabled,battery_threshold) VALUES (?,?,?,?)", [locationId, item.event_type, item.enabled ? 1 : 0, item.battery_threshold]);
+        subscriptionId = Number(inserted.insertId);
+      }
+      await connection.query("DELETE FROM alert_subscription_node WHERE subscription_id=?", [subscriptionId]);
+      for (const deviceId of item.node_ids) {
+        await connection.query("INSERT INTO alert_subscription_node (subscription_id,dispositivo_id) VALUES (?,?)", [subscriptionId, deviceId]);
+      }
+    }
+    await connection.commit();
+    res.json({ ok: true, correo_configurado: correoConfigurado() });
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    console.error("Error al guardar alertas:", error.message);
+    res.status(500).json({ error: "No fue posible guardar las suscripciones" });
+  } finally {
+    connection.release();
+  }
+});
+
+router.post("/activas/:incidenciaId/reintentar", async (req, res) => {
+  if (!correoConfigurado()) return res.status(503).json({ error: "Configure el servicio de correo antes de reintentar" });
+  const incidentId = Number(req.params.incidenciaId);
+  const locationId = Number(req.body?.ubicacion_id);
+  if (!Number.isSafeInteger(incidentId) || incidentId < 1 || !Number.isSafeInteger(locationId) || locationId < 1) {
+    return res.status(400).json({ error: "La alerta o ubicación seleccionada no es válida" });
+  }
+  try {
+    const [result] = await pool.query(`UPDATE alert_email_outbox o
+      JOIN alert_incident i ON i.id=o.incident_id
+      JOIN alert_subscription s ON s.id=i.subscription_id
+      SET o.status='PENDING',o.attempts=0,o.next_attempt_at=NOW(),o.last_error=NULL
+      WHERE o.incident_id=? AND o.status='FAILED' AND i.status='OPEN' AND s.ubicacion_id=?`, [incidentId, locationId]);
+    if (!result.affectedRows) return res.status(409).json({ error: "La alerta ya no tiene correos fallidos que reintentar" });
+    res.json({ ok: true, reintentos: result.affectedRows });
+  } catch (error) {
+    console.error("Error al reintentar correo de alerta:", error.message);
+    res.status(500).json({ error: "No fue posible reintentar el correo" });
+  }
+});
+
+router.post("/correo-prueba", async (req, res) => {
+  if (!correoConfigurado()) return res.status(503).json({ error: "El servidor aún no tiene un servicio de correo configurado" });
+  const recipient = String(req.body?.correo || "").trim().toLowerCase();
+  if (recipient.length > 254 || !EMAIL_PATTERN.test(recipient)) return res.status(400).json({ error: "Indique un correo válido para la prueba" });
+  try {
+    await enviarCorreo({
+      to: recipient,
+      subject: "Prueba de correo de Monitorin",
+      text: "Este es un correo de prueba solicitado desde la configuración de alertas de Monitorin. No se generó por una alerta de dispositivo.",
+    });
+    res.json({ ok: true });
+  } catch (error) {
+    console.error("Falló el envío de correo de prueba:", String(error?.code || "SMTP_ERROR"));
+    res.status(502).json({ error: "No se pudo enviar el correo de prueba. Revise el servicio SMTP del servidor." });
+  }
+});
+
+export { normalizarCorreos, validarEventos };
+export default router;

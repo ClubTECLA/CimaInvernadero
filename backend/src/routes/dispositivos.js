@@ -413,12 +413,14 @@ const ULTIMA_COMUNICACION_SQL = `CASE
   WHEN d.ultimo_heartbeat_at IS NULL
     AND d.ultima_comunicacion IS NULL
     AND ultima_lectura.ultima_lectura_at IS NULL THEN NULL
-  ELSE NULLIF(GREATEST(
+  ELSE GREATEST(
     COALESCE(d.ultimo_heartbeat_at, ${CONTACTO_FECHA_MINIMA_SQL}),
     COALESCE(d.ultima_comunicacion, ${CONTACTO_FECHA_MINIMA_SQL}),
     COALESCE(ultima_lectura.ultima_lectura_at, ${CONTACTO_FECHA_MINIMA_SQL})
-  ), ${CONTACTO_FECHA_MINIMA_SQL})
+  )
 END`;
+// NULLIF/GREATEST can make MySQL expose this CASE as text; cast before date arithmetic/comparisons.
+const ULTIMA_COMUNICACION_DATETIME_SQL = `CAST(${ULTIMA_COMUNICACION_SQL} AS DATETIME)`;
 const FUENTE_ULTIMA_COMUNICACION_SQL = `CASE
   WHEN d.ultimo_heartbeat_at IS NULL
     AND d.ultima_comunicacion IS NULL
@@ -437,16 +439,16 @@ router.get("/", async (req, res) => {
     d.id,
     CASE
       WHEN d.estado IN ('INACTIVO', 'EN MANTENIMIENTO') THEN d.estado
-      WHEN ${ULTIMA_COMUNICACION_SQL} IS NULL THEN 'SIN INICIALIZAR'
-      WHEN ${ULTIMA_COMUNICACION_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
+      WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL THEN 'SIN INICIALIZAR'
+      WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
         THEN 'FALLANDO'
       ELSE 'OPERATIVO'
     END AS estado,
     d.estado AS estado_administrativo,
     ${FUENTE_ULTIMA_COMUNICACION_SQL} AS estado_comunicacion_fuente,
     CASE
-      WHEN ${ULTIMA_COMUNICACION_SQL} IS NULL THEN 'SIN_COMUNICACION'
-      WHEN ${ULTIMA_COMUNICACION_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND) THEN 'ATRASADO'
+      WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL THEN 'SIN_COMUNICACION'
+      WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND) THEN 'ATRASADO'
       ELSE 'RECIBIENDO'
     END AS estado_comunicacion,
     d.nombre,
@@ -537,16 +539,16 @@ router.get("/:id", async (req, res) => {
         d.id,
         CASE
           WHEN d.estado IN ('INACTIVO', 'EN MANTENIMIENTO') THEN d.estado
-          WHEN ${ULTIMA_COMUNICACION_SQL} IS NULL THEN 'SIN INICIALIZAR'
-          WHEN ${ULTIMA_COMUNICACION_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
+          WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL THEN 'SIN INICIALIZAR'
+          WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
             THEN 'FALLANDO'
           ELSE 'OPERATIVO'
         END AS estado,
         d.estado AS estado_administrativo,
         ${FUENTE_ULTIMA_COMUNICACION_SQL} AS estado_comunicacion_fuente,
         CASE
-          WHEN ${ULTIMA_COMUNICACION_SQL} IS NULL THEN 'SIN_COMUNICACION'
-          WHEN ${ULTIMA_COMUNICACION_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND) THEN 'ATRASADO'
+          WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL THEN 'SIN_COMUNICACION'
+          WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND) THEN 'ATRASADO'
           ELSE 'RECIBIENDO'
         END AS estado_comunicacion,
         d.nombre,

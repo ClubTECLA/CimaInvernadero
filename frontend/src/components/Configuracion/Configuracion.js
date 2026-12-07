@@ -19,6 +19,7 @@ import MapaZonas, { zonasConLimites } from "./MapaZonas";
 import { fetchAuth } from "../../utils/fetchAuth";
 import LocationSelect from "../ui/LocationSelect";
 import GatewayAdmin from "./GatewayAdmin";
+import AlertSubscriptions from "./AlertSubscriptions";
 import { obtenerPaginaZonas, paginasDeZonas, ZONAS_POR_PAGINA } from "./zonePagination";
 import { DEMO_HOME } from "../../demo/monitorinHomeFixture";
 
@@ -38,6 +39,7 @@ function Configuracion() {
     { id: "dispositivos", label: "Tipos de dispositivo" },
     { id: "datos", label: "Tipos de datos" },
     ...(isAuthenticated ? [{ id: "gateways", label: "Gateways" }] : []),
+    ...(isAuthenticated ? [{ id: "alertas", label: "Alertas" }] : []),
   ];
 
   const [zonas, setZonas] = useState([]);
@@ -488,6 +490,7 @@ function Configuracion() {
             </Container>
             </>}
             {isAuthenticated && seccionConfiguracion === "gateways" && <GatewayAdmin />}
+            {isAuthenticated && seccionConfiguracion === "alertas" && <AlertSubscriptions />}
           </Col>
         </Row>
       </Container>

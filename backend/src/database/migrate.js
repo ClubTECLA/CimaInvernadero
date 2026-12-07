@@ -550,6 +550,60 @@ export async function migrate() {
       await connection.query("ALTER TABLE dispositivo ADD UNIQUE KEY uq_dispositivo_firmware_node_id (firmware_node_id)");
     }
 
+    await connection.query(`CREATE TABLE IF NOT EXISTS alert_subscription (
+      id INT AUTO_INCREMENT PRIMARY KEY NOT NULL,
+      ubicacion_id INT NOT NULL,
+      event_type ENUM('SIN_COMUNICACION','BATERIA_BAJA') NOT NULL,
+      enabled TINYINT(1) NOT NULL DEFAULT 0,
+      battery_threshold DECIMAL(5,2) NOT NULL DEFAULT 20.00,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_alert_subscription_location_event (ubicacion_id,event_type),
+      CONSTRAINT fk_alert_subscription_location FOREIGN KEY (ubicacion_id) REFERENCES ubicacion(id) ON DELETE CASCADE
+    )`);
+    await connection.query(`CREATE TABLE IF NOT EXISTS alert_subscription_node (
+      subscription_id INT NOT NULL,
+      dispositivo_id INT NOT NULL,
+      PRIMARY KEY (subscription_id,dispositivo_id),
+      CONSTRAINT fk_alert_subscription_node_subscription FOREIGN KEY (subscription_id) REFERENCES alert_subscription(id) ON DELETE CASCADE,
+      CONSTRAINT fk_alert_subscription_node_device FOREIGN KEY (dispositivo_id) REFERENCES dispositivo(id) ON DELETE CASCADE
+    )`);
+    await connection.query(`CREATE TABLE IF NOT EXISTS alert_subscription_recipient (
+      ubicacion_id INT NOT NULL,
+      email VARCHAR(254) NOT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (ubicacion_id,email),
+      CONSTRAINT fk_alert_recipient_location FOREIGN KEY (ubicacion_id) REFERENCES ubicacion(id) ON DELETE CASCADE
+    )`);
+    await connection.query(`CREATE TABLE IF NOT EXISTS alert_incident (
+      id INT AUTO_INCREMENT PRIMARY KEY NOT NULL,
+      subscription_id INT NOT NULL,
+      dispositivo_id INT NOT NULL,
+      event_type ENUM('SIN_COMUNICACION','BATERIA_BAJA') NOT NULL,
+      status ENUM('OPEN','RESOLVED') NOT NULL DEFAULT 'OPEN',
+      observed_value DECIMAL(8,2) NULL,
+      opened_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      resolved_at DATETIME NULL,
+      KEY ix_alert_incident_open_key (subscription_id,dispositivo_id,event_type,status),
+      KEY ix_alert_incident_location_state (status,opened_at),
+      CONSTRAINT fk_alert_incident_subscription FOREIGN KEY (subscription_id) REFERENCES alert_subscription(id) ON DELETE CASCADE,
+      CONSTRAINT fk_alert_incident_device FOREIGN KEY (dispositivo_id) REFERENCES dispositivo(id) ON DELETE CASCADE
+    )`);
+    await connection.query(`CREATE TABLE IF NOT EXISTS alert_email_outbox (
+      id INT AUTO_INCREMENT PRIMARY KEY NOT NULL,
+      incident_id INT NOT NULL,
+      recipient_email VARCHAR(254) NOT NULL,
+      status ENUM('PENDING','SENT','FAILED') NOT NULL DEFAULT 'PENDING',
+      attempts INT NOT NULL DEFAULT 0,
+      next_attempt_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      sent_at DATETIME NULL,
+      last_error VARCHAR(500) NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_alert_email_incident_recipient (incident_id,recipient_email),
+      KEY ix_alert_email_outbox_delivery (status,next_attempt_at),
+      CONSTRAINT fk_alert_email_incident FOREIGN KEY (incident_id) REFERENCES alert_incident(id) ON DELETE CASCADE
+    )`);
+
     await connection.commit();
     console.log("✅ Migración completada");
   } catch (error) {

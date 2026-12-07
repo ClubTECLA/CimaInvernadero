@@ -12,6 +12,8 @@ import { fileURLToPath } from "url";
 import path from "path";
 import authRouter from "./routes/auth.js";
 import gatewayCommandsRouter from "./routes/gatewayCommands.js";
+import alertasRouter from "./routes/alertas.js";
+import { startAlertMonitor } from "./alerts/worker.js";
 
 dotenv.config();
 
@@ -63,6 +65,7 @@ app.use("/api/dispositivos", dispositivosRouter);
 app.use("/api/gateway", gatewayCommandsRouter);
 app.use("/api/catalogos", catalogosRouter);
 app.use("/api/uploads", uploadsRouter);
+app.use("/api/alertas", alertasRouter);
 
 app.use((error, req, res, next) => {
   if (error?.name === "MulterError") {
@@ -115,6 +118,7 @@ async function inicializar() {
 }
 
 await inicializar();
+startAlertMonitor();
 
 app.listen(PORT, () => {
   console.log(`Servidor backend escuchando en el puerto ${PORT}`);
