@@ -8,7 +8,7 @@ import { API_URL, fetchJson, getAssetUrl } from "../../utils/api";
 import DispositivosForm from "./DispositivoForm";
 
 import { AiFillEdit, AiFillDelete } from "react-icons/ai";
-import { FiBattery, FiChevronLeft, FiChevronRight, FiClock, FiZap } from "react-icons/fi";
+import { FiBattery, FiClock, FiZap } from "react-icons/fi";
 import { iconoTipoDato } from "../../utils/tipoDatoIconos";
 
 import FallbackImage from "../ui/FallbackImage";
@@ -17,8 +17,8 @@ import { useAuth } from "../../context/AuthContext";
 import { useLocation } from "../../context/LocationContext";
 import LocationSelect from "../ui/LocationSelect";
 import { fetchAuth } from "../../utils/fetchAuth";
-import {
 import PaginationControls from "../ui/PaginationControls";
+import {
   estadoClases,
   mostrarPorcentajeBateria,
   mostrarIntervaloConfigurado,
