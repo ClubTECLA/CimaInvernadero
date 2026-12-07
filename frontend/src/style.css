@@ -9,6 +9,7 @@
 @import "./styles/footer.css";
 @import "./styles/theme.css";
 @import "./styles/ui-system.css";
+@import "./styles/feedback-state.css";
 @import "./styles/sidebar-layout.css";
 @import "./styles/nodes-workspace.css";
 @import "./styles/monitorin-nature.css";

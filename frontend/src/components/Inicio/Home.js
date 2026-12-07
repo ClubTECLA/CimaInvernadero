@@ -7,6 +7,7 @@ import { API_URL, fetchJson, getAssetUrl } from "../../utils/api";
 import { useLocation } from "../../context/LocationContext";
 import LocationSelect from "../ui/LocationSelect";
 
+import PaginationControls from "../ui/PaginationControls";
 import {
   FiChevronLeft,
   FiChevronRight,
@@ -381,10 +382,17 @@ function Home() {
                             <b>{lectura.dato} <small>{lectura.unidad}</small></b>
                           </article>
                           ))}</div>
-                          {totalPaginasLecturasNodo > 1 && <div className="monitorin-home__pager" aria-label="Paginación de lecturas del nodo">
-                            <span>{(paginaLecturasNodo - 1) * LECTURAS_POR_PAGINA + 1}–{Math.min(paginaLecturasNodo * LECTURAS_POR_PAGINA, lecturasPresentadas.length)} de {lecturasPresentadas.length}</span>
-                            <button type="button" onClick={() => setPaginaLecturasNodo((pagina) => pagina - 1)} disabled={paginaLecturasNodo === 1} aria-label="Lecturas anteriores"><FiChevronLeft aria-hidden="true" /></button>
-                            <button type="button" onClick={() => setPaginaLecturasNodo((pagina) => pagina + 1)} disabled={paginaLecturasNodo === totalPaginasLecturasNodo} aria-label="Más lecturas"><FiChevronRight aria-hidden="true" /></button>
+                          {totalPaginasLecturasNodo > 1 && <div className="monitorin-home__pager">
+                            <span className="monitorin-home__pager-range">{(paginaLecturasNodo - 1) * LECTURAS_POR_PAGINA + 1}–{Math.min(paginaLecturasNodo * LECTURAS_POR_PAGINA, lecturasPresentadas.length)} <span>de {lecturasPresentadas.length}</span></span>
+                            <PaginationControls
+                              className="monitorin-home__pager-controls"
+                              page={paginaLecturasNodo}
+                              pageCount={totalPaginasLecturasNodo}
+                              onChange={setPaginaLecturasNodo}
+                              ariaLabel="Paginación de lecturas del nodo"
+                              previousLabel="Lecturas anteriores"
+                              nextLabel="Más lecturas"
+                            />
                           </div>}
                         </> : <p>Este nodo aún no tiene lecturas registradas.</p>}
                   </section>
@@ -407,10 +415,17 @@ function Home() {
                           <strong className={actuador.encendido ? "is-on" : ""}>{estadoVisible}</strong>
                         </div>;
                       })}
-                      {totalPaginasActuadoresNodo > 1 && <div className="monitorin-home__pager" aria-label="Paginación de actuadores del nodo">
-                        <span>{(paginaActuadoresNodo - 1) * ACTUADORES_POR_PAGINA + 1}–{Math.min(paginaActuadoresNodo * ACTUADORES_POR_PAGINA, actuadoresNodo.length)} de {actuadoresNodo.length}</span>
-                        <button type="button" onClick={() => setPaginaActuadoresNodo((pagina) => pagina - 1)} disabled={paginaActuadoresNodo === 1} aria-label="Actuadores anteriores"><FiChevronLeft aria-hidden="true" /></button>
-                        <button type="button" onClick={() => setPaginaActuadoresNodo((pagina) => pagina + 1)} disabled={paginaActuadoresNodo === totalPaginasActuadoresNodo} aria-label="Más actuadores"><FiChevronRight aria-hidden="true" /></button>
+                      {totalPaginasActuadoresNodo > 1 && <div className="monitorin-home__pager">
+                        <span className="monitorin-home__pager-range">{(paginaActuadoresNodo - 1) * ACTUADORES_POR_PAGINA + 1}–{Math.min(paginaActuadoresNodo * ACTUADORES_POR_PAGINA, actuadoresNodo.length)} <span>de {actuadoresNodo.length}</span></span>
+                        <PaginationControls
+                          className="monitorin-home__pager-controls"
+                          page={paginaActuadoresNodo}
+                          pageCount={totalPaginasActuadoresNodo}
+                          onChange={setPaginaActuadoresNodo}
+                          ariaLabel="Paginación de actuadores del nodo"
+                          previousLabel="Actuadores anteriores"
+                          nextLabel="Más actuadores"
+                        />
                       </div>}
                         </> : <p className="monitorin-home__section-empty">Este nodo no tiene actuadores asociados.</p>}
                   </section>

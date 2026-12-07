@@ -18,6 +18,7 @@ import { useLocation } from "../../context/LocationContext";
 import LocationSelect from "../ui/LocationSelect";
 import { fetchAuth } from "../../utils/fetchAuth";
 import {
+import PaginationControls from "../ui/PaginationControls";
   estadoClases,
   mostrarPorcentajeBateria,
   mostrarIntervaloConfigurado,
@@ -268,11 +269,16 @@ function Dispositivos() {
               <h2>Lista de nodos</h2>
               <span>{dispositivosFiltrados.length} registrados</span>
             </div>
-            {totalPaginasNodos > 1 && <div className="node-list-pagination" aria-label="Paginación de nodos">
-              <button type="button" className="node-carousel-button" disabled={paginaNodos === 1} onClick={() => setPaginaNodos((pagina) => pagina - 1)} aria-label="Página anterior de nodos">‹</button>
-              <span>{paginaNodos} / {totalPaginasNodos}</span>
-              <button type="button" className="node-carousel-button" disabled={paginaNodos === totalPaginasNodos} onClick={() => setPaginaNodos((pagina) => pagina + 1)} aria-label="Página siguiente de nodos">›</button>
-            </div>}
+            {totalPaginasNodos > 1 && <PaginationControls
+              className="node-list-pagination"
+              buttonClassName="node-carousel-button"
+              page={paginaNodos}
+              pageCount={totalPaginasNodos}
+              onChange={setPaginaNodos}
+              ariaLabel="Paginación de nodos"
+              previousLabel="Página anterior de nodos"
+              nextLabel="Página siguiente de nodos"
+            />}
           </div>
           {nodosVisibles.length > 0 ? <div className="node-list-track" role="region" aria-label="Nodos disponibles">
             {nodosVisibles.map((d) => (
@@ -402,11 +408,16 @@ function Dispositivos() {
                             <div className="node-reading-measure"><b>{lectura.dato} <small>{lectura.unidad}</small></b>{fechaLectura && <time dateTime={fechaLectura}><FiClock aria-hidden="true" />{new Date(fechaLectura).toLocaleString("es-MX", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</time>}</div>
                           </article>;
                         })}</div>
-                        {totalPaginasLecturas > 1 && <div className="node-readings-pagination" aria-label="Paginación de mediciones">
-                          <span>{paginaLecturas} / {totalPaginasLecturas}</span>
-                          <button type="button" onClick={() => setPaginaLecturas((pagina) => pagina - 1)} disabled={paginaLecturas === 1} aria-label="Mediciones anteriores"><FiChevronLeft aria-hidden="true" /></button>
-                          <button type="button" onClick={() => setPaginaLecturas((pagina) => pagina + 1)} disabled={paginaLecturas === totalPaginasLecturas} aria-label="Más mediciones"><FiChevronRight aria-hidden="true" /></button>
-                        </div>}
+                        {totalPaginasLecturas > 1 && <PaginationControls
+                          className="node-readings-pagination"
+                          page={paginaLecturas}
+                          pageCount={totalPaginasLecturas}
+                          onChange={setPaginaLecturas}
+                          ariaLabel="Paginación de mediciones"
+                          previousLabel="Mediciones anteriores"
+                          nextLabel="Más mediciones"
+                          pageText={`${(paginaLecturas - 1) * LECTURAS_POR_PAGINA + 1}–${Math.min(paginaLecturas * LECTURAS_POR_PAGINA, lecturasRecientes.length)} de ${lecturasRecientes.length}`}
+                        />}
                       </> : errorDetalleNodo ? <p className="node-detail-status" role="status">{errorDetalleNodo}</p>
                         : <p className="node-detail-status">Este nodo aún no tiene mediciones registradas.</p>}
                   </section>
@@ -420,7 +431,15 @@ function Dispositivos() {
                         : (estadoEtiquetas[estado] || actuador.estado || "Sin estado informado");
                       return <div className="node-actuator-row" key={actuador.id}><span><FiZap aria-hidden="true" /><span className="node-actuator-name">{actuador.nombre || actuador.tipo || "Actuador"}</span></span><strong className={`node-actuator-state${encendido ? " is-on" : ""}`}>{estadoVisible}</strong></div>;
                     })}</div> : <p className="node-detail-status">Este nodo aún no tiene actuadores asociados.</p>}
-                    {totalPaginasActuadores > 1 && <div className="node-readings-pagination" aria-label="Paginación de actuadores"><span>{paginaActuadores} / {totalPaginasActuadores}</span><button type="button" onClick={() => setPaginaActuadores((pagina) => pagina - 1)} disabled={paginaActuadores === 1} aria-label="Actuadores anteriores"><FiChevronLeft aria-hidden="true" /></button><button type="button" onClick={() => setPaginaActuadores((pagina) => pagina + 1)} disabled={paginaActuadores === totalPaginasActuadores} aria-label="Más actuadores"><FiChevronRight aria-hidden="true" /></button></div>}
+                    {totalPaginasActuadores > 1 && <PaginationControls
+                      className="node-readings-pagination"
+                      page={paginaActuadores}
+                      pageCount={totalPaginasActuadores}
+                      onChange={setPaginaActuadores}
+                      ariaLabel="Paginación de actuadores"
+                      previousLabel="Actuadores anteriores"
+                      nextLabel="Más actuadores"
+                    />}
                   </section>}
                   {errorDetalleNodo && lecturasRecientes.length > 0 && <p className="node-detail-partial-note" role="status">{errorDetalleNodo}</p>}
               </div>

@@ -6,6 +6,8 @@ import { useLocation } from "../../context/LocationContext";
 import GatewaySensorManager from "./GatewaySensorManager";
 import { gatewayApi, gatewayJson } from "./gatewayApi";
 import "../../styles/gateway-admin.css";
+import FeedbackState from "../ui/FeedbackState";
+import PaginationControls from "../ui/PaginationControls";
 
 const REGISTROS_POR_PAGINA = 5;
 
@@ -523,7 +525,7 @@ export default function GatewayAdmin() {
               </select>
             </label>
           </div>}
-          {loading && !activeGateways.length ? <p className="gateway-empty">Cargando gateways…</p> : error && !activeGateways.length ? <p className="gateway-empty">No se pudo cargar la lista. Use “Actualizar” para volver a intentarlo.</p> : !activeGateways.length ? <p className="gateway-empty">No hay gateways habilitados disponibles.</p> : !filteredGateways.length ? <p className="gateway-empty">No hay equipos que coincidan con estos filtros.</p> : <>
+          {loading && !activeGateways.length ? <FeedbackState compact variant="loading" title="Cargando gateways" className="gateway-admin-feedback" /> : error && !activeGateways.length ? <FeedbackState compact variant="error" title="No se pudo cargar la lista" message="Use “Actualizar” para volver a intentarlo." className="gateway-admin-feedback" /> : !activeGateways.length ? <FeedbackState compact variant="empty" title="No hay gateways habilitados disponibles." className="gateway-admin-feedback" /> : !filteredGateways.length ? <p className="gateway-empty">No hay equipos que coincidan con estos filtros.</p> : <>
             <div className="gateway-directory-list" role="group" aria-label="Gateways disponibles">
               {gatewaysOnPage.map((item) => (
                 <button
@@ -680,11 +682,7 @@ function GatewayPagination({ page, pageCount, total, onChange, label }) {
   return (
     <div className="gateway-pagination">
       {pageCount > 1 && <span aria-live="polite">Mostrando {start}–{end} de {total}</span>}
-      {pageCount > 1 && <nav aria-label={label}>
-        <button type="button" onClick={() => onChange((current) => Math.max(1, current - 1))} disabled={page <= 1}>Anterior</button>
-        <span>Página {page} de {pageCount}</span>
-        <button type="button" onClick={() => onChange((current) => Math.min(pageCount, current + 1))} disabled={page >= pageCount}>Siguiente</button>
-      </nav>}
+      {pageCount > 1 && <PaginationControls ariaLabel={label} page={page} pageCount={pageCount} onChange={onChange} previousLabel="Anterior" nextLabel="Siguiente" previousText="Anterior" nextText="Siguiente" pageText={`Página ${page} de ${pageCount}`} />}
     </div>
   );
 }
