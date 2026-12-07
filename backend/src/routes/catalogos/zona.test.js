@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { zonasSeTraslapan } from "./zona.js";
+import { zonasSeTraslapan } from "../../utils/zonas.js";
 
 const base = { largo_inicio: 0, largo_fin: 2, ancho_inicio: 0, ancho_fin: 2 };
 
