@@ -10,6 +10,10 @@
   --ui-muted: #69735d;
   --ui-primary: #496c35;
   --ui-primary-hover: #3d5d2f;
+  --ui-action-bg: #496c35;
+  --ui-action-hover: #3d5d2f;
+  --ui-action-active: #344f29;
+  --ui-action-text: #fffdf5;
   --ui-focus: #7a974b;
   --theme-surface: #fffaf0;
   --theme-surface-raised: #f7f2e2;
@@ -35,6 +39,10 @@
   --ui-muted: #c3cfbc;
   --ui-primary: #83bb8c;
   --ui-primary-hover: #9bcea0;
+  --ui-action-bg: #367a4a;
+  --ui-action-hover: #438d58;
+  --ui-action-active: #2d683e;
+  --ui-action-text: #fffdf5;
   --ui-focus: #a8c97f;
   --theme-surface: #1b2c23;
   --theme-surface-raised: #23382d;
@@ -95,25 +103,25 @@
 }
 
 .App .btn-success {
-  --bs-btn-bg: #496c35;
-  --bs-btn-border-color: #496c35;
-  --bs-btn-hover-bg: #3d5d2f;
-  --bs-btn-hover-border-color: #3d5d2f;
-  --bs-btn-active-bg: #344f29;
-  --bs-btn-active-border-color: #344f29;
-  --bs-btn-color: #fffdf5;
-  --bs-btn-hover-color: #fffdf5;
+  --bs-btn-bg: var(--ui-action-bg);
+  --bs-btn-border-color: var(--ui-action-bg);
+  --bs-btn-hover-bg: var(--ui-action-hover);
+  --bs-btn-hover-border-color: var(--ui-action-hover);
+  --bs-btn-active-bg: var(--ui-action-active);
+  --bs-btn-active-border-color: var(--ui-action-active);
+  --bs-btn-color: var(--ui-action-text);
+  --bs-btn-hover-color: var(--ui-action-text);
   border-radius: .75rem 1rem .75rem .95rem;
   font-weight: 700;
 }
 
 :root[data-theme="dark"] .App .btn-success {
-  --bs-btn-bg: #367a4a;
-  --bs-btn-border-color: #367a4a;
-  --bs-btn-hover-bg: #438d58;
-  --bs-btn-hover-border-color: #438d58;
-  --bs-btn-active-bg: #2d683e;
-  --bs-btn-active-border-color: #2d683e;
+  --bs-btn-bg: var(--ui-action-bg);
+  --bs-btn-border-color: var(--ui-action-bg);
+  --bs-btn-hover-bg: var(--ui-action-hover);
+  --bs-btn-hover-border-color: var(--ui-action-hover);
+  --bs-btn-active-bg: var(--ui-action-active);
+  --bs-btn-active-border-color: var(--ui-action-active);
 }
 
 .App .btn-outline-success {
@@ -222,15 +230,65 @@
   height: 2.65rem;
   flex: 0 0 auto;
   place-items: center;
-  border: 1px solid #496c35;
+  border: 1px solid var(--ui-action-bg);
   border-radius: .85rem 1.1rem .8rem 1rem;
-  color: #fffdf5;
-  background: #496c35;
+  color: var(--ui-action-text);
+  background: var(--ui-action-bg);
   font: 500 1.55rem/1 Arial, sans-serif;
   transition: transform 150ms ease, background-color 150ms ease;
 }
 
-.catalogos-section .single-display-add:hover { background: #3d5d2f; transform: translateY(-1px); }
+.App .catalogos-section .single-display-add:hover:not(:disabled) { background: var(--ui-action-hover); border-color: var(--ui-action-hover); transform: none; }
+
+/* Un solo color para acciones principales en ambos temas; los acentos decorativos quedan aparte. */
+.App .add-button,
+.App .single-display-add,
+.App .gateway-admin button[type="submit"],
+.App .btn-success,
+.App .catalogos-section .single-display-add,
+.App .monitorin-nodes .dispositivos-title .add-button {
+  border-color: var(--ui-action-bg);
+  background-color: var(--ui-action-bg);
+  color: var(--ui-action-text);
+}
+
+.App .add-button:hover:not(:disabled),
+.App .single-display-add:hover:not(:disabled),
+.App .gateway-admin button[type="submit"]:hover:not(:disabled),
+.App .btn-success:hover:not(:disabled),
+.App .catalogos-section .single-display-add:hover:not(:disabled),
+.App .monitorin-nodes .dispositivos-title .add-button:hover:not(:disabled) {
+  border-color: var(--ui-action-hover);
+  background-color: var(--ui-action-hover);
+  color: var(--ui-action-text);
+}
+
+.App .add-button:active:not(:disabled),
+.App .single-display-add:active:not(:disabled),
+.App .gateway-admin button[type="submit"]:active:not(:disabled),
+.App .btn-success:active:not(:disabled),
+.App .catalogos-section .single-display-add:active:not(:disabled),
+.App .monitorin-nodes .dispositivos-title .add-button:active:not(:disabled) {
+  border-color: var(--ui-action-active);
+  background-color: var(--ui-action-active);
+}
+
+.App .add-button:focus-visible,
+.App .single-display-add:focus-visible,
+.App .gateway-admin button[type="submit"]:focus-visible,
+.App .btn-success:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ui-focus) 72%, transparent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.App .add-button:disabled,
+.App .single-display-add:disabled,
+.App .gateway-admin button[type="submit"]:disabled,
+.App .btn-success:disabled {
+  cursor: not-allowed;
+  opacity: .58;
+}
 
 .catalogos-section .catalogos-location-toolbar {
   max-width: 34rem;

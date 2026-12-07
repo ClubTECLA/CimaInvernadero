@@ -608,7 +608,7 @@ body {
 
 .add-button,
 .single-display-add,
-.gateway-admin button:not(.gateway-secret-dismiss):not(.gateway-revoke) {
+.gateway-admin button[type="submit"] {
   border: 1px solid var(--ui-primary);
   background: var(--ui-primary);
   color: #fff;
