@@ -5,13 +5,17 @@ import Col from "react-bootstrap/Col";
 import Table from "react-bootstrap/Table";
 
 import { API_URL, fetchJson } from "../../utils/api";
+import { parsearFechaHora } from "../../utils/fechaHora";
 import { useLocation } from "../../context/LocationContext";
 import LocationSelect from "../ui/LocationSelect";
 import DateTime24Input from "./DateTime24Input";
 import GraficaLecturas from "./GraficasLecturas";
 import FiltroMultiple from "./FiltroMultiple";
+import { DEMO_HOME, demoHomeFixture, getDemoHistoryForFilters, getDemoLocationFixtureId } from "../../demo/monitorinHomeFixture";
+import { descargarLecturasDemo } from "../../utils/exportarLecturasDemo";
 
 import { CiExport } from "react-icons/ci";
+import { FiArrowDown, FiArrowUp, FiChevronsUp } from "react-icons/fi";
 
 const comparadorEspanol = new Intl.Collator("es", { sensitivity: "base", numeric: true });
 
@@ -45,7 +49,7 @@ function fechaHoraParaApi(valor, esFechaFinal = false) {
 }
 
 function Datos() {
-  const { ubicacionId } = useLocation();
+  const { ubicaciones, ubicacionId } = useLocation();
   const [lecturas, setLecturas] = useState([]);
   const [dispositivos, setDispositivos] = useState([]);
   const [tiposDato, setTiposDato] = useState([]);
@@ -57,6 +61,8 @@ function Datos() {
   const [error, setError] = useState(null);
   const [errorFiltros, setErrorFiltros] = useState(null);
   const [pagina, setPagina] = useState(1);
+  const [ordenColumna, setOrdenColumna] = useState("created_at");
+  const [direccionOrden, setDireccionOrden] = useState("desc");
   const [filasPorPagina, setFilasPorPagina] = useState(10);
   const [totalPaginas, setTotalPaginas] = useState(1);
   const [totalRegistros, setTotalRegistros] = useState(0);
@@ -80,7 +86,9 @@ function Datos() {
   const hayFiltrosParaLimpiar = Boolean(
     filtroDispositivos.length || filtroTiposDato.length || filtroZonas.length || filtroFechaInicio || filtroFechaFin,
   );
-  const zonasDeUbicacion = zonas.filter((zona) => !filtroUbicacion || String(zona.ubicacion_id) === String(filtroUbicacion));
+  const ubicacionMuestraId = DEMO_HOME ? getDemoLocationFixtureId(filtroUbicacion, ubicaciones) : filtroUbicacion;
+  const ubicacionParaFiltrarDemo = filtroUbicacion && !ubicacionMuestraId ? "__sin_muestra__" : ubicacionMuestraId;
+  const zonasDeUbicacion = zonas.filter((zona) => !filtroUbicacion || String(zona.ubicacion_id) === String(DEMO_HOME ? ubicacionParaFiltrarDemo : filtroUbicacion));
   const idsZonasDeUbicacion = new Set(zonasDeUbicacion.map((zona) => String(zona.id)));
   const dispositivosDeUbicacion = dispositivos.filter((dispositivo) => !filtroUbicacion || idsZonasDeUbicacion.has(String(dispositivo.zona_id)));
 
@@ -88,6 +96,14 @@ function Datos() {
     setCargandoFiltros(true);
     setFiltrosCargados(false);
     setErrorFiltros(null);
+    if (DEMO_HOME) {
+      setDispositivos(demoHomeFixture.nodes);
+      setTiposDato(demoHomeFixture.dataTypes);
+      setZonas(demoHomeFixture.zones);
+      setFiltrosCargados(true);
+      setCargandoFiltros(false);
+      return;
+    }
     try {
       const [datosDispositivos, datosTipos, datosZonas] = await Promise.all([
         fetchJson(`${API_URL}/api/dispositivos`, { signal }),
@@ -138,6 +154,41 @@ function Datos() {
     const controller = new AbortController();
 
     const timer = setTimeout(async () => {
+      if (DEMO_HOME) {
+        const resultadosFiltrados = getDemoHistoryForFilters({
+          locationId: ubicacionParaFiltrarDemo,
+          nodeIds: filtroDispositivos,
+          typeIds: filtroTiposDato,
+          zoneIds: filtroZonas,
+          start: filtroFechaInicio,
+          end: filtroFechaFin,
+        });
+        const campoDemo = {
+          nodo: (lectura) => lectura.dispositivo || "",
+          nombre: nombreSensorLectura,
+          tipo_dato: (lectura) => lectura.tipo_dato || "",
+          valor: (lectura) => Number(lectura.dato),
+          zona: (lectura) => lectura.zona || "",
+          created_at: (lectura) => parsearFechaHora(lectura.created_at)?.getTime() ?? 0,
+        }[ordenColumna];
+        const resultados = [...resultadosFiltrados].sort((a, b) => {
+          const valorA = campoDemo(a);
+          const valorB = campoDemo(b);
+          const comparacion = ordenColumna === "valor"
+            ? (valorA - valorB)
+            : ordenColumna === "created_at"
+              ? (valorA - valorB)
+              : comparadorEspanol.compare(String(valorA), String(valorB));
+          return direccionOrden === "asc" ? comparacion : -comparacion;
+        });
+        setLecturas(resultados.slice((pagina - 1) * filasPorPagina, pagina * filasPorPagina));
+        setLecturasGrafica(resultados.slice(0, 100));
+        setTotalPaginas(Math.max(1, Math.ceil(resultados.length / filasPorPagina)));
+        setTotalRegistros(resultados.length);
+        setError(null);
+        setCargando(false);
+        return;
+      }
       const params = new URLSearchParams();
       agregarFiltrosMultiples(params, "dispositivo_id", filtroDispositivos);
       agregarFiltrosMultiples(params, "tipo_dato_id", filtroTiposDato);
@@ -147,6 +198,8 @@ function Datos() {
       if (filtroFechaFin) params.append("fecha_fin", fechaHoraParaApi(filtroFechaFin, true));
       params.append("page", pagina);
       params.append("limit", filasPorPagina);
+      params.append("ordenar_por", ordenColumna);
+      params.append("direccion", direccionOrden);
 
       try {
         const datos = await fetchJson(
@@ -190,8 +243,11 @@ function Datos() {
     filtroFechaInicio,
     filtroFechaFin,
     filtroUbicacion,
+    ubicacionParaFiltrarDemo,
     pagina,
     filasPorPagina,
+    ordenColumna,
+    direccionOrden,
     reintentoLecturas,
   ]);
 
@@ -201,6 +257,34 @@ function Datos() {
     setFiltroZonas([]);
     setFiltroFechaInicio("");
     setFiltroFechaFin("");
+  }
+
+  function alternarOrden(campo) {
+    const direccionSiguiente = ordenColumna === campo
+      ? (direccionOrden === "asc" ? "desc" : "asc")
+      : (campo === "created_at" ? "desc" : "asc");
+    setOrdenColumna(campo);
+    setDireccionOrden(direccionSiguiente);
+    setPagina(1);
+  }
+
+  function alternarDireccionOrden() {
+    setDireccionOrden((direccion) => direccion === "asc" ? "desc" : "asc");
+    setPagina(1);
+  }
+
+  function encabezadoOrdenable(titulo, campo, className = "") {
+    const activo = ordenColumna === campo;
+    const direccionSiguiente = activo && direccionOrden === "asc" ? "descendente" : "ascendente";
+    const IconoOrden = activo
+      ? (direccionOrden === "asc" ? FiArrowUp : FiArrowDown)
+      : FiChevronsUp;
+    const ariaSort = activo ? (direccionOrden === "asc" ? "ascending" : "descending") : "none";
+    return <th className={className} aria-sort={ariaSort} key={campo}>
+      <button type="button" className={`reading-sort-button${activo ? " is-active" : ""}`} onClick={() => alternarOrden(campo)} aria-label={`Ordenar por ${titulo}, ${direccionSiguiente}`} title={`Ordenar por ${titulo}`}>
+        <span>{titulo}</span><IconoOrden aria-hidden="true" />
+      </button>
+    </th>;
   }
 
   function generarBotonesPagina() {
@@ -236,6 +320,54 @@ function Datos() {
 
   async function handleExportar() {
     if (cargando || totalRegistros === 0) return;
+
+    if (DEMO_HOME) {
+      const resultados = getDemoHistoryForFilters({
+        locationId: ubicacionParaFiltrarDemo,
+        nodeIds: filtroDispositivos,
+        typeIds: filtroTiposDato,
+        zoneIds: filtroZonas,
+        start: filtroFechaInicio,
+        end: filtroFechaFin,
+      });
+      const ubicacionDemo = demoHomeFixture.locations.find((item) => String(item.id) === String(ubicacionParaFiltrarDemo));
+      const ubicacionNombre = ubicaciones.find((item) => String(item.id) === String(filtroUbicacion))?.nombre || ubicacionDemo?.nombre || "Todas";
+      const lecturasExportables = resultados.map((lectura) => {
+        const nodo = demoHomeFixture.nodes.find((item) => String(item.id) === String(lectura.dispositivo_id));
+        return {
+          ...lectura,
+          ubicacion: ubicacionNombre,
+          tipo_alimentacion: nodo?.tipo_alimentacion,
+          bateria_actual: nodo?.bateria_porcentaje,
+          largo: nodo?.largo,
+          ancho: nodo?.ancho,
+          altura: nodo?.altura,
+        };
+      });
+      const etiquetas = (ids, opciones, campoNombre) => ids.length
+        ? ids.map((id) => opciones.find((item) => String(item.id) === String(id))?.[campoNombre] || `ID ${id}`).join(", ")
+        : "Todos";
+      const filtros = [
+        ["Ubicación", ubicacionNombre],
+        ["Zona", etiquetas(filtroZonas, zonasDeUbicacion, "zona")],
+        ["Nodo", etiquetas(filtroDispositivos, dispositivosDeUbicacion, "nombre")],
+        ["Sensor o punto", "Todos"],
+        ["Tipo de dato", etiquetas(filtroTiposDato, tiposDato, "nombre")],
+        ["Fecha inicial", filtroFechaInicio || "Sin límite"],
+        ["Fecha final", filtroFechaFin || "Sin límite"],
+      ];
+
+      setExportando(true);
+      setError(null);
+      try {
+        await descargarLecturasDemo({ lecturas: lecturasExportables, filtros });
+      } catch (err) {
+        setError(err.message || "No fue posible preparar el archivo de Excel");
+      } finally {
+        setExportando(false);
+      }
+      return;
+    }
 
     const params = obtenerParametrosExportacion();
     setExportando(true);
@@ -286,7 +418,9 @@ function Datos() {
                 title={
                   totalRegistros === 0
                     ? "No hay lecturas para exportar"
-                    : "Descargue las lecturas con los filtros seleccionados"
+                    : DEMO_HOME
+                      ? "Descargue las lecturas de muestra con los filtros seleccionados"
+                      : "Descargue las lecturas con los filtros seleccionados"
                 }
               >
                 <CiExport /> {exportando ? "Preparando Excel…" : "Exportar Excel"}
@@ -399,16 +533,32 @@ function Datos() {
             </label>
           </div>
 
+          <div className="reading-mobile-sort" aria-label="Orden de las lecturas">
+            <label htmlFor="orden-lecturas">Ordenar por</label>
+            <select id="orden-lecturas" value={ordenColumna} onChange={(event) => alternarOrden(event.target.value)}>
+              <option value="created_at">Fecha y hora</option>
+              <option value="nodo">Nodo</option>
+              <option value="nombre">Nombre</option>
+              <option value="tipo_dato">Tipo de dato</option>
+              <option value="valor">Valor</option>
+              <option value="zona">Zona</option>
+            </select>
+            <button type="button" onClick={alternarDireccionOrden} aria-label={`Orden ${direccionOrden === "asc" ? "ascendente" : "descendente"}`}>
+              {direccionOrden === "asc" ? <FiArrowUp aria-hidden="true" /> : <FiArrowDown aria-hidden="true" />}
+              <span>{direccionOrden === "asc" ? "Ascendente" : "Descendente"}</span>
+            </button>
+          </div>
+
           <div className="table-section">
             <Table className="lecturas-table">
               <thead className="table-head">
                 <tr>
-                  <th>Nodo</th>
-                  <th>Nombre</th>
-                  <th className="d-none d-md-table-cell">Tipo de dato</th>
-                  <th>Valor</th>
-                  <th>Zona</th>
-                  <th>Fecha y hora</th>
+                  {encabezadoOrdenable("Nodo", "nodo")}
+                  {encabezadoOrdenable("Nombre", "nombre")}
+                  {encabezadoOrdenable("Tipo de dato", "tipo_dato", "d-none d-md-table-cell")}
+                  {encabezadoOrdenable("Valor", "valor")}
+                  {encabezadoOrdenable("Zona", "zona")}
+                  {encabezadoOrdenable("Fecha y hora", "created_at", "d-none d-md-table-cell")}
                 </tr>
               </thead>
               <tbody className="table-body">
@@ -450,19 +600,21 @@ function Datos() {
                       </td>
                       <td>{l.zona}</td>
                       <td className="d-none d-md-table-cell">
-                        {new Date(l.created_at).toLocaleString("es-MX", {
+                        {parsearFechaHora(l.created_at)?.toLocaleString("es-MX", {
+                          timeZone: "America/Tijuana",
                           day: "2-digit",
                           month: "short",
                           year: "numeric",
                           hour: "2-digit",
                           minute: "2-digit",
-                        })}
+                        }) || "Sin fecha"}
                       </td>
                       <td className="d-md-none">
-                        {new Date(l.created_at).toLocaleTimeString("es-MX", {
+                        {parsearFechaHora(l.created_at)?.toLocaleTimeString("es-MX", {
+                          timeZone: "America/Tijuana",
                           hour: "2-digit",
                           minute: "2-digit",
-                        })}
+                        }) || "Sin fecha"}
                       </td>
                     </tr>
                   ))

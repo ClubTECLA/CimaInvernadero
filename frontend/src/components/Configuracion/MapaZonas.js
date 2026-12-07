@@ -1,6 +1,6 @@
 import React from "react";
 import { getAssetUrl } from "../../utils/api";
-import ilustracionTierra from "../../Assets/default-soil-illustration.svg";
+import ilustracionTierra from "../../Assets/default-soil-illustration-v4.png";
 
 export function zonasConLimites(zonas) {
   return zonas
@@ -77,7 +77,7 @@ function MapaZonas({ zonas, seleccionadaId, onSeleccionar, imagenPlano, dimensio
         </div>
       </div>
       <p className="zone-map-caption">
-        El plano muestra el sitio completo; cada rectángulo representa solo los límites registrados para una zona. Las ubicaciones fuera de las zonas quedan como “Sin zona asignada”. La imagen es de referencia; verifique las posiciones en el sitio.
+        El plano muestra la imagen y la distribución del espacio; cada zona representa los límites que tiene registrados. Las áreas fuera de una zona aparecen como “Sin zona asignada”.
       </p>
     </div>
   );

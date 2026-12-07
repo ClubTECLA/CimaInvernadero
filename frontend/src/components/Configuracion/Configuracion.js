@@ -9,6 +9,7 @@ import { useLocation } from "../../context/LocationContext";
 import { API_URL, fetchJson, getAssetUrl } from "../../utils/api";
 
 import { AiFillEdit, AiFillDelete } from "react-icons/ai";
+import { FiDatabase } from "react-icons/fi";
 
 import ZonasForm from "./ZonasForm";
 import UbicacionesForm from "./UbicacionesForm";
@@ -19,6 +20,7 @@ import { fetchAuth } from "../../utils/fetchAuth";
 import LocationSelect from "../ui/LocationSelect";
 import GatewayAdmin from "./GatewayAdmin";
 import { obtenerPaginaZonas, paginasDeZonas, ZONAS_POR_PAGINA } from "./zonePagination";
+import { DEMO_HOME } from "../../demo/monitorinHomeFixture";
 
 const DISPOSITIVOS_POR_PAGINA = 8;
 
@@ -28,7 +30,8 @@ function normalizarTextoFiltro(valor) {
 
 function Configuracion() {
   const { isAuthenticated } = useAuth();
-  const { ubicaciones, ubicacionId, recargarUbicaciones } = useLocation();
+  const { ubicaciones, ubicacionId, seleccionarUbicacion, recargarUbicaciones } = useLocation();
+  const ubicacionesConfiguracion = ubicaciones;
   const [seccionConfiguracion, setSeccionConfiguracion] = useState("ubicaciones");
   const seccionesConfiguracion = [
     { id: "ubicaciones", label: "Ubicaciones" },
@@ -42,6 +45,7 @@ function Configuracion() {
   const [paginaZonas, setPaginaZonas] = useState(1);
   const [tipos, setTipos] = useState([]);
   const [dato, setDato] = useState([]);
+  const [catalogosCargados, setCatalogosCargados] = useState(false);
   const [busquedaDispositivo, setBusquedaDispositivo] = useState("");
   const [categoriaDispositivo, setCategoriaDispositivo] = useState("");
   const [datoDispositivo, setDatoDispositivo] = useState("");
@@ -73,9 +77,13 @@ function Configuracion() {
         setTipos(tiposDatos);
         setDato(tiposDatoDatos);
         setError(null);
+        setCatalogosCargados(true);
       })
       .catch((err) => {
-        if (err.name !== "AbortError") setError(err.message || "No fue posible cargar la configuración");
+        if (err.name !== "AbortError") {
+          setError(err.message || "No fue posible cargar la configuración");
+          setCatalogosCargados(true);
+        }
       });
 
     return () => controller.abort();
@@ -85,10 +93,14 @@ function Configuracion() {
     if (ubicacionId && String(ubicacionSeleccionadaId) !== String(ubicacionId)) setUbicacionSeleccionadaId(ubicacionId);
   }, [ubicacionId, ubicacionSeleccionadaId]);
 
-  async function refresh(ruta) {
+  async function refresh(ruta, ubicacionPreferidaId = null) {
     if (ruta === "ubicaciones") {
       try {
         await recargarUbicaciones();
+        if (ubicacionPreferidaId) {
+          seleccionarUbicacion(String(ubicacionPreferidaId));
+          setUbicacionSeleccionadaId(String(ubicacionPreferidaId));
+        }
         setError(null);
       } catch (err) {
         setError(err.message || "No fue posible actualizar el catálogo");
@@ -117,7 +129,7 @@ function Configuracion() {
       .catch((err) => setError(err.message || "No fue posible actualizar el catálogo"));
   }
 
-  const ubicacionSeleccionada = ubicaciones.find((item) => Number(item.id) === Number(ubicacionSeleccionadaId)) || ubicaciones[0];
+  const ubicacionSeleccionada = ubicacionesConfiguracion.find((item) => String(item.id) === String(ubicacionSeleccionadaId)) || ubicacionesConfiguracion[0];
   const zonasVisibles = zonas.filter((item) => !ubicacionSeleccionada || Number(item.ubicacion_id) === Number(ubicacionSeleccionada.id));
   const paginasZona = paginasDeZonas(zonasVisibles.length);
   const zonasPagina = obtenerPaginaZonas(zonasVisibles, paginaZonas);
@@ -231,15 +243,15 @@ function Configuracion() {
           <Col className="catalogos-display">
             {seccionConfiguracion === "ubicaciones" && <>
             <Container className="single-display card-component" id="ubicaciones">
-              <div className="single-display-title"><h2>Ubicaciones</h2>{isAuthenticated && <button type="button" className="single-display-add" onClick={() => setMostrarUbicacion(true)} aria-label="Agregar ubicación">+</button>}</div>
+              <div className="single-display-title"><h2>Ubicaciones</h2>{isAuthenticated && <button type="button" className="single-display-add location-add-action" onClick={() => { setEditarUbicacion(null); setMostrarUbicacion(true); }}><span aria-hidden="true">+</span>Agregar ubicación</button>}</div>
               <div className="catalogos-location-toolbar">
                 <LocationSelect
                   id="configuracion-ubicacion"
                   value={ubicacionSeleccionada?.id || ""}
-                  onChange={(value) => setUbicacionSeleccionadaId(value)}
+                  onChange={(value) => { setUbicacionSeleccionadaId(value); seleccionarUbicacion(value); }}
                   label="Ubicación seleccionada"
                 />
-                {ubicacionSeleccionada && isAuthenticated && <div className="single-display-buttons"><button className="single-display-edit" aria-label={`Editar ${ubicacionSeleccionada.nombre}`} onClick={() => { setEditarUbicacion(ubicacionSeleccionada); setMostrarUbicacion(true); }}><AiFillEdit /></button><button className="single-display-delete" aria-label={`Eliminar ${ubicacionSeleccionada.nombre}`} onClick={() => handleEliminar(ubicacionSeleccionada.id, ubicacionSeleccionada.nombre, "ubicaciones")}><AiFillDelete /></button></div>}
+                {ubicacionSeleccionada && isAuthenticated && <div className="single-display-buttons"><button className="single-display-edit location-edit-action" aria-label={`Editar ${ubicacionSeleccionada.nombre}`} onClick={() => { setEditarUbicacion(ubicacionSeleccionada); setMostrarUbicacion(true); }}><AiFillEdit /><span>Editar</span></button>{!DEMO_HOME && <button className="single-display-delete" aria-label={`Eliminar ${ubicacionSeleccionada.nombre}`} onClick={() => handleEliminar(ubicacionSeleccionada.id, ubicacionSeleccionada.nombre, "ubicaciones")}><AiFillDelete /></button>}</div>}
               </div>
               {ubicacionSeleccionada && <div className="catalogos-location-content"><div className="catalogos-location-details"><span className="catalogos-location-id">ID {ubicacionSeleccionada.id}</span><p className="catalogos-location-description">{ubicacionSeleccionada.descripcion || "Sin descripción"}</p><div className="catalogos-location-measures"><span><strong>Largo</strong>{Number(ubicacionSeleccionada.largo).toFixed(2)} m</span><span><strong>Ancho</strong>{Number(ubicacionSeleccionada.ancho).toFixed(2)} m</span><span><strong>Altura</strong>{Number(ubicacionSeleccionada.altura).toFixed(2)} m</span></div></div><div className="catalogos-location-image-wrap">{ubicacionSeleccionada.image_path ? <img className="catalogos-location-image" src={getAssetUrl(ubicacionSeleccionada.image_path)} alt={`Imagen de ${ubicacionSeleccionada.nombre}`} /> : <div className="catalogos-location-image catalogos-location-image-placeholder" role="img" aria-label={`Sin imagen de ${ubicacionSeleccionada.nombre}`}><span>Sin imagen registrada</span></div>}{!ubicacionSeleccionada.image_path && <small>Agregue una imagen desde editar ubicación.</small>}</div></div>}
             </Container>
@@ -428,6 +440,13 @@ function Configuracion() {
                 )}
               </div>
               <div className="catalogos-table-section catalogos-datos-section catalogo-datos-grid">
+                {!catalogosCargados && <p className="catalogo-dato-empty" role="status">Cargando tipos de dato…</p>}
+                {catalogosCargados && !error && dato.length === 0 && <div className="catalogo-dato-empty" role="status">
+                  <span className="catalogo-dato-empty__icon"><FiDatabase aria-hidden="true" /></span>
+                  <div><strong>No hay tipos de dato registrados</strong>
+                    <p>{isAuthenticated ? "Use el botón + para agregar el primero." : "Cuando se registren, aparecerán aquí."}</p>
+                  </div>
+                </div>}
                 {dato.map((d) => (
                   <div key={d.id} className="single-display-config catalogo-dato-row">
                     <div className="single-display-info catalogo-dato-info">
@@ -483,7 +502,7 @@ function Configuracion() {
         zonas={zonasVisibles}
         ubicacion={ubicacionSeleccionada}
       />
-      <UbicacionesForm show={mostrarUbicacion} onHide={() => { setMostrarUbicacion(false); setEditarUbicacion(null); }} onGuardado={() => refresh("ubicaciones")} componente={editarUbicacion} />
+      <UbicacionesForm show={mostrarUbicacion} onHide={() => { setMostrarUbicacion(false); setEditarUbicacion(null); }} onGuardado={(ubicacion) => refresh("ubicaciones", ubicacion?.id)} componente={editarUbicacion} />
       <TiposForm
         show={mostrarTipo}
         onHide={() => {

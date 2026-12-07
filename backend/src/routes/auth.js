@@ -1,5 +1,6 @@
 import { Router } from "express";
 import jwt from "jsonwebtoken";
+import { verificarToken } from "../middleware/auth.js";
 
 const router = Router();
 
@@ -18,6 +19,10 @@ router.post("/login", (req, res) => {
   });
 
   res.json({ token });
+});
+
+router.get("/verify", verificarToken, (req, res) => {
+  res.json({ usuario: req.usuario.usuario });
 });
 
 export default router;

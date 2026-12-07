@@ -1,17 +1,19 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { FiActivity, FiCloud, FiDroplet, FiSun, FiThermometer, FiWind } from "react-icons/fi";
+import { parsearFechaHora } from "../../utils/fechaHora";
 import "../../styles/data-charts.css";
 
 function fechaCorta(valor) {
   if (!valor) return "Sin fecha";
-  return new Date(valor).toLocaleString("es-MX", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).replace(".", "");
+  const fecha = parsearFechaHora(valor);
+  return fecha ? fecha.toLocaleString("es-MX", { timeZone: "America/Tijuana", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).replace(".", "") : "Sin fecha";
 }
 
 function fechaDetallada(valor) {
   if (!valor) return "Fecha no disponible";
-  const fecha = new Date(valor);
-  if (Number.isNaN(fecha.getTime())) return "Fecha no disponible";
-  return fecha.toLocaleString("es-MX", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).replace(/\./g, "");
+  const fecha = parsearFechaHora(valor);
+  if (!fecha) return "Fecha no disponible";
+  return fecha.toLocaleString("es-MX", { timeZone: "America/Tijuana", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).replace(/\./g, "");
 }
 function iconoParaMetrica(nombre) {
   const clave = String(nombre || "").toLowerCase();
@@ -42,7 +44,7 @@ export function GraficaLecturas({ lecturas }) {
     });
     return [...resultado.values()].map((grupo) => ({
       ...grupo,
-      puntos: grupo.puntos.sort((a, b) => new Date(a.fecha) - new Date(b.fecha)).slice(-40),
+      puntos: grupo.puntos.sort((a, b) => (parsearFechaHora(a.fecha)?.getTime() ?? 0) - (parsearFechaHora(b.fecha)?.getTime() ?? 0)).slice(-40),
     }));
   }, [lecturas]);
 
@@ -202,12 +204,12 @@ export function GraficaLecturas({ lecturas }) {
         <span className="data-metric-card-content">
           <strong>{grupo.nombre}</strong>
           <span className="data-metric-card-stats">
-            <span><b>Mín.</b>{minimo.toLocaleString("es-MX")} {grupo.unidad}</span>
-            <span><b>Prom.</b>{promedio.toLocaleString("es-MX", { maximumFractionDigits: 2 })} {grupo.unidad}</span>
-            <span><b>Máx.</b>{maximo.toLocaleString("es-MX")} {grupo.unidad}</span>
+            <span><b>Mínimo</b><span>{minimo.toLocaleString("es-MX")} <small>{grupo.unidad}</small></span></span>
+            <span><b>Promedio</b><span>{promedio.toLocaleString("es-MX", { maximumFractionDigits: 2 })} <small>{grupo.unidad}</small></span></span>
+            <span><b>Máximo</b><span>{maximo.toLocaleString("es-MX")} <small>{grupo.unidad}</small></span></span>
           </span>
         </span>
-        <span className="data-metric-card-indicator" aria-hidden="true">Ver gráfica</span>
+        <span className="data-metric-card-indicator" aria-hidden="true">Ver gráfica <span>→</span></span>
       </button>
     );
   };

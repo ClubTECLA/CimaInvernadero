@@ -11,7 +11,7 @@ import {
 } from "../utils/validation.js";
 import { calculateGatewayAssignmentRevision, calculateGatewayManifestRevision } from "../utils/gatewayRevisions.js";
 import { validateSensorMeasurement } from "../utils/sensorMeasurementValidation.js";
-import { SAMPLE_INTERVAL_MAX_SECONDS, SAMPLE_INTERVAL_MIN_SECONDS, isAllowedSampleInterval } from "../utils/sampleInterval.js";
+import { ALLOWED_SAMPLE_INTERVAL_SECONDS, isAllowedSampleInterval } from "../utils/sampleInterval.js";
 
 const router = Router();
 
@@ -87,6 +87,16 @@ router.get("/", async (req, res) => {
 
   const page = parsePositiveInteger(req.query.page, 1);
   const limit = parsePositiveInteger(req.query.limit, 20, 100);
+  const columnasOrden = {
+    nodo: "d.nombre",
+    nombre: "COALESCE(NULLIF(s.nombre_personalizado, ''), NULLIF(s.nombre, ''), CONCAT('Sensor ', l.sensor_id))",
+    tipo_dato: "td.nombre",
+    valor: "l.dato",
+    zona: "z.zona",
+    created_at: "l.created_at",
+  };
+  const columnaOrden = columnasOrden[req.query.ordenar_por] || columnasOrden.created_at;
+  const direccionOrden = String(req.query.direccion || "desc").toLowerCase() === "asc" ? "ASC" : "DESC";
 
   if (page === null || limit === null) {
     return res.status(400).json({
@@ -146,6 +156,7 @@ router.get("/", async (req, res) => {
         td.unidad,
         d.nombre   AS dispositivo,
         s.nombre   AS sensor,
+        s.nombre_personalizado,
         s.identificador_fisico AS sensor_identificador,
         s.numero_serie AS sensor_serie,
         z.zona     AS zona,
@@ -157,7 +168,7 @@ router.get("/", async (req, res) => {
       LEFT JOIN zona        z  ON d.zona_id        = z.id
       LEFT JOIN tipo_dispositivo t  ON d.tipo_id        = t.id
       ${where}
-      ORDER BY l.created_at DESC
+      ORDER BY ${columnaOrden} ${direccionOrden}, l.id ${direccionOrden}
       LIMIT ? OFFSET ?
       `,
       [...valores, limit, offset],
@@ -656,10 +667,10 @@ router.post("/", verificarGateway, async (req, res) => {
   const hasCanonicalSampleInterval = Object.hasOwn(req.body, "sample_interval_s");
   const hasLegacySampleInterval = intervaloRecibido !== undefined && intervaloRecibido !== null && intervaloRecibido !== "";
   if (hasCanonicalSampleInterval && !isAllowedSampleInterval(sampleIntervalReceived)) {
-    return res.status(400).json({ error: `sample_interval_s debe ser un entero entre ${SAMPLE_INTERVAL_MIN_SECONDS} y ${SAMPLE_INTERVAL_MAX_SECONDS} segundos` });
+    return res.status(400).json({ error: `sample_interval_s debe ser uno de: ${ALLOWED_SAMPLE_INTERVAL_SECONDS.join(", ")} segundos` });
   }
   if (hasLegacySampleInterval && (!Number.isInteger(Number(intervaloRecibido)) || !isAllowedSampleInterval(Number(intervaloRecibido)))) {
-    return res.status(400).json({ error: `intervalo_lectura_segundos debe ser un entero entre ${SAMPLE_INTERVAL_MIN_SECONDS} y ${SAMPLE_INTERVAL_MAX_SECONDS} segundos` });
+    return res.status(400).json({ error: `intervalo_lectura_segundos debe ser uno de: ${ALLOWED_SAMPLE_INTERVAL_SECONDS.join(", ")} segundos` });
   }
   if (hasCanonicalSampleInterval && hasLegacySampleInterval && sampleIntervalReceived !== Number(intervaloRecibido)) {
     return res.status(400).json({ error: "sample_interval_s e intervalo_lectura_segundos no pueden tener valores distintos" });

@@ -104,11 +104,18 @@
   font: 700 1.12rem/1.25 Georgia, "Times New Roman", serif;
 }
 .monitorin-nodes .node-filter-field > label {
+  margin: 0;
   color: var(--nodes-muted);
   font: 700 .78rem/1.2 Arial, sans-serif;
 }
-.monitorin-nodes .node-filters-panel .form-select,
-.monitorin-nodes .node-filters-panel .location-select-control {
+.monitorin-nodes .node-filter-field > .location-select-control > label {
+  margin: 0;
+  color: var(--nodes-muted);
+  font: 700 .78rem/1.2 Arial, sans-serif;
+}
+.monitorin-nodes .node-filter-field .form-select {
+  width: 100%;
+  min-width: 0;
   min-height: 2.75rem;
   border-color: color-mix(in srgb, var(--nodes-green) 24%, var(--ui-border));
   border-radius: .8rem 1rem .8rem 1rem;
@@ -187,6 +194,14 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--nodes-leaf) 15%, var(--nodes-paper));
 }
+.monitorin-nodes .dispositivo-img--chip-default {
+  filter: sepia(.38) saturate(.78) hue-rotate(36deg);
+}
+.monitorin-nodes .actual-display .dispositivo-img--chip-default {
+  object-fit: contain;
+  padding: .45rem;
+  background: color-mix(in srgb, var(--nodes-leaf) 10%, var(--nodes-paper));
+}
 .monitorin-nodes .node-list-track .node-card-name {
   grid-column: 2;
   align-self: end;
@@ -200,8 +215,71 @@
   margin: 0;
   font: 700 .7rem/1.2 Arial, sans-serif;
 }
-.monitorin-nodes .node-list-track .node-card-battery { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
-.monitorin-nodes .node-card-battery-glyph { width: 1.55rem; height: .95rem; }
+.monitorin-nodes .node-list-track .node-card-battery,
+.monitorin-nodes .node-list-track .node-card-direct-power { grid-column: 3; grid-row: 1 / span 2; align-self: center; justify-self: end; }
+.monitorin-nodes .node-card-battery-glyph { width: 1.75rem; height: 1.05rem; }
+.monitorin-nodes .node-card-battery-unknown { z-index: 3; color: var(--nodes-ink); font-size: .68rem; text-shadow: 0 0 2px var(--nodes-paper); }
+.monitorin-nodes .node-card-battery-glyph {
+  width: 3.35rem;
+  height: 1.55rem;
+  border: 1.5px solid currentColor;
+  border-radius: .28rem;
+  background: color-mix(in srgb, var(--nodes-paper) 72%, transparent);
+}
+.monitorin-nodes .node-card-battery-glyph::after {
+  position: absolute;
+  top: 34%;
+  right: -.28rem;
+  width: .2rem;
+  height: 32%;
+  border-radius: 0 .12rem .12rem 0;
+  background: currentColor;
+  content: "";
+}
+.monitorin-nodes .node-card-battery-icon { display: none; }
+.monitorin-nodes .node-card-battery-fill {
+  top: .16rem;
+  left: .16rem;
+  height: calc(100% - .32rem);
+  max-width: calc(100% - .45rem);
+  border-radius: .12rem;
+  opacity: .24;
+}
+.monitorin-nodes .node-card-battery-value {
+  position: absolute;
+  inset: 0 .4rem 0 .12rem;
+  z-index: 2;
+  color: var(--nodes-ink);
+  display: grid;
+  place-items: center;
+  font: 750 .68rem/1 Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.monitorin-nodes .node-card-battery-unknown {
+  inset: 0 .4rem 0 .12rem;
+  display: grid;
+  place-items: center;
+  font-size: .75rem;
+  transform: none;
+}
+.monitorin-nodes .node-card-direct-power {
+  display: inline-flex;
+  width: 1.9rem;
+  min-height: 1.9rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--nodes-green) 28%, var(--ui-border));
+  border-radius: 999px 999px 999px .65rem;
+  background: color-mix(in srgb, var(--nodes-leaf) 18%, var(--nodes-paper));
+  color: var(--nodes-green);
+  font: 700 .67rem/1 Arial, sans-serif;
+  white-space: nowrap;
+}
+.monitorin-nodes .node-card-direct-power-icon { position: relative; display: inline-grid; width: 1rem; height: 1rem; flex: 0 0 auto; place-items: center; }
+.monitorin-nodes .node-card-direct-power-icon > svg:first-child { width: .9rem; height: .9rem; stroke-width: 2.2; }
+.monitorin-nodes .node-card-direct-power-icon > svg:last-child { position: absolute; right: -.12rem; bottom: -.12rem; width: .58rem; height: .58rem; padding: .04rem; border-radius: 50%; background: var(--nodes-paper); stroke-width: 2.8; }
 
 .monitorin-nodes .actual-display {
   padding: clamp(1rem, 1.8vw, 1.55rem);
@@ -382,4 +460,200 @@
 
 @media (prefers-reduced-motion: reduce) {
   .monitorin-nodes .node-list-track .dispositivo-card { transition: none; }
+}
+
+/* Lecturas en filas limpias: facilita comparar valor, origen y hora sin una cuadrícula irregular. */
+.monitorin-nodes .node-readings-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 .85rem;
+}
+.monitorin-nodes .node-reading-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .65rem;
+  min-height: 4.5rem;
+  padding: .6rem .2rem;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--nodes-line) 82%, transparent);
+  border-radius: 0;
+  background: transparent;
+}
+.monitorin-nodes .node-reading-copy { align-items: center; gap: .55rem; }
+.monitorin-nodes .node-reading-icon {
+  flex-basis: 1.8rem;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+}
+.monitorin-nodes .node-reading-copy strong { font-size: .86rem; }
+.monitorin-nodes .node-reading-copy span:not(.node-reading-icon) { font-size: .72rem; }
+.monitorin-nodes .node-reading-measure {
+  display: grid;
+  justify-items: end;
+  gap: .18rem;
+  text-align: right;
+}
+.monitorin-nodes .node-reading-measure b { font-size: 1rem; white-space: nowrap; }
+.monitorin-nodes .node-reading-measure time { justify-content: flex-end; font-size: .68rem; }
+.monitorin-nodes .node-readings-heading { margin-bottom: .4rem; }
+.monitorin-nodes .node-readings-heading p { max-width: 42rem; }
+.monitorin-nodes .node-actuators-section { margin-top: .15rem; }
+.monitorin-nodes .node-actuators-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.monitorin-nodes .node-actuator-row { min-height: 2.9rem; }
+
+@container (max-width: 720px) {
+  .monitorin-nodes .node-readings-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 480px) {
+  .monitorin-nodes .node-readings-list { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Mediciones en tarjetas compactas: sensor arriba, lectura y hora abajo. */
+.monitorin-nodes .nodo-telemetria {
+  gap: .55rem;
+  padding-top: .85rem;
+  border-top: 1px solid color-mix(in srgb, var(--nodes-line) 80%, transparent);
+}
+.monitorin-nodes .nodo-telemetria span {
+  min-height: 3.65rem;
+  align-content: center;
+  gap: .22rem;
+  padding: .55rem .7rem;
+  border: 1px solid color-mix(in srgb, var(--nodes-green) 17%, var(--ui-border));
+  border-radius: .75rem 1rem .75rem .9rem;
+  background: color-mix(in srgb, var(--nodes-leaf) 9%, var(--nodes-paper));
+}
+.monitorin-nodes .nodo-telemetria strong {
+  color: var(--nodes-muted);
+  font-size: .7rem;
+  line-height: 1.3;
+}
+.monitorin-nodes .node-readings-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+  align-items: stretch;
+  gap: .6rem;
+}
+.monitorin-nodes .node-reading-row {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-between;
+  gap: .55rem;
+  min-height: 5.6rem;
+  padding: .65rem .72rem;
+  border: 1px solid color-mix(in srgb, var(--nodes-green) 22%, var(--ui-border));
+  border-radius: .8rem 1.05rem .8rem 1rem;
+  background: color-mix(in srgb, var(--nodes-leaf) 10%, var(--nodes-paper));
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.monitorin-nodes .node-reading-row:hover {
+  border-color: color-mix(in srgb, var(--nodes-green) 42%, var(--ui-border));
+  background: color-mix(in srgb, var(--nodes-leaf) 15%, var(--nodes-paper));
+}
+.monitorin-nodes .node-reading-copy { min-width: 0; gap: .55rem; }
+.monitorin-nodes .node-reading-icon {
+  flex-basis: 1.9rem;
+  width: 1.9rem;
+  height: 1.9rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.monitorin-nodes .node-reading-copy > div { min-width: 0; }
+.monitorin-nodes .node-reading-copy strong,
+.monitorin-nodes .node-reading-copy span:not(.node-reading-icon) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.monitorin-nodes .node-reading-copy strong { font-size: .82rem; }
+.monitorin-nodes .node-reading-copy span:not(.node-reading-icon) { font-size: .7rem; }
+.monitorin-nodes .node-reading-measure {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .4rem;
+  text-align: left;
+}
+.monitorin-nodes .node-reading-measure b { font-size: .96rem; }
+.monitorin-nodes .node-reading-measure b small { font-size: .7rem; }
+.monitorin-nodes .node-reading-measure time {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .22rem;
+  overflow: hidden;
+  font-size: .65rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 680px) {
+  .monitorin-nodes .node-readings-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 430px) {
+  .monitorin-nodes .node-readings-list { grid-template-columns: minmax(0, 1fr); }
+  .monitorin-nodes .nodo-telemetria { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Datos operativos del nodo en un solo bloque, sin tarjetas anidadas. */
+.monitorin-nodes .nodo-telemetria {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: 0;
+  padding: .6rem 0;
+  border-block: 1px solid color-mix(in srgb, var(--nodes-line) 78%, transparent);
+  border-radius: 0;
+  background: transparent;
+}
+.monitorin-nodes .nodo-telemetria__item {
+  display: grid;
+  min-width: 0;
+  min-height: 3.4rem;
+  align-content: center;
+  gap: .35rem;
+  padding: .45rem .85rem;
+}
+.monitorin-nodes .nodo-telemetria__item:not(:first-child) {
+  border-left: 1px solid color-mix(in srgb, var(--nodes-line) 72%, transparent);
+}
+.monitorin-nodes .nodo-telemetria .nodo-telemetria__label {
+  display: inline-flex;
+  min-height: 0;
+  align-items: center;
+  gap: .38rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--nodes-muted);
+  font-size: .72rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.monitorin-nodes .nodo-telemetria .nodo-telemetria__label svg { width: .9rem; height: .9rem; flex: 0 0 auto; color: var(--nodes-green); }
+.monitorin-nodes .nodo-telemetria__item > .nodo-telemetria__value {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--nodes-ink);
+  font-size: .88rem;
+  font-weight: 650;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 680px) {
+  .monitorin-nodes .nodo-telemetria { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .monitorin-nodes .nodo-telemetria__item:nth-child(odd) { border-left: 0; }
+  .monitorin-nodes .nodo-telemetria__item:nth-child(n + 3) { border-top: 1px solid color-mix(in srgb, var(--nodes-line) 62%, transparent); }
+}
+@container (max-width: 430px) {
+  .monitorin-nodes .nodo-telemetria { grid-template-columns: minmax(0, 1fr); }
+  .monitorin-nodes .nodo-telemetria__item:not(:first-child) { border-left: 0; border-top: 1px solid color-mix(in srgb, var(--nodes-line) 62%, transparent); }
+  .monitorin-nodes .nodo-telemetria__item { padding-inline: 0; }
 }

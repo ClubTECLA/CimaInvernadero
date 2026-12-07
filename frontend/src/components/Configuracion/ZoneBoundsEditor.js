@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { getAssetUrl } from "../../utils/api";
-import ilustracionTierra from "../../Assets/default-soil-illustration.svg";
+import ilustracionTierra from "../../Assets/default-soil-illustration-v4.png";
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 

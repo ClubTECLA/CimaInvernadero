@@ -24,6 +24,7 @@ export async function migrate() {
         descripcion VARCHAR(500) NULL,
         image_path VARCHAR(255) NULL,
         map_image_path VARCHAR(255) NULL,
+        map_layout JSON NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       )
@@ -31,6 +32,8 @@ export async function migrate() {
     await connection.query("ALTER TABLE ubicacion MODIFY COLUMN largo DECIMAL(8,2) NOT NULL, MODIFY COLUMN ancho DECIMAL(8,2) NOT NULL, MODIFY COLUMN altura DECIMAL(8,2) NOT NULL");
     const [imagenPlanoColumna] = await connection.query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ubicacion' AND COLUMN_NAME = 'map_image_path'");
     if (!imagenPlanoColumna.length) await connection.query("ALTER TABLE ubicacion ADD COLUMN map_image_path VARCHAR(255) NULL AFTER image_path");
+    const [disenoPlanoColumna] = await connection.query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ubicacion' AND COLUMN_NAME = 'map_layout'");
+    if (!disenoPlanoColumna.length) await connection.query("ALTER TABLE ubicacion ADD COLUMN map_layout JSON NULL AFTER map_image_path");
     await connection.query(`
       INSERT INTO ubicacion (id, nombre, largo, ancho, altura, descripcion, image_path)
       SELECT 1, 'Invernadero', 9.700, 6.720, 2.550,
@@ -245,12 +248,9 @@ export async function migrate() {
     await connection.query(`CREATE TABLE IF NOT EXISTS gateway (
       id INT AUTO_INCREMENT PRIMARY KEY, nombre VARCHAR(120) NOT NULL,
       ubicacion_id INT NULL, referencia_fisica VARCHAR(255) NULL,
-      credential_hash CHAR(64) NOT NULL, credential_ciphertext TEXT NULL,
-      activo TINYINT(1) NOT NULL DEFAULT 1,
+      credential_hash CHAR(64) NOT NULL, activo TINYINT(1) NOT NULL DEFAULT 1,
       creado_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX idx_gateway_activo (activo)
     )`);
-    const [gatewayCredentialCiphertextColumn] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway' AND COLUMN_NAME='credential_ciphertext'`);
-    if (!gatewayCredentialCiphertextColumn.length) await connection.query(`ALTER TABLE gateway ADD COLUMN credential_ciphertext TEXT NULL AFTER credential_hash`);
     const [gatewayLocationColumn] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway' AND COLUMN_NAME='ubicacion_id'`);
     if (!gatewayLocationColumn.length) await connection.query(`ALTER TABLE gateway ADD COLUMN ubicacion_id INT NULL AFTER nombre`);
     const [gatewayPhysicalRefColumn] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway' AND COLUMN_NAME='referencia_fisica'`);

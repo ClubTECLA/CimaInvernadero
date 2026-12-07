@@ -37,16 +37,18 @@ describe("Dispositivos: paginación de la lista", () => {
     expect(within(list).getByRole("group", { name: "Nodo 1" })).toBeInTheDocument();
     expect(within(list).getByRole("group", { name: "Nodo 5" })).toBeInTheDocument();
     expect(within(list).queryByRole("group", { name: "Nodo 6" })).not.toBeInTheDocument();
-    expect(screen.getByText("1 / 3")).toBeInTheDocument();
+    const paginacion = screen.getByRole("navigation", { name: "Paginación de nodos" });
+    const paginaActual = () => paginacion.querySelector('[aria-live="polite"]').textContent.replace(/\s+/g, " ").trim();
+    expect(paginaActual()).toContain("1 / 3");
 
     fireEvent.click(screen.getByRole("button", { name: "Página siguiente de nodos" }));
-    await waitFor(() => expect(screen.getByText("2 / 3")).toBeInTheDocument());
+    await waitFor(() => expect(paginaActual()).toContain("2 / 3"));
     expect(within(list).getByRole("group", { name: "Nodo 6" })).toBeInTheDocument();
     expect(within(list).getByRole("group", { name: "Nodo 10" })).toBeInTheDocument();
     expect(within(list).queryByRole("group", { name: "Nodo 5" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Página siguiente de nodos" }));
-    await waitFor(() => expect(screen.getByText("3 / 3")).toBeInTheDocument());
+    await waitFor(() => expect(paginaActual()).toContain("3 / 3"));
     expect(within(list).getAllByRole("group")).toHaveLength(2);
     expect(within(list).getByRole("group", { name: "Nodo 12" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Página siguiente de nodos" })).toBeDisabled();
@@ -57,15 +59,15 @@ describe("Dispositivos: paginación de la lista", () => {
 
     const list = await screen.findByRole("region", { name: "Nodos disponibles" });
     const nodoDos = within(list).getByRole("group", { name: "Nodo 2" });
-    expect(within(nodoDos).getByText("Batería · 42.0%")).toBeInTheDocument();
+    expect(within(nodoDos).getByText("42%")).toBeInTheDocument();
     expect(within(nodoDos).queryByText(/Zona:/)).not.toBeInTheDocument();
     expect(within(nodoDos).queryByText(/Intervalo entre lecturas/)).not.toBeInTheDocument();
     expect(within(nodoDos).queryByText(/ID del nodo/)).not.toBeInTheDocument();
 
     fireEvent.click(within(nodoDos).getByRole("button"));
     expect(await screen.findByText("Zona A")).toBeInTheDocument();
-    expect(screen.getByText("Intervalo entre lecturas:")).toBeInTheDocument();
-    expect(screen.getByText("Última comunicación:")).toBeInTheDocument();
+    expect(screen.getByText(/Intervalo entre lecturas/)).toBeInTheDocument();
+    expect(screen.getByText(/Última comunicación/)).toBeInTheDocument();
   });
 
   test("muestra el identificador solo en el detalle de administración", async () => {

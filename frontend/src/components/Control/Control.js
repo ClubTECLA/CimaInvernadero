@@ -4,11 +4,13 @@ import { FiToggleRight } from "react-icons/fi";
 import ReglasActuador from "./ReglasActuador";
 
 import { API_URL, fetchJson } from "../../utils/api";
+import { parsearFechaHora } from "../../utils/fechaHora";
 import { fetchAuth } from "../../utils/fetchAuth";
 import { mostrarIntervaloLectura } from "../../utils/dispositivoFormatters";
 import { useAuth } from "../../context/AuthContext";
 import { useLocation } from "../../context/LocationContext";
 import LocationSelect from "../ui/LocationSelect";
+import { DEMO_HOME, demoHomeFixture } from "../../demo/monitorinHomeFixture";
 
 const INTERVALOS_PARA_MARCAR_SIN_CONEXION = 1;
 
@@ -32,7 +34,7 @@ function tiempoDesdeReporte(segundos) {
 
 function obtenerEstadoComunicacion(nodo, ahora) {
   if (nodo.estado_comunicacion === "ATRASADO") {
-    const fecha = nodo.ultima_comunicacion ? new Date(nodo.ultima_comunicacion).getTime() : NaN;
+    const fecha = parsearFechaHora(nodo.ultima_comunicacion)?.getTime() ?? NaN;
     const segundos = Number.isFinite(fecha) ? Math.max(0, (ahora - fecha) / 1000) : 0;
     const margen = Number(nodo.heartbeat_grace_seconds) || 120;
     const plazo = Number(nodo.management_poll_interval_seconds || 600) * INTERVALOS_PARA_MARCAR_SIN_CONEXION + margen;
@@ -46,7 +48,7 @@ function obtenerEstadoComunicacion(nodo, ahora) {
     };
   }
 
-  const fechaReporte = new Date(nodo.ultima_comunicacion).getTime();
+  const fechaReporte = parsearFechaHora(nodo.ultima_comunicacion)?.getTime() ?? NaN;
   if (!Number.isFinite(fechaReporte)) {
     return { clase: "indeterminado", etiqueta: "Conexión sin determinar", detalle: "No pudimos leer la fecha del último aviso, así que no podemos determinar la conexión." };
   }
@@ -108,6 +110,15 @@ function Control() {
   const cargar = useCallback(async () => {
     setCargando(true);
     setError("");
+    if (DEMO_HOME) {
+      setNodos(demoHomeFixture.nodes);
+      setTiposDispositivo(demoHomeFixture.deviceTypes);
+      setTiposDato(demoHomeFixture.dataTypes);
+      setComponentesPorNodo(demoHomeFixture.componentsByNode);
+      setReglasPorActuador(demoHomeFixture.rulesByActuator);
+      setCargando(false);
+      return;
+    }
     try {
       const [nodosRespuesta, tiposRespuesta, tiposDatoRespuesta] = await Promise.all([
         fetchJson(`${API_URL}/api/dispositivos`),
@@ -147,6 +158,7 @@ function Control() {
   }, [ubicacionId, filtroUbicacion]);
 
   async function quitarActuador(actuador, nodo) {
+    if (DEMO_HOME) return;
     if (!window.confirm(`¿Quitar ${actuador.tipo || actuador.nombre} de ${nodo.nombre}?`)) return;
     setError("");
     try {
@@ -204,7 +216,7 @@ function Control() {
                         </span>
                       </details>
                     )}
-                    {isAuthenticated && <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => quitarActuador(actuador, nodo)}>Quitar</button>}
+                    {isAuthenticated && !DEMO_HOME && <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => quitarActuador(actuador, nodo)}>Quitar</button>}
                   </div>
                   <span className={`actuator-output-indicator ${actuador.encendido ? "is-on" : ""}`} aria-label={`Último estado guardado de la salida: ${actuador.encendido ? "encendida" : "apagada"}`} title="Es el último estado guardado en la plataforma; no confirma la posición física de la salida.">
                     Estado guardado: salida {actuador.encendido ? "encendida" : "apagada"}
@@ -216,7 +228,7 @@ function Control() {
                     tiposDispositivo={tiposDispositivo}
                     tiposDato={tiposDato}
                     reglasIniciales={reglasPorActuador[actuador.id] || []}
-                    isAuthenticated={isAuthenticated}
+                    isAuthenticated={isAuthenticated && !DEMO_HOME}
                     onSaved={cargar}
                   />
                 </article>;

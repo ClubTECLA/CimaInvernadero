@@ -60,16 +60,20 @@
 .data-metrics-carousel-button { display: grid; width: 2.2rem; height: 2.2rem; place-items: center; padding: 0; border: 1px solid var(--ui-border); border-radius: 50%; color: var(--ui-primary); background: var(--ui-surface-raised); font-size: 1.1rem; cursor: pointer; }
 .data-metrics-carousel-button:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 .data-metrics-carousel-button:disabled { color: var(--ui-muted); opacity: 0.55; cursor: not-allowed; }
-.data-metric-card { display: flex; min-width: 0; align-items: center; gap: 0.65rem; padding: 0.72rem; border: 1px solid var(--ui-border); border-radius: 0.8rem; color: var(--ui-text); background: var(--ui-surface-raised); text-align: left; cursor: pointer; transition: border-color 160ms ease, background-color 160ms ease; }
-.data-metric-card:hover { border-color: var(--ui-focus); }
+.data-metric-card { display: grid; min-width: 0; min-height: 5.35rem; grid-template-columns: 2.1rem minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: 0.68rem; row-gap: 0.52rem; padding: 0.78rem 0.88rem; border: 1px solid var(--ui-border); border-radius: 0.95rem 1.15rem 0.85rem 1.05rem; color: var(--ui-text); background: color-mix(in srgb, var(--ui-surface-raised) 94%, var(--ui-primary) 6%); text-align: left; cursor: pointer; transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease, box-shadow 160ms ease; }
+.data-metric-card:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--ui-focus) 62%, var(--ui-border)); background: color-mix(in srgb, var(--ui-surface-raised) 89%, var(--ui-primary) 11%); box-shadow: 0 5px 14px color-mix(in srgb, var(--ui-text) 7%, transparent); }
 .data-metric-card:focus-visible { outline: 3px solid color-mix(in srgb, var(--ui-focus) 45%, transparent); outline-offset: 2px; }
-.data-metric-card-icon { display: grid; width: 2.1rem; height: 2.1rem; flex: 0 0 auto; place-items: center; border-radius: 0.65rem; color: var(--ui-primary); background: color-mix(in srgb, var(--ui-primary) 13%, var(--ui-surface)); font-size: 1.05rem; }
-.data-metric-card-content { display: block; min-width: 0; flex: 1 1 auto; }
-.data-metric-card-content > strong { display: -webkit-box; min-height: 2.15em; overflow: hidden; color: var(--ui-text); font-size: 0.83rem; line-height: 1.08; text-overflow: ellipsis; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.data-metric-card-stats { display: flex; flex-wrap: wrap; gap: 0.3rem 0.55rem; margin-top: 0.3rem; color: var(--ui-muted); font-size: 0.7rem; }
-.data-metric-card-stats span { white-space: nowrap; }
-.data-metric-card-stats b { margin-right: 0.2rem; color: var(--ui-text); font-size: 0.65rem; text-transform: uppercase; }
-.data-metric-card-indicator { flex: 0 0 auto; color: var(--ui-primary); font-size: 0.65rem; font-weight: 750; text-align: right; }
+.data-metric-card-icon { display: grid; width: 2.1rem; height: 2.1rem; grid-column: 1; grid-row: 1 / span 2; place-items: center; border: 1px solid color-mix(in srgb, var(--ui-primary) 14%, var(--ui-border)); border-radius: 0.72rem 0.82rem 0.68rem 0.78rem; color: var(--ui-primary); background: color-mix(in srgb, var(--ui-primary) 10%, var(--ui-surface)); font-size: 1rem; }
+.data-metric-card-content { display: contents; }
+.data-metric-card-content > strong { display: -webkit-box; min-width: 0; grid-column: 2; grid-row: 1; overflow: hidden; color: var(--ui-text); font-size: 0.86rem; font-weight: 700; line-height: 1.2; text-align: left; text-overflow: ellipsis; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.data-metric-card-stats { display: grid; min-width: 0; grid-column: 2 / 4; grid-row: 2; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.55rem; margin: 0; color: var(--ui-muted); text-align: left; }
+.data-metric-card-stats > span { display: grid; min-width: 0; gap: 0.12rem; }
+.data-metric-card-stats b { color: var(--ui-muted); font-size: 0.62rem; font-weight: 700; letter-spacing: 0.035em; line-height: 1.15; text-transform: uppercase; }
+.data-metric-card-stats > span > span { overflow: hidden; color: var(--ui-text); font-size: 0.77rem; font-variant-numeric: tabular-nums; font-weight: 650; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.data-metric-card-stats small { color: var(--ui-muted); font-size: 0.88em; font-weight: 550; }
+.data-metric-card-indicator { display: inline-flex; align-items: center; gap: 0.28rem; grid-column: 3; grid-row: 1; padding: 0.25rem 0.45rem; border: 1px solid color-mix(in srgb, var(--ui-primary) 18%, transparent); border-radius: 999px; color: var(--ui-primary); background: color-mix(in srgb, var(--ui-primary) 7%, var(--ui-surface)); font-size: 0.64rem; font-weight: 700; white-space: nowrap; }
+.data-metric-card-indicator > span { font-size: 0.85rem; line-height: 1; transition: transform 160ms ease; }
+.data-metric-card:hover .data-metric-card-indicator > span { transform: translateX(2px); }
 .data-metrics-empty,
 .data-charts-empty { margin: 0; padding: 0.8rem 0; color: var(--ui-muted); font-size: 0.88rem; }
 
@@ -82,5 +86,5 @@
   .data-chart { height: 12rem; }
   .data-metrics-grid { grid-template-columns: minmax(0, 1fr); }
   .data-metrics-carousel { gap: 0.35rem; }
-  .data-metric-card { padding: 0.6rem; }
+  .data-metric-card { min-height: 5rem; padding: 0.68rem; }
 }

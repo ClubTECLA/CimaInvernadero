@@ -224,7 +224,7 @@
   font: 700 clamp(1.2rem, 1.8vw, 1.5rem)/1.2 Georgia, "Times New Roman", serif;
 }
 
-.catalogos-section .single-display-add {
+.App .catalogos-section .single-display-add {
   display: inline-grid;
   width: 2.65rem;
   height: 2.65rem;
@@ -513,4 +513,118 @@
 
 @media (prefers-reduced-motion: reduce) {
   .App *, .App *::before, .App *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
+
+/* Acciones y formulario de ubicaciones: acciones con nombre y jerarquía clara. */
+.catalogos-section .location-add-action {
+  display: inline-flex;
+  width: auto;
+  height: 2.65rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  padding: 0 .95rem;
+  border-radius: .75rem 1rem .75rem .9rem;
+  font: 700 .88rem/1 Arial, "Segoe UI", sans-serif;
+  white-space: nowrap;
+}
+.catalogos-section .location-add-action span { font-size: 1.3rem; font-weight: 400; }
+.catalogos-section .location-edit-action {
+  display: inline-flex;
+  width: auto;
+  min-width: 5.8rem;
+  height: 2.65rem;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  padding: .45rem .75rem;
+  white-space: nowrap;
+}
+.catalogos-section .location-edit-action svg { flex: 0 0 auto; }
+
+.location-editor-dialog { max-width: min(68rem, calc(100vw - 2rem)); }
+.location-editor-content {
+  overflow: hidden;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: 1rem 1.35rem 1rem 1.25rem;
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  box-shadow: 0 1rem 3rem rgb(7 21 14 / 28%);
+}
+.location-editor-content .modal-header,
+.location-editor-content .modal-footer {
+  padding: .95rem 1.25rem;
+  border-color: var(--ui-border);
+  background: var(--ui-surface);
+}
+.location-editor-content .modal-title {
+  color: var(--ui-text);
+  font: 700 clamp(1.25rem, 2vw, 1.6rem)/1.2 Georgia, "Times New Roman", serif;
+}
+.location-editor-content .modal-body {
+  display: grid;
+  max-height: calc(100dvh - 10rem);
+  gap: 1rem;
+  overflow-y: auto;
+  padding: 1.15rem 1.25rem;
+  background: var(--ui-page);
+}
+.location-editor-intro {
+  padding: .8rem 1rem;
+  border: 1px solid var(--ui-border);
+  border-left: 4px solid var(--ui-primary);
+  border-radius: .65rem .9rem .65rem .8rem;
+  color: var(--ui-muted);
+  background: var(--ui-surface);
+  font-size: .9rem;
+  line-height: 1.5;
+}
+.location-form-section {
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--ui-border);
+  border-radius: .8rem 1rem .8rem .95rem;
+  background: var(--ui-surface);
+}
+.location-form-section-heading { margin-bottom: .15rem; }
+.location-form-section-heading h3 {
+  margin: 0;
+  color: var(--ui-text);
+  font: 700 1.08rem/1.3 Georgia, "Times New Roman", serif;
+}
+.location-form-section-heading p { margin: .2rem 0 0; color: var(--ui-muted); font-size: .82rem; line-height: 1.45; }
+.location-form-section .form-label { margin: 0 0 -.35rem; color: var(--ui-text); font-size: .88rem; font-weight: 650; }
+.location-form-section .form-control {
+  min-height: 2.7rem;
+  border-color: var(--ui-border-strong);
+  border-radius: .55rem .75rem .55rem .7rem;
+  color: var(--ui-text);
+  background: var(--ui-surface-raised);
+}
+.location-form-section textarea.form-control { min-height: 5rem; }
+.location-label-optional { margin-left: .35rem; color: var(--ui-muted); font-size: .75rem; font-weight: 400; }
+.location-dimensions-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-bottom: .2rem; }
+.location-dimensions-grid > div { display: grid; gap: .55rem; min-width: 0; }
+.location-image-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin: 0; }
+.location-image-field { padding: .8rem; border-radius: .7rem .9rem .7rem .85rem; }
+.location-image-picker { flex-wrap: wrap; }
+.location-image-preview, .location-image-empty { min-height: 8rem; }
+.location-plan-section .site-plan-editor { margin: 0; }
+.location-editor-content .modal-footer { gap: .6rem; }
+.location-editor-content .modal-footer .btn { min-height: 2.6rem; padding-inline: 1rem; border-radius: .6rem .8rem .6rem .75rem; font-weight: 650; }
+
+@media (max-width: 767.98px) {
+  .location-editor-dialog { max-width: calc(100vw - 1rem); margin: .5rem auto; }
+  .location-editor-content .modal-body { max-height: calc(100dvh - 8rem); padding: .8rem; }
+  .location-editor-content .modal-header, .location-editor-content .modal-footer { padding: .8rem; }
+  .location-image-fields { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .location-dimensions-grid { grid-template-columns: minmax(0, 1fr); gap: .55rem; }
+  .location-add-action { padding-inline: .65rem !important; font-size: .8rem !important; }
+  .catalogos-section .location-edit-action { min-width: 2.65rem; padding-inline: .55rem; }
+  .catalogos-section .location-edit-action span { display: none; }
 }

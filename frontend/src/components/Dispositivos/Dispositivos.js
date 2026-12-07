@@ -4,11 +4,13 @@ import Row from "react-bootstrap/Row";
 import Col from "react-bootstrap/Col";
 
 import { API_URL, fetchJson, getAssetUrl } from "../../utils/api";
+import { parsearFechaHora } from "../../utils/fechaHora";
 
 import DispositivosForm from "./DispositivoForm";
 
 import { AiFillEdit, AiFillDelete } from "react-icons/ai";
-import { FiBattery, FiClock, FiZap } from "react-icons/fi";
+import { FiBattery, FiClock, FiPower, FiZap } from "react-icons/fi";
+import { GiPlug } from "react-icons/gi";
 import { iconoTipoDato } from "../../utils/tipoDatoIconos";
 
 import FallbackImage from "../ui/FallbackImage";
@@ -16,8 +18,9 @@ import FallbackImage from "../ui/FallbackImage";
 import { useAuth } from "../../context/AuthContext";
 import { useLocation } from "../../context/LocationContext";
 import LocationSelect from "../ui/LocationSelect";
-import { fetchAuth } from "../../utils/fetchAuth";
 import PaginationControls from "../ui/PaginationControls";
+import { fetchAuth } from "../../utils/fetchAuth";
+import { DEMO_HOME, demoHomeFixture, getDemoReadingsForNode } from "../../demo/monitorinHomeFixture";
 import {
   estadoClases,
   mostrarPorcentajeBateria,
@@ -89,6 +92,7 @@ function Dispositivos() {
   }, [dispositivosFiltrados]);
 
   function handleGuardado(idEditado = null) {
+    if (DEMO_HOME) return;
     fetchJson(`${API_URL}/api/dispositivos`)
       .then((datos) => {
         setDispositivos(datos);
@@ -104,6 +108,7 @@ function Dispositivos() {
   }
 
   async function handleEliminar() {
+    if (DEMO_HOME) return;
     const confirmado = window.confirm(
       `¿Desea eliminar el nodo "${display.nombre}"? Esta acción no se puede deshacer.`,
     );
@@ -141,6 +146,12 @@ function Dispositivos() {
   }
 
   useEffect(() => {
+    if (DEMO_HOME) {
+      setDispositivos(demoHomeFixture.nodes);
+      setError(null);
+      setCargando(false);
+      return undefined;
+    }
     let activo = true;
 
     fetchJson(`${API_URL}/api/dispositivos`)
@@ -182,6 +193,13 @@ function Dispositivos() {
     setPaginaLecturas(1);
     setPaginaActuadores(1);
 
+    if (DEMO_HOME) {
+      setLecturasRecientes(getDemoReadingsForNode(display.id));
+      setActuadoresNodo(demoHomeFixture.actuators.filter((item) => String(item.nodo_id) === String(display.id)));
+      setCargandoDetalleNodo(false);
+      return undefined;
+    }
+
     Promise.allSettled([
       fetchJson(`${API_URL}/api/lecturas/ultimas?dispositivo_id=${display.id}`),
       fetchJson(`${API_URL}/api/dispositivos/actuadores`),
@@ -211,7 +229,7 @@ function Dispositivos() {
   useEffect(() => setPaginaActuadores((pagina) => Math.min(pagina, totalPaginasActuadores)), [totalPaginasActuadores]);
 
   return (
-    <section className="monitorin-nodes">
+        <section className={`monitorin-nodes${DEMO_HOME ? " monitorin-nodes--demo" : ""}`}>
       <Container className="dispositivos-page">
         <Container className="dispositivos-title dispositivos-section">
           <Row className="align-items-center">
@@ -221,14 +239,14 @@ function Dispositivos() {
                 En esta sección se muestran los nodos registrados para el
                 monitoreo y control del sitio
               </p>
-              {isAuthenticated && (
+              {isAuthenticated && !DEMO_HOME && (
                 <div className="hardware-note" role="note">
                   <strong>Importante:</strong> Registrar un nodo aquí solo crea su ficha en la plataforma; no instala ni conecta el equipo.
                 </div>
               )}
             </Col>
             <Col xs="auto" className="text-end">
-              {isAuthenticated && (
+                  {isAuthenticated && !DEMO_HOME && (
                 <button
                   className="add-button"
                   onClick={() => setMostrarForm(true)}
@@ -242,7 +260,7 @@ function Dispositivos() {
         <section className="node-filters-panel" aria-label="Filtros de nodos">
             <h2>Filtrar nodos</h2>
             <div className="node-filter-field">
-              <LocationSelect id="device-location-filter" value={filtroUbicacion} onChange={setFiltroUbicacion} label="Ubicación" className="device-location-select" />
+              <LocationSelect id="device-location-filter" value={filtroUbicacion} onChange={setFiltroUbicacion} label="Ubicación" className="device-location-select" bloquearSiUnica />
             </div>
             <div className="node-filter-field">
               <label htmlFor="device-status-filter">Estado</label>
@@ -256,7 +274,7 @@ function Dispositivos() {
                 <option value="OPERATIVO">Operativos</option>
                 <option value="INACTIVO">Inactivos</option>
                 <option value="EN MANTENIMIENTO">En mantenimiento</option>
-                <option value="FALLANDO">Problemas o fallas</option>
+                <option value="FALLANDO">Sin respuesta reciente</option>
                 <option value="SIN INICIALIZAR">Sin inicializar</option>
               </select>
             </div>
@@ -297,19 +315,29 @@ function Dispositivos() {
                   }}
                 >
                   <FallbackImage
-                    src={getAssetUrl(d?.image_path) || null}
+                    src={DEMO_HOME ? d?.image_path : getAssetUrl(d?.image_path) || null}
                     alt={`Foto de ${d?.nombre}`}
-                    className={`dispositivo-img-list${d?.image_path ? "" : " dispositivo-img--default"}`}
+                    className={`dispositivo-img-list${d?.image_path ? "" : " dispositivo-img--default"}${d?.image_variant === "chip-default" ? " dispositivo-img--chip-default" : ""}`}
                   />
                   <span className="node-card-name">{d.nombre}</span>
                   <span className={`estado-badge ${estadoClases[d?.estado]}`}>
                     {estadoEtiquetas[d.estado] || d.estado}
                   </span>
-                  {d?.tipo_alimentacion !== "CORRIENTE_DIRECTA" && (
+                  {d?.tipo_alimentacion === "CORRIENTE_DIRECTA" ? (
+                    <span className="node-card-direct-power" role="img" aria-label="Corriente directa" title="Corriente directa">
+                      <span className="node-card-direct-power-icon" aria-hidden="true">
+                        <GiPlug />
+                        <FiZap />
+                      </span>
+                    </span>
+                  ) : (
                     <span className="node-card-battery" aria-label={`Batería: ${mostrarPorcentajeBateria(d?.bateria_porcentaje)}`}>
                       <span className={`node-card-battery-glyph ${nivelBateria(d)}`} aria-hidden="true">
                         {tienePorcentajeBateria(d) ? (
-                          <span className="node-card-battery-fill" style={{ width: `${Math.max(0, Math.min(100, Number(d.bateria_porcentaje)) * 0.7)}%` }} />
+                          <>
+                            <span className="node-card-battery-fill" style={{ width: `${Math.max(0, Math.min(100, Number(d.bateria_porcentaje)))}%` }} />
+                            <span className="node-card-battery-value">{Number(d.bateria_porcentaje).toFixed(0)}%</span>
+                          </>
                         ) : (
                           <span className="node-card-battery-unknown">?</span>
                         )}
@@ -334,9 +362,9 @@ function Dispositivos() {
             <div className="node-detail-layout">
               <div className="node-detail-photo">
                 <FallbackImage
-                  src={getAssetUrl(display?.image_path) || null}
+                  src={DEMO_HOME ? display?.image_path : getAssetUrl(display?.image_path) || null}
                   alt={`Foto de ${display?.nombre}`}
-                  className={`dispositivo-img${display?.image_path ? "" : " dispositivo-img--default"}`}
+                  className={`dispositivo-img${display?.image_path ? "" : " dispositivo-img--default"}${display?.image_variant === "chip-default" ? " dispositivo-img--chip-default" : ""}`}
                 />
               </div>
               <div className="actual-display-info">
@@ -352,7 +380,7 @@ function Dispositivos() {
                     {isAuthenticated && <small className="admin-record-id">ID del nodo: {display?.id}</small>}
                   </div>
                   <div className="actual-display-config-buttons">
-                    {isAuthenticated && (
+                    {isAuthenticated && !DEMO_HOME && (
                       <button
                         className="dispositivo-button editar-button"
                         onClick={() => {
@@ -364,7 +392,7 @@ function Dispositivos() {
                         Editar
                       </button>
                     )}
-                    {isAuthenticated && (
+                    {isAuthenticated && !DEMO_HOME && (
                       <button
                         className="dispositivo-button eliminar-button"
                         onClick={handleEliminar}
@@ -381,31 +409,38 @@ function Dispositivos() {
                     {renderUbicacion(display)}
                   </div>
                   <div className="nodo-telemetria mt-2">
-                    <span><strong>Alimentación:</strong> {display?.tipo_alimentacion === "CORRIENTE_DIRECTA" ? "Corriente directa" : "Batería"}</span>
-                    {display?.tipo_alimentacion !== "CORRIENTE_DIRECTA" && <span><strong>Batería:</strong> {mostrarPorcentajeBateria(display?.bateria_porcentaje)}</span>}
-                    <span>
-                      <strong>Intervalo entre lecturas:</strong>{" "}
-                      {mostrarIntervaloConfigurado(display)}
-                    </span>
-                    <span>
-                      <strong>Última comunicación:</strong>{" "}
-                      {mostrarFecha(display?.ultima_comunicacion)}
-                    </span>
+                    <div className="nodo-telemetria__item">
+                      <span className="nodo-telemetria__label"><FiPower aria-hidden="true" /> Tipo de alimentación</span>
+                      <span className="nodo-telemetria__value">{display?.tipo_alimentacion === "CORRIENTE_DIRECTA" ? "Corriente directa" : "Batería"}</span>
+                    </div>
+                    {display?.tipo_alimentacion !== "CORRIENTE_DIRECTA" && <div className="nodo-telemetria__item">
+                      <span className="nodo-telemetria__label"><FiBattery aria-hidden="true" /> Nivel de batería</span>
+                      <span className="nodo-telemetria__value">{mostrarPorcentajeBateria(display?.bateria_porcentaje)}</span>
+                    </div>}
+                    <div className="nodo-telemetria__item">
+                      <span className="nodo-telemetria__label"><FiClock aria-hidden="true" /> Intervalo entre lecturas</span>
+                      <span className="nodo-telemetria__value">{mostrarIntervaloConfigurado(display)}</span>
+                    </div>
+                    <div className="nodo-telemetria__item">
+                      <span className="nodo-telemetria__label"><FiClock aria-hidden="true" /> Última comunicación</span>
+                      <span className="nodo-telemetria__value">{mostrarFecha(display?.ultima_comunicacion)}</span>
+                    </div>
                   </div>
                   <section className="node-readings-section" aria-labelledby="node-readings-title">
                     <div className="node-readings-heading">
                       <div><h3 id="node-readings-title">Mediciones recientes</h3><p>Último valor de cada punto de medición, sin combinar lecturas.</p></div>
-                      {lecturasRecientes.length > 0 && <span className="node-readings-count">{lecturasRecientes.length} puntos</span>}
+                      {lecturasRecientes.length > 0 && <span className="node-readings-count">{lecturasRecientes.length} mediciones</span>}
                     </div>
                     {cargandoDetalleNodo ? <p className="node-detail-status" role="status">Cargando información reciente…</p>
                       : lecturasVisibles.length ? <>
                         <div className="node-readings-list">{lecturasVisibles.map((lectura) => {
                           const fechaLectura = lectura.captured_at || lectura.received_at || lectura.created_at;
+                          const fechaLecturaLocal = parsearFechaHora(fechaLectura);
                           const IconoDato = iconoTipoDato(lectura.icono, lectura.tipo_dato);
-                          const origen = lectura.sensor || lectura.sensor_modelo || (lectura.sensor_id ? `Sensor ${lectura.sensor_id}` : "Dispositivo sin identificar");
+                          const origen = lectura.sensor_nombre || lectura.sensor || lectura.sensor_modelo || (lectura.sensor_id ? `Sensor ${lectura.sensor_id}` : "Dispositivo sin identificar");
                           return <article className="node-reading-row" key={`${lectura.sensor_id ?? "sin-sensor"}-${lectura.tipo_dato_id || lectura.tipo_dato}`}>
                             <div className="node-reading-copy"><span className="node-reading-icon"><IconoDato aria-hidden="true" /></span><div><strong>{lectura.tipo_dato}</strong><span title={origen}>{origen}</span></div></div>
-                            <div className="node-reading-measure"><b>{lectura.dato} <small>{lectura.unidad}</small></b>{fechaLectura && <time dateTime={fechaLectura}><FiClock aria-hidden="true" />{new Date(fechaLectura).toLocaleString("es-MX", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</time>}</div>
+                            <div className="node-reading-measure"><b>{lectura.dato} <small>{lectura.unidad}</small></b>{fechaLecturaLocal && <time dateTime={fechaLecturaLocal.toISOString()}><FiClock aria-hidden="true" />{fechaLecturaLocal.toLocaleString("es-MX", { timeZone: "America/Tijuana", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</time>}</div>
                           </article>;
                         })}</div>
                         {totalPaginasLecturas > 1 && <PaginationControls

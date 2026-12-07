@@ -19,7 +19,7 @@
   :root[data-theme="dark"] .navbar.navbar-expand-md.sticky { background: #142b22 !important; }
   .navbar.navbar-expand-md > .container {
     width: 100%; height: 100%; max-width: none; padding: 0;
-    flex-direction: column; flex-wrap: nowrap; align-items: stretch;
+    flex-direction: column; align-items: stretch;
   }
   .navbar.navbar-expand-md .navbar-brand {
     min-height: 3rem; align-items: center; padding: 0.55rem 0.65rem;
@@ -27,8 +27,7 @@
   }
   .navbar.navbar-expand-md .navbar-brand p { margin-left: 0.65rem; font-size: 0.9rem; font-weight: 700; }
   .navbar.navbar-expand-md .navbar-collapse {
-    display: flex !important; flex: 1 1 0; flex-direction: column; align-items: stretch;
-    width: 100%; min-height: 0; overflow-y: auto;
+    display: flex !important; flex: 1 1 auto; flex-direction: column; align-items: stretch;
   }
   .navbar.navbar-expand-md .navbar-nav { width: 100%; flex-direction: column; gap: 0.35rem; }
   .navbar.navbar-expand-md .navbar-nav .nav-item { width: 100%; margin: 0; }
@@ -170,4 +169,212 @@
   .navbar.navbar-expand-md .theme-switch-button.active { background: #d8f1df; color: #10452f; }
   .navbar.navbar-expand-md .theme-switch-button:hover:not(.active),
   .navbar.navbar-expand-md .theme-switch-compact:hover { background: rgb(255 255 255 / 14%); }
+}
+
+/* On small screens keep a narrow left rail and open navigation beside it. */
+@media (max-width: 767.98px) {
+  body { padding-top: 0; }
+  .navbar.navbar-expand-md,
+  .navbar.navbar-expand-md.sticky {
+    top: 0;
+    bottom: 0;
+    left: 0 !important;
+    right: auto;
+    width: 4.25rem !important;
+    height: 100vh;
+    height: 100dvh;
+    padding: .65rem .35rem !important;
+    align-items: flex-start;
+    border-right: 1px solid var(--shell-border, rgb(255 255 255 / 16%));
+    border-bottom: 0;
+  }
+  .navbar.navbar-expand-md > .container {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start !important;
+    padding: 0;
+  }
+  .navbar.navbar-expand-md .navbar-brand {
+    display: flex;
+    width: 100%;
+    min-height: 3rem;
+    justify-content: center;
+    margin: 0 0 .75rem;
+    padding: .25rem;
+  }
+  .navbar.navbar-expand-md .navbar-brand .logo {
+    width: 2rem;
+    max-width: 2rem;
+    height: 2.25rem;
+    object-fit: contain;
+  }
+  .navbar.navbar-expand-md .navbar-brand p { display: none !important; }
+  .navbar.navbar-expand-md .navbar-toggler {
+    display: grid;
+    width: 2.8rem;
+    height: 2.8rem;
+    place-content: center;
+    margin: 0;
+    padding: .35rem;
+    border: 1px solid var(--shell-border, rgb(255 255 255 / 24%));
+    border-radius: .85rem;
+    background: var(--shell-hover, rgb(255 255 255 / 8%));
+  }
+  .navbar.navbar-expand-md .navbar-toggler span {
+    width: 1.35rem;
+    height: 2px;
+    margin: 3px 0;
+    background: #edf7f0;
+  }
+  .navbar.navbar-expand-md .navbar-collapse {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 4.25rem;
+    z-index: 2;
+    display: flex !important;
+    width: min(17rem, calc(100vw - 4.25rem));
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    flex-direction: column;
+    align-items: stretch;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem .8rem;
+    border: 0;
+    background: var(--shell-end, #075b36);
+    box-shadow: .75rem 0 2rem rgb(0 0 0 / 22%);
+    visibility: hidden;
+    transform: translateX(-105%);
+    transition: transform 220ms ease, visibility 220ms ease;
+    pointer-events: none;
+  }
+  .navbar.navbar-expand-md .navbar-collapse.show {
+    visibility: visible;
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+  .navbar.navbar-expand-md .navbar-collapse.collapsing {
+    height: 100vh !important;
+    height: 100dvh !important;
+    transition: transform 220ms ease, visibility 220ms ease;
+  }
+  .navbar.navbar-expand-md .navbar-nav {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: .35rem;
+  }
+  .navbar.navbar-expand-md .navbar-nav .nav-item { width: 100%; margin: 0; }
+  .navbar.navbar-expand-md .navbar-nav .nav-link {
+    display: flex;
+    width: 100%;
+    min-height: 2.9rem;
+    align-items: center;
+    padding: .65rem .75rem;
+    border-radius: .8rem;
+    color: var(--shell-muted, #e3f2e8);
+    font-size: 1rem;
+    text-align: left;
+  }
+  .navbar.navbar-expand-md .navbar-nav .nav-link.active {
+    color: #fff !important;
+    background: var(--shell-active, rgb(255 255 255 / 13%));
+    box-shadow: inset 3px 0 #b8e6c6;
+  }
+  .navbar.navbar-expand-md .navbar-nav .nav-icon { flex: 0 0 auto; margin: 0 .6rem 0 0; font-size: 1.25rem; }
+  .navbar.navbar-expand-md .nav-secondary {
+    width: 100%;
+    gap: .3rem;
+    margin-top: auto;
+    padding-top: .8rem;
+    border-top: 1px solid var(--shell-border, rgb(255 255 255 / 18%));
+  }
+  .navbar.navbar-expand-md .nav-secondary .theme-nav-item { justify-content: flex-start; padding: .4rem .65rem; }
+  .navbar.navbar-expand-md .nav-secondary .theme-switch { gap: .2rem; }
+  .navbar.navbar-expand-md .mobile-nav-backdrop {
+    position: fixed;
+    inset: 0 0 0 4.25rem;
+    z-index: 1;
+    border: 0;
+    background: rgb(8 20 14 / 48%);
+    cursor: pointer;
+  }
+  .App > .app-content,
+  .App > .local-demo-banner,
+  .App > .footer {
+    width: calc(100% - 4.25rem);
+    margin-left: 4.25rem;
+  }
+  .App > .app-content { max-width: none; }
+  .App > .footer { margin-top: auto; }
+}
+
+@media (max-width: 359px) {
+  .navbar.navbar-expand-md,
+  .navbar.navbar-expand-md.sticky { width: 3.75rem !important; }
+  .navbar.navbar-expand-md .navbar-collapse { left: 3.75rem; width: min(16rem, calc(100vw - 3.75rem)); }
+  .navbar.navbar-expand-md .mobile-nav-backdrop { inset-inline-start: 3.75rem; }
+  .App > .app-content,
+  .App > .local-demo-banner,
+  .App > .footer { width: calc(100% - 3.75rem); margin-left: 3.75rem; }
+}
+
+/* En tablet, el rail compacto y el contenido deben compartir el mismo offset.
+   Sin esta regla la navegación conserva sus 15rem mientras el main se desplaza
+   como si midiera 5.25rem, haciendo que ambos se monten. */
+@media (min-width: 768px) and (max-width: 1280px) {
+  .navbar.navbar-expand-md:not(.navbar-collapsed),
+  .navbar.navbar-expand-md.sticky:not(.navbar-collapsed) {
+    width: 5.25rem !important;
+    padding-inline: .5rem !important;
+  }
+  .navbar.navbar-expand-md:not(.navbar-collapsed) .navbar-brand,
+  .navbar.navbar-expand-md.sticky:not(.navbar-collapsed) .navbar-brand {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .navbar.navbar-expand-md:not(.navbar-collapsed) .navbar-brand p,
+  .navbar.navbar-expand-md.sticky:not(.navbar-collapsed) .navbar-brand p { display: none !important; }
+  .navbar.navbar-expand-md:not(.navbar-collapsed) .navbar-collapse,
+  .navbar.navbar-expand-md.sticky:not(.navbar-collapsed) .navbar-collapse {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .navbar.navbar-expand-md:not(.navbar-collapsed) .navbar-nav,
+  .navbar.navbar-expand-md.sticky:not(.navbar-collapsed) .navbar-nav,
+  .navbar.navbar-expand-md:not(.navbar-collapsed) .navbar-nav .nav-item,
+  .navbar.navbar-expand-md.sticky:not(.navbar-collapsed) .navbar-nav .nav-item,
+  .navbar.navbar-expand-md:not(.navbar-collapsed) .navbar-nav .nav-link,
+  .navbar.navbar-expand-md.sticky:not(.navbar-collapsed) .navbar-nav .nav-link {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .navbar.navbar-expand-md:not(.navbar-collapsed) .navbar-nav .nav-link,
+  .navbar.navbar-expand-md.sticky:not(.navbar-collapsed) .navbar-nav .nav-link {
+    justify-content: center;
+    padding-inline: 0;
+    font-size: 0;
+  }
+  .navbar.navbar-expand-md:not(.navbar-collapsed) .navbar-nav .nav-icon,
+  .navbar.navbar-expand-md.sticky:not(.navbar-collapsed) .navbar-nav .nav-icon {
+    margin: 0;
+    font-size: 1.4rem;
+  }
+  .App:has(.navbar.navbar-expand-md:not(.navbar-collapsed)) > .app-content,
+  .App:has(.navbar.navbar-expand-md:not(.navbar-collapsed)) > .local-demo-banner,
+  .App:has(.navbar.navbar-expand-md:not(.navbar-collapsed)) > .footer {
+    width: calc(100% - 5.25rem);
+    margin-left: 5.25rem;
+  }
 }

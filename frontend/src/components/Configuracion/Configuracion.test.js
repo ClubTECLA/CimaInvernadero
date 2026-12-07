@@ -74,6 +74,15 @@ describe("acciones de catálogos en Configuración", () => {
     expect(screen.getByTestId("form-dato")).toBeInTheDocument();
   });
 
+  test("muestra cuando no hay tipos de dato y conserva la acción para agregar", async () => {
+    await renderConfiguracion();
+    fireEvent.click(screen.getByRole("button", { name: "Tipos de datos" }));
+
+    expect(screen.getByRole("status")).toHaveTextContent("No hay tipos de dato registrados");
+    expect(screen.getByRole("status")).toHaveTextContent("Use el botón + para agregar el primero.");
+    expect(screen.getByRole("button", { name: "Agregar tipo de dato" })).toBeEnabled();
+  });
+
   test("Gateways aparece solo para la sesión administrativa", async () => {
     mockIsAuthenticated = false;
     await renderConfiguracion();

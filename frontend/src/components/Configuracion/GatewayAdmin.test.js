@@ -35,9 +35,11 @@ describe("GatewayAdmin: errores y estados vacíos", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Reintentar conexión" }));
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
-    expect(screen.getByText("Aún no hay gateways registrados")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Registrar gateway" }));
+    expect(screen.getByText("No hay gateways activos disponibles.")).toBeInTheDocument();
     expect(screen.getByText("Registrar un gateway").closest("details")).toHaveAttribute("open");
+    expect(screen.getByLabelText("Nombre descriptivo")).toBeInTheDocument();
+    expect(screen.getByLabelText(/Ubicación física/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Referencia de montaje/)).toBeInTheDocument();
   });
 
   test("no confunde una respuesta 200 sin JSON con una lista vacía", async () => {
@@ -128,10 +130,11 @@ describe("GatewayAdmin: errores y estados vacíos", () => {
     let detailRequests = 0;
     fetchAuth.mockImplementation(async (url) => {
       if (url.endsWith("/api/gateway/v1/gateways")) return respuesta({ gateways: [{ gateway_id: 7, nombre: "Gateway de prueba", activo: 1 }] });
-      if (/\/api\/gateway\/v1\/gateways\/7\/nodes$/.test(url)) {
+      if (/\/api\/gateway\/v1\/gateways\/7\/(nodes|candidates)$/.test(url)) {
         detailRequests += 1;
-        if (detailRequests <= 1) throw new TypeError("Failed to fetch");
-        return respuesta({ assignments: [{ asignacion_id: 1, nodo_id: 9, activo: 1 }] });
+        if (detailRequests <= 2) throw new TypeError("Failed to fetch");
+        if (url.endsWith("/nodes")) return respuesta({ assignments: [{ asignacion_id: 1, nodo_id: 9, activo: 1 }] });
+        return respuesta({ candidates: [] });
       }
       throw new Error(`Solicitud inesperada: ${url}`);
     });
@@ -150,24 +153,6 @@ describe("GatewayAdmin: errores y estados vacíos", () => {
 
 describe("GatewayAdmin: lista paginada de equipos", () => {
   afterEach(() => jest.clearAllMocks());
-
-  test("oculta contadores en cero y el rango cuando solo hay una página", async () => {
-    useLocation.mockReturnValue({ ubicaciones: [] });
-    fetchJson.mockResolvedValue([]);
-    fetchAuth.mockImplementation(async (url) => {
-      if (url.endsWith("/api/gateway/v1/gateways")) return respuesta({ gateways: [{ gateway_id: 1, nombre: "Gateway único", activo: 1 }] });
-      if (/\/api\/gateway\/v1\/gateways\/1\/nodes$/.test(url)) return respuesta({ assignments: [] });
-      if (/\/api\/gateway\/v1\/gateways\/1\/candidates$/.test(url)) return respuesta({ candidates: [] });
-      throw new Error(`Solicitud inesperada: ${url}`);
-    });
-
-    render(<GatewayAdmin />);
-    expect(await screen.findByRole("button", { name: /Gateway único/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Nodos vinculados", exact: true })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Detectados", exact: true })).not.toBeInTheDocument();
-    expect(screen.getByRole("note", { name: "Información sobre los vínculos" })).toHaveTextContent("cuando el nodo reporte su configuración");
-    expect(screen.queryByText(/Mostrando/)).not.toBeInTheDocument();
-  });
 
   test("muestra cinco gateways por página y permite avanzar al resto", async () => {
     useLocation.mockReturnValue({ ubicaciones: [] });
@@ -197,36 +182,6 @@ describe("GatewayAdmin: lista paginada de equipos", () => {
     fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
     expect(await screen.findByRole("button", { name: /Gateway 11/ })).toBeInTheDocument();
     expect(screen.getByText("Mostrando 11–12 de 12")).toBeInTheDocument();
-  });
-
-  test("permite distinguir gateways de una misma ubicación y filtrarlos por montaje", async () => {
-    fetchJson.mockResolvedValue([]);
-    const gateways = [
-      { gateway_id: 21, nombre: "Gateway norte", ubicacion_id: 3, ubicacion_nombre: "Invernadero norte", referencia_fisica: "Pared de entrada", activo: 1 },
-      { gateway_id: 22, nombre: "Gateway sur", ubicacion_id: 3, ubicacion_nombre: "Invernadero norte", referencia_fisica: "Pasillo sur", activo: 1 },
-      { gateway_id: 23, nombre: "Gateway almacén", ubicacion_id: 4, ubicacion_nombre: "Almacén", referencia_fisica: "Pared oeste", activo: 1 },
-    ];
-    fetchAuth.mockImplementation(async (url) => {
-      if (url.endsWith("/api/gateway/v1/gateways")) return respuesta({ gateways });
-      if (/\/api\/gateway\/v1\/gateways\/\d+\/(nodes|candidates)$/.test(url)) {
-        return respuesta(url.endsWith("/nodes") ? { assignments: [] } : { candidates: [] });
-      }
-      throw new Error(`Solicitud inesperada: ${url}`);
-    });
-
-    useLocation.mockReturnValue({ ubicaciones: [{ id: 3, nombre: "Invernadero norte" }, { id: 4, nombre: "Almacén" }] });
-    render(<GatewayAdmin />);
-    expect(await screen.findByRole("button", { name: /Gateway norte/ })).toHaveTextContent("Pared de entrada");
-    expect(screen.getByRole("button", { name: /Gateway sur/ })).toHaveTextContent("Pasillo sur");
-    expect(screen.getByRole("button", { name: /Gateway almacén/ })).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("combobox", { name: "Ubicación" }), { target: { value: "3" } });
-    expect(screen.queryByRole("button", { name: /Gateway almacén/ })).not.toBeInTheDocument();
-    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar equipo o montaje" }), { target: { value: "pasillo sur" } });
-
-    expect(screen.queryByRole("button", { name: /Gateway norte/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Gateway sur/ })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Gateway sur" })).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: /Gateway sur/ })).toBeInTheDocument();
   });
 });
 
@@ -259,8 +214,8 @@ describe("GatewayAdmin: eliminación segura", () => {
     expect(confirmation).toHaveTextContent("no tiene vínculos, actividad ni historial guardado");
     fireEvent.click(within(confirmation).getByRole("button", { name: "Eliminar gateway" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Gateway eliminado.");
-    await waitFor(() => expect(screen.getByText("Aún no hay gateways registrados")).toBeInTheDocument());
+    expect(await screen.findByText("Gateway eliminado.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("No hay gateways activos disponibles.")).toBeInTheDocument());
     expect(fetchAuth).toHaveBeenCalledWith("/api/gateway/v1/gateways/4", { method: "DELETE" });
   });
 
@@ -327,17 +282,18 @@ describe("GatewayAdmin: identidad registrada en el nodo", () => {
 
     render(<GatewayAdmin />);
     await screen.findByRole("button", { name: /Gateway principal/ });
-    fireEvent.click(screen.getByRole("button", { name: "Vincular nodo" }));
+    fireEvent.click(screen.getByRole("button", { name: /Detectados/ }));
+    fireEvent.click(screen.getByText("Vincular con los datos de la placa").closest("summary"));
     fireEvent.change(screen.getByLabelText("Nodo registrado en el inventario"), { target: { value: "12" } });
 
     expect(screen.queryByText("Frecuencia de consulta")).not.toBeInTheDocument();
     expect(await screen.findByText("ID de placa: 70012")).toBeInTheDocument();
-    expect(screen.getByText("Dirección MAC: 24:6F:28:AA:BB:CC")).toBeInTheDocument();
+    expect(screen.getByText("MAC de radio: 24:6F:28:AA:BB:CC")).toBeInTheDocument();
     expect(screen.queryByLabelText("ID de la placa")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Dirección MAC de radio")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Confirmo que seleccioné y comprobé el nodo correcto." }));
-    fireEvent.click(screen.getByRole("button", { name: "Guardar vínculo" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Confirmo que comprobé los datos de la placa." }));
+    fireEvent.click(screen.getByRole("button", { name: "Vincular nodo" }));
     await waitFor(() => expect(fetchAuth).toHaveBeenCalledWith(
       "/api/gateway/v1/gateways/4/nodes",
       expect.objectContaining({
@@ -345,22 +301,27 @@ describe("GatewayAdmin: identidad registrada en el nodo", () => {
         body: JSON.stringify({ nodo_id: 12, firmware_node_id: 70012, mac_address: "24:6F:28:AA:BB:CC" }),
       }),
     ));
-    expect(await screen.findByRole("status")).toHaveTextContent("Queda pendiente hasta que el nodo reporte esta configuración");
-    expect(fetchAuth).not.toHaveBeenCalledWith("/api/gateway/v1/gateways/4/candidates", expect.anything());
   });
 
-  test("muestra el estado de confirmación separado del vínculo guardado", async () => {
-    useLocation.mockReturnValue({ ubicaciones: [] });
-    fetchJson.mockResolvedValue([{ id: 12, nombre: "Nodo 12" }]);
+  test("impide vincular un candidato si no coincide con la identidad de la ficha", async () => {
+    useLocation.mockReturnValue({ ubicaciones: [{ id: 3, nombre: "Invernadero" }] });
+    fetchJson.mockResolvedValue([{ id: 12, nombre: "Nodo 12", ubicacion_id: 3, zona: "Zona 2" }]);
     fetchAuth.mockImplementation(async (url) => {
       if (url.endsWith("/api/gateway/v1/gateways")) return respuesta({ gateways: [{ gateway_id: 4, nombre: "Gateway principal", activo: 1 }] });
-      if (url.endsWith("/api/gateway/v1/gateways/4/nodes")) return respuesta({ assignments: [{ asignacion_id: 8, nodo_id: 12, nombre: "Nodo 12", activo: 1, manifest_sync_status: "UNKNOWN" }] });
+      if (url.endsWith("/api/gateway/v1/gateways/4/nodes")) return respuesta({ assignments: [] });
+      if (url.endsWith("/api/gateway/v1/gateways/4/candidates")) return respuesta({ candidates: [{ firmware_node_id: 70099, mac_address: "24:6F:28:AA:BB:99" }] });
+      if (url.endsWith("/api/dispositivos/nodos/12/configuracion")) return respuesta({ id: 12, firmware_node_id: 70012, mac_address: "24:6F:28:AA:BB:CC" });
       throw new Error(`Solicitud inesperada: ${url}`);
     });
 
     render(<GatewayAdmin />);
-    expect(await screen.findByText("Esperando confirmación del nodo")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Comprobar estado" })).toBeInTheDocument();
-    expect(screen.queryByText(/Detectado por el gateway|no hay nodos detectados/i)).not.toBeInTheDocument();
+    await screen.findByRole("button", { name: /Gateway principal/ });
+    fireEvent.click(screen.getByRole("button", { name: /Detectados/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Seleccionar para vincular" }));
+    fireEvent.change(screen.getByLabelText("Seleccione el nodo registrado"), { target: { value: "12" } });
+
+    expect(await screen.findByText(/no coinciden con lo que detectó este gateway/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirmar asignación" })).toBeDisabled();
+    expect(fetchAuth).not.toHaveBeenCalledWith(expect.stringContaining("/gateways/4/nodes"), expect.objectContaining({ method: "PUT" }));
   });
 });

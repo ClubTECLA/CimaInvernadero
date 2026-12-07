@@ -38,6 +38,42 @@ export function validarUbicacion(body = {}) {
   };
 }
 
+const TIPOS_ELEMENTO_PLANO = new Set(["cama", "mesa", "maceta", "pasillo", "ventilador"]);
+
+function validarDistribucionPlano(value) {
+  if (value === undefined || value === null) return { layout: null };
+  let elements = value;
+  if (typeof elements === "string") {
+    try { elements = JSON.parse(elements); } catch { return { error: "La distribución del plano no tiene un formato válido" }; }
+  }
+  if (!Array.isArray(elements) || elements.length > 80) return { error: "La distribución admite hasta 80 elementos" };
+  const layout = [];
+  for (const [index, item] of elements.entries()) {
+    if (!item || typeof item !== "object" || !TIPOS_ELEMENTO_PLANO.has(item.type)) return { error: `El elemento ${index + 1} del plano no es válido` };
+    const x = Number(item.x);
+    const y = Number(item.y);
+    const width = Number(item.width);
+    const height = Number(item.height);
+    const rotation = Number(item.rotation || 0);
+    if (![x, y, width, height, rotation].every(Number.isFinite) || x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > 100.01 || y + height > 100.01) {
+      return { error: `La posición o el tamaño del elemento ${index + 1} está fuera del plano` };
+    }
+    const label = String(item.label || "").trim();
+    if (label.length > 60) return { error: "Los nombres de elementos del plano no pueden superar 60 caracteres" };
+    layout.push({
+      id: String(item.id || `element-${index + 1}`).slice(0, 100),
+      type: item.type,
+      label,
+      x: Number(x.toFixed(2)),
+      y: Number(y.toFixed(2)),
+      width: Number(width.toFixed(2)),
+      height: Number(height.toFixed(2)),
+      rotation: ((Math.round(rotation / 90) * 90) % 360 + 360) % 360,
+    });
+  }
+  return { layout };
+}
+
 router.get("/", async (req, res) => {
   try {
     const [rows] = await pool.query("SELECT * FROM ubicacion ORDER BY id ASC");
@@ -61,10 +97,12 @@ router.get("/:id", async (req, res) => {
 router.post("/", verificarToken, async (req, res) => {
   const datos = validarUbicacion(req.body);
   if (datos.error) return res.status(400).json({ error: datos.error });
+  const diseno = validarDistribucionPlano(req.body.map_layout);
+  if (diseno.error) return res.status(400).json({ error: diseno.error });
   try {
     const [result] = await pool.query(
-      "INSERT INTO ubicacion (nombre, largo, ancho, altura, descripcion, image_path, map_image_path) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      [datos.nombre, datos.largo, datos.ancho, datos.altura, datos.descripcion, datos.image_path, datos.map_image_path],
+      "INSERT INTO ubicacion (nombre, largo, ancho, altura, descripcion, image_path, map_image_path, map_layout) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      [datos.nombre, datos.largo, datos.ancho, datos.altura, datos.descripcion, datos.image_path, datos.map_image_path, diseno.layout === null ? null : JSON.stringify(diseno.layout)],
     );
     res.status(201).json({ id: result.insertId, ...datos });
   } catch (error) {
@@ -76,10 +114,12 @@ router.post("/", verificarToken, async (req, res) => {
 router.patch("/:id", verificarToken, async (req, res) => {
   const datos = validarUbicacion(req.body);
   if (datos.error) return res.status(400).json({ error: datos.error });
+  const diseno = validarDistribucionPlano(req.body.map_layout);
+  if (diseno.error) return res.status(400).json({ error: diseno.error });
   try {
     const [result] = await pool.query(
-      "UPDATE ubicacion SET nombre = ?, largo = ?, ancho = ?, altura = ?, descripcion = ?, image_path = ?, map_image_path = ? WHERE id = ?",
-      [datos.nombre, datos.largo, datos.ancho, datos.altura, datos.descripcion, datos.image_path, datos.map_image_path, req.params.id],
+      "UPDATE ubicacion SET nombre = ?, largo = ?, ancho = ?, altura = ?, descripcion = ?, image_path = ?, map_image_path = ?, map_layout = COALESCE(?, map_layout) WHERE id = ?",
+      [datos.nombre, datos.largo, datos.ancho, datos.altura, datos.descripcion, datos.image_path, datos.map_image_path, diseno.layout === null ? null : JSON.stringify(diseno.layout), req.params.id],
     );
     if (!result.affectedRows) return res.status(404).json({ error: "Ubicación no encontrada" });
     res.json({ id: Number(req.params.id), ...datos });

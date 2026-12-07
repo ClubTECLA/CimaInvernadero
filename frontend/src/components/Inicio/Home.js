@@ -4,24 +4,24 @@ import Row from "react-bootstrap/Row";
 import Col from "react-bootstrap/Col";
 
 import { API_URL, fetchJson, getAssetUrl } from "../../utils/api";
+import { parsearFechaHora } from "../../utils/fechaHora";
 import { useLocation } from "../../context/LocationContext";
 import LocationSelect from "../ui/LocationSelect";
-
 import PaginationControls from "../ui/PaginationControls";
+
 import {
   FiChevronLeft,
   FiChevronRight,
   FiBattery,
   FiClock,
-  FiFeather,
+  FiHelpCircle,
   FiMapPin,
   FiMaximize2,
   FiPower,
   FiZap,
 } from "react-icons/fi";
 import defaultNodeImage from "../../Assets/default-node-illustration.png";
-import defaultSoilMapImage from "../../Assets/monitorin-greenhouse-plan-watercolor.webp";
-import siteReferencePhoto from "../../Assets/monitorin-greenhouse-site-watercolor.webp";
+import defaultSoilIllustration from "../../Assets/default-soil-illustration-v4.png";
 import {
   estadoClases,
   estadoEtiquetas,
@@ -30,6 +30,7 @@ import {
   obtenerEstadosLeyendaMapa,
 } from "../../utils/dispositivoFormatters";
 import { iconoTipoDato } from "../../utils/tipoDatoIconos";
+import { DEMO_HOME, demoHomeFixture, getDemoAveragesForLocation, getDemoLocationFixtureId, getDemoNodesForLocation, getDemoReadingsForNode } from "../../demo/monitorinHomeFixture";
 
 function leerDimensiones(ubicacion) {
   if (!ubicacion) return null;
@@ -47,24 +48,40 @@ function etiquetaLectura(indice) {
 
 function formatearFechaHora(valor) {
   if (!valor) return "Sin dato";
-  const fecha = new Date(valor);
-  return Number.isNaN(fecha.getTime())
+  const fecha = parsearFechaHora(valor);
+  return !fecha
     ? "Sin dato"
-    : fecha.toLocaleString("es-MX", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "numeric", minute: "2-digit" });
+    : fecha.toLocaleString("es-MX", { timeZone: "America/Tijuana", day: "2-digit", month: "2-digit", year: "2-digit", hour: "numeric", minute: "2-digit", hour12: true });
+}
+
+function tarjetaPromedio(lectura) {
+  const IconoDato = iconoTipoDato(lectura.tipo_dato_icono, lectura.tipo_dato);
+  const clave = lectura.tipo_dato_id || lectura.tipo_dato;
+  return <article className="home-average-card" key={clave}>
+    <IconoDato aria-hidden="true" />
+    <div>
+      <h3>{lectura.tipo_dato}</h3>
+      <strong>{lectura.promedio} <small>{lectura.unidad}</small></strong>
+    </div>
+  </article>;
 }
 
 function Home() {
   const {
+    ubicaciones,
     ubicacionActual,
     seleccionarUbicacion,
     loading: ubicacionesCargando,
     error: errorUbicaciones,
   } = useLocation();
-  const [lecturas, setLecturas] = useState([]);
+  const ubicacionDemoId = DEMO_HOME
+    ? getDemoLocationFixtureId(ubicacionActual?.id, ubicaciones)
+    : null;
+  const [lecturas, setLecturas] = useState(() => DEMO_HOME ? getDemoAveragesForLocation(demoHomeFixture.locations[0].id) : []);
   const [indicePromedios, setIndicePromedios] = useState(0);
-  const [nodos, setNodos] = useState([]);
-  const [actuadores, setActuadores] = useState([]);
-  const [cargandoActuadores, setCargandoActuadores] = useState(true);
+  const [nodos, setNodos] = useState(() => DEMO_HOME ? demoHomeFixture.nodes : []);
+  const [actuadores, setActuadores] = useState(() => DEMO_HOME ? demoHomeFixture.actuators : []);
+  const [cargandoActuadores, setCargandoActuadores] = useState(!DEMO_HOME);
   const [errorActuadores, setErrorActuadores] = useState(null);
   const [nodoSeleccionado, setNodoSeleccionado] = useState(null);
   const [paginaLecturasNodo, setPaginaLecturasNodo] = useState(1);
@@ -80,7 +97,7 @@ function Home() {
 
   const dimensionesSeleccionadas = leerDimensiones(ubicacionActual);
   const nodosDeUbicacion = ubicacionActual
-    ? nodos.filter((nodo) => String(nodo.ubicacion_id) === String(ubicacionActual.id))
+    ? (DEMO_HOME ? getDemoNodesForLocation(ubicacionDemoId) : nodos.filter((nodo) => String(nodo.ubicacion_id) === String(ubicacionActual.id)))
     : [];
   const nodosConUbicacion = nodosDeUbicacion.filter((nodo) => {
     if (!dimensionesSeleccionadas) return false;
@@ -98,6 +115,11 @@ function Home() {
     );
   });
   const estadosVisiblesEnMapa = obtenerEstadosLeyendaMapa(nodosConUbicacion);
+  const mapaEnEstadoVacio = !errorNodos && !errorUbicaciones && !ubicacionesCargando && (
+    !ubicacionActual ||
+    nodosDeUbicacion.length === 0 ||
+    (Boolean(dimensionesSeleccionadas) && nodosDeUbicacion.length > 0 && nodosConUbicacion.length === 0)
+  );
   const LECTURAS_POR_PAGINA = 3;
   const ACTUADORES_POR_PAGINA = 3;
   const actuadoresNodo = nodoSeleccionado
@@ -107,13 +129,19 @@ function Home() {
     ? Array.from({ length: 3 }, (_, indice) => lecturas[(indicePromedios + indice) % lecturas.length])
     : [];
   const imagenPlano = getAssetUrl(ubicacionActual?.map_image_path);
-  const fondoPlano = imagenPlano
-    ? `url("${imagenPlano}"), url("${defaultSoilMapImage}")`
-    : `url("${defaultSoilMapImage}")`;
+  const fondoPlano = DEMO_HOME
+    ? `url("${ubicacionActual?.map_image_path || ubicacionActual?.demo_map_image_path || defaultSoilIllustration}")`
+    : imagenPlano
+    ? `url("${imagenPlano}"), url("${defaultSoilIllustration}")`
+    : `url("${defaultSoilIllustration}")`;
+  const proporcionPlano = dimensionesSeleccionadas
+    ? `${dimensionesSeleccionadas[0]} / ${dimensionesSeleccionadas[1]}`
+    : "1580 / 1077";
 
   useEffect(() => setIndicePromedios(0), [ubicacionActual?.id]);
 
   useEffect(() => {
+    if (DEMO_HOME) return undefined;
     const controller = new AbortController();
     setErrorNodos(null);
     fetchJson(`${API_URL}/api/dispositivos`, { signal: controller.signal })
@@ -131,6 +159,7 @@ function Home() {
   }, [reintentoNodos]);
 
   useEffect(() => {
+    if (DEMO_HOME) return undefined;
     const controller = new AbortController();
     setCargandoActuadores(true);
     setErrorActuadores(null);
@@ -169,6 +198,11 @@ function Home() {
     setPaginaActuadoresNodo(1);
     setCargandoNodo(true);
     setErrorNodo(null);
+    if (DEMO_HOME) {
+      setLecturasNodo(getDemoReadingsForNode(nodo.id));
+      setCargandoNodo(false);
+      return;
+    }
     const [lecturasResultado] = await Promise.allSettled([
       fetchJson(`${API_URL}/api/lecturas/ultimas?dispositivo_id=${nodo.id}`),
     ]);
@@ -183,7 +217,8 @@ function Home() {
 
   function cambiarUbicacion(id) {
     seleccionarUbicacion(id);
-    setLecturas([]);
+    const idParaDatosDemo = DEMO_HOME ? getDemoLocationFixtureId(id, ubicaciones) : null;
+    setLecturas(DEMO_HOME && idParaDatosDemo ? getDemoAveragesForLocation(idParaDatosDemo) : []);
     solicitudLecturasId.current += 1;
     setNodoSeleccionado(null);
     setLecturasNodo([]);
@@ -194,6 +229,7 @@ function Home() {
   }
 
   useEffect(() => {
+    if (DEMO_HOME) return undefined;
     if (!ubicacionActual?.id) {
       if (!ubicacionesCargando) {
         setLecturas([]);
@@ -209,7 +245,12 @@ function Home() {
         if (!activo) return;
         const promedios = Array.isArray(respuesta?.global?.datos)
           ? respuesta.global.datos
-          : Array.isArray(respuesta?.datos) ? respuesta.datos : [];
+          : Array.isArray(respuesta?.datos) ? respuesta.datos : null;
+        if (!promedios) {
+          setLecturas([]);
+          setErrorLecturas("El servicio no devolvió promedios por tipo de dato para esta ubicación.");
+          return;
+        }
         setLecturas(promedios);
         setErrorLecturas(null);
       } catch {
@@ -245,6 +286,9 @@ function Home() {
       return {
         ...lectura,
         etiquetaPunto: totalPorDato.get(llave) > 1 ? etiquetaLectura(indice) : null,
+        etiquetaSensor: lectura.sensor_id !== null && lectura.sensor_id !== undefined
+          ? `${lectura.sensor || "Sensor"} #${lectura.sensor_id}`
+          : lectura.sensor || null,
         fechaVisible: lectura.captured_at || lectura.received_at || lectura.created_at || null,
         etiquetaFecha: lectura.captured_at ? "Medición" : "Recibida",
       };
@@ -262,8 +306,8 @@ function Home() {
   );
 
   return (
-    <main className="monitorin-home">
-      {errorNodos && (
+    <main className={`monitorin-home monitorin-home--integrated${DEMO_HOME ? " monitorin-home--demo" : ""}`}>
+      {!DEMO_HOME && errorNodos && (
         <div className="monitorin-inline-alert" role="alert">
           <span>{errorNodos}</span>
           <button type="button" onClick={() => setReintentoNodos((intento) => intento + 1)}>Reintentar</button>
@@ -274,33 +318,24 @@ function Home() {
         <div className="monitorin-home__hero">
           <div className="monitorin-home__hero-copy">
             <h1>Monitorin</h1>
-            <p>El estado del invernadero y sus mediciones recientes.</p>
+            <p>Estado actual del sitio y sus nodos.</p>
           </div>
           <LocationSelect id="home-location" className="home-location-selector monitorin-home__location" value={ubicacionActual?.id || ""} onChange={cambiarUbicacion} label="Ubicación" />
         </div>
 
         <div className="monitorin-home__map-heading">
           <div className="monitorin-home__site-description">
-            <div><FiMapPin aria-hidden="true" /><h2>{ubicacionActual?.nombre || "Plano del invernadero"}</h2></div>
+            <div><FiMapPin aria-hidden="true" /><h2>Plano del sitio</h2></div>
           </div>
         </div>
-        <Row className="g-3 align-items-stretch home-plan-row monitorin-home__main-grid">
-          <svg className="monitorin-home__botanical monitorin-home__botanical--left" viewBox="0 0 160 120" fill="none" aria-hidden="true">
-            <path d="M7 111C48 91 64 67 151 12M42 91C25 91 15 82 11 67c17 0 28 7 31 21Zm31-20C60 67 55 55 58 40c15 8 22 19 19 31Zm25-16c-1-17 6-29 21-38 3 17-3 29-21 38Zm-28 1c14 1 25-5 33-19-16-2-27 4-33 19Zm-25 26c14 2 25-3 35-16-16-4-28 1-35 16Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          <svg className="monitorin-home__botanical monitorin-home__botanical--right" viewBox="0 0 160 120" fill="none" aria-hidden="true">
-            <path d="M7 111C48 91 64 67 151 12M42 91C25 91 15 82 11 67c17 0 28 7 31 21Zm31-20C60 67 55 55 58 40c15 8 22 19 19 31Zm25-16c-1-17 6-29 21-38 3 17-3 29-21 38Zm-28 1c14 1 25-5 33-19-16-2-27 4-33 19Zm-25 26c14 2 25-3 35-16-16-4-28 1-35 16Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+        <Row className={`g-3 align-items-stretch home-plan-row monitorin-home__main-grid${mapaEnEstadoVacio ? " monitorin-home__main-grid--empty" : ""}`}>
           <Col xl={7}>
-            <div className="home-plan-frame monitorin-home__map" style={{ backgroundImage: fondoPlano }}>
-              {!errorNodos && !errorUbicaciones && !ubicacionesCargando && ubicacionActual && nodosDeUbicacion.length === 0 && (
-                <p className="home-map-empty" role="status">Todavía no hay nodos registrados en esta ubicación.</p>
+            <div className={`home-plan-frame monitorin-home__map${mapaEnEstadoVacio ? " is-empty" : ""}`} role="region" aria-label="Plano de la ubicación con su distribución y nodos" style={{ backgroundImage: fondoPlano, backgroundSize: "100% 100%", "--site-aspect-ratio": proporcionPlano }}>
+              {!errorNodos && !errorUbicaciones && !ubicacionesCargando && ubicacionActual && nodosDeUbicacion.length > 0 && nodosConUbicacion.length === 0 && (
+                <p className="home-map-empty" role="status">Los nodos registrados aparecerán aquí cuando tengan una posición válida en el plano.</p>
               )}
               {!ubicacionActual && !ubicacionesCargando && !errorUbicaciones && (
                 <p className="home-map-empty" role="status">Registre una ubicación para mostrar su plano y medidas.</p>
-              )}
-              {ubicacionActual && dimensionesSeleccionadas && nodosDeUbicacion.length > 0 && nodosConUbicacion.length === 0 && (
-                <p className="home-map-empty" role="status">Los nodos registrados aparecerán aquí cuando tengan una posición válida en el plano.</p>
               )}
               <div className="home-node-layer" aria-label="Nodos del sitio">
                 {nodosConUbicacion.map((nodo) => {
@@ -308,7 +343,7 @@ function Home() {
                   const estadoNormalizado = nodo.estado?.toUpperCase();
                   const claseEstado = estadoClases[estadoNormalizado] || "estado-inactivo";
                   const rutaImagenNodo = nodo.image_path_nodo || nodo.image_path;
-                  const imagenNodo = rutaImagenNodo ? getAssetUrl(rutaImagenNodo) || defaultNodeImage : defaultNodeImage;
+                  const imagenNodo = DEMO_HOME ? rutaImagenNodo : rutaImagenNodo ? getAssetUrl(rutaImagenNodo) || defaultNodeImage : defaultNodeImage;
                   const left = Math.min(93, Math.max(7, (Number(nodo.largo) / dimensionesSeleccionadas[0]) * 100));
                   const top = Math.min(93, Math.max(7, (Number(nodo.ancho) / dimensionesSeleccionadas[1]) * 100));
                   return (
@@ -326,12 +361,14 @@ function Home() {
             </div>
           </Col>
           <Col xl={5}>
-            <aside className={`home-node-details monitorin-home__node-panel${nodoSeleccionado ? " has-selection" : ""}`} aria-live="polite">
+            <aside className={`home-node-details monitorin-home__node-panel${nodoSeleccionado ? " has-selection" : " is-empty"}`} aria-live="polite" aria-busy={cargandoNodo || cargandoActuadores}>
               {nodoSeleccionado ? (
                 <>
                   <div className="monitorin-home__node-heading">
                     <div className="monitorin-home__node-title">
-                      <span className="monitorin-home__node-leaf"><FiFeather aria-hidden="true" /></span>
+                      <span className="monitorin-home__node-photo">
+                        <img src={DEMO_HOME ? nodoSeleccionado.image_path_nodo : nodoSeleccionado.image_path_nodo || nodoSeleccionado.image_path ? getAssetUrl(nodoSeleccionado.image_path_nodo || nodoSeleccionado.image_path) : defaultNodeImage} alt="" aria-hidden="true" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = defaultNodeImage; }} />
+                      </span>
                       <div>
                         <span className={`estado-badge ${estadoClases[nodoSeleccionado.estado?.toUpperCase()] || "estado-inactivo"}`}>{estadoEtiquetas[nodoSeleccionado.estado?.toUpperCase()] || nodoSeleccionado.estado || "Sin estado"}</span>
                         <h2>{nodoSeleccionado.nombre}</h2>
@@ -345,8 +382,8 @@ function Home() {
                       <strong>{nodoSeleccionado.tipo_alimentacion === "CORRIENTE_DIRECTA" ? "Corriente directa" : "Batería"}</strong>
                     </div>
                     <div className="monitorin-home__telemetry-item">
-                      <span className="monitorin-home__telemetry-label"><FiBattery aria-hidden="true" /> Nivel</span>
-                      {nodoSeleccionado.tipo_alimentacion === "CORRIENTE_DIRECTA" ? <strong>Alimentación por cable</strong> : (() => {
+                      <span className="monitorin-home__telemetry-label">{nodoSeleccionado.tipo_alimentacion === "CORRIENTE_DIRECTA" ? <FiZap aria-hidden="true" /> : <FiBattery aria-hidden="true" />} {nodoSeleccionado.tipo_alimentacion === "CORRIENTE_DIRECTA" ? "Fuente" : "Nivel"}</span>
+                      {nodoSeleccionado.tipo_alimentacion === "CORRIENTE_DIRECTA" ? <strong>Directa</strong> : (() => {
                         const porcentaje = Number(nodoSeleccionado.bateria_porcentaje);
                         const porcentajeValido = nodoSeleccionado.bateria_porcentaje !== null && nodoSeleccionado.bateria_porcentaje !== undefined && nodoSeleccionado.bateria_porcentaje !== "" && Number.isFinite(porcentaje);
                         return <span className={`monitorin-home__battery${porcentajeValido && porcentaje <= 20 ? " is-low" : porcentajeValido && porcentaje <= 50 ? " is-medium" : ""}`} role="img" aria-label={`Batería: ${mostrarPorcentajeBateria(nodoSeleccionado.bateria_porcentaje)}`} title={mostrarPorcentajeBateria(nodoSeleccionado.bateria_porcentaje)}>
@@ -366,7 +403,7 @@ function Home() {
                   </section>
                   <section className="home-node-latest-readings monitorin-home__readings">
                     <div className="monitorin-home__section-title">
-                      <div><h3>Lecturas recientes</h3><p>Último valor de cada punto; los promedios generales aparecen abajo.</p></div>
+                      <div><h3>Lecturas actuales</h3><p>Último valor recibido de cada punto de este nodo.</p></div>
                       {lecturasPresentadas.length > 0 && <span className="monitorin-home__section-count">{lecturasPresentadas.length}</span>}
                     </div>
                     {cargandoNodo ? <p className="home-node-readings-status">Cargando lecturas...</p>
@@ -377,7 +414,7 @@ function Home() {
                             {React.createElement(iconoTipoDato(lectura.tipo_dato_icono, lectura.tipo_dato), { className: "monitorin-home__reading-icon", "aria-hidden": true })}
                             <div>
                               <strong>{lectura.tipo_dato}</strong>
-                              {(lectura.etiquetaPunto || lectura.fechaVisible) && <span>{lectura.etiquetaPunto && <em>{lectura.etiquetaPunto}</em>}{lectura.etiquetaPunto && lectura.fechaVisible ? " · " : ""}{lectura.fechaVisible && <time dateTime={lectura.fechaVisible}>{lectura.etiquetaFecha}: {formatearFechaHora(lectura.fechaVisible)}</time>}</span>}
+                              {(lectura.etiquetaPunto || lectura.etiquetaSensor || lectura.fechaVisible) && <span>{lectura.etiquetaPunto && <em>{lectura.etiquetaPunto}</em>}{lectura.etiquetaPunto && (lectura.etiquetaSensor || lectura.fechaVisible) ? " · " : ""}{lectura.etiquetaSensor && <em>{lectura.etiquetaSensor}</em>}{(lectura.etiquetaPunto || lectura.etiquetaSensor) && lectura.fechaVisible ? " · " : ""}{lectura.fechaVisible && <time dateTime={lectura.fechaVisible}>{lectura.etiquetaFecha}: {formatearFechaHora(lectura.fechaVisible)}</time>}</span>}
                             </div>
                             <b>{lectura.dato} <small>{lectura.unidad}</small></b>
                           </article>
@@ -397,14 +434,13 @@ function Home() {
                         </> : <p>Este nodo aún no tiene lecturas registradas.</p>}
                   </section>
 
-                  <section className="monitorin-home__actuators" aria-labelledby="home-node-actuators-title">
+                  {errorActuadores && <p className="monitorin-home__data-error" role="alert">No fue posible consultar los actuadores de este nodo.</p>}
+                  {actuadoresNodo.length > 0 && <section className="monitorin-home__actuators" aria-labelledby="home-node-actuators-title">
                     <div className="monitorin-home__section-title">
-                      <div><h3 id="home-node-actuators-title">Actuadores</h3><p>Estado de los equipos asociados a este nodo.</p></div>
-                      {actuadoresNodo.length > 0 && <span className="monitorin-home__section-count">{actuadoresNodo.length}</span>}
+                      <div><h3 id="home-node-actuators-title">Actuadores</h3></div>
+                      <span className="monitorin-home__section-count">{actuadoresNodo.length}</span>
                     </div>
-                    {cargandoActuadores ? <p className="monitorin-home__section-empty" role="status">Cargando actuadores…</p>
-                      : errorActuadores ? <p className="monitorin-home__section-empty" role="alert">{errorActuadores}</p>
-                        : actuadoresNodoVisibles.length ? <>
+                    {actuadoresNodoVisibles.length ? <>
                       {actuadoresNodoVisibles.map((actuador) => {
                         const estadoActual = String(actuador.estado || "").toUpperCase();
                         const estadoVisible = estadoActual === "OPERATIVO" && actuador.encendido !== null && actuador.encendido !== undefined
@@ -427,14 +463,18 @@ function Home() {
                           nextLabel="Más actuadores"
                         />
                       </div>}
-                        </> : <p className="monitorin-home__section-empty">Este nodo no tiene actuadores asociados.</p>}
-                  </section>
+                        </> : null}
+                  </section>}
                 </>
               ) : (
                 <div className="home-node-details-empty">
                   <span className="monitorin-home__empty-sprout" aria-hidden="true"><FiMapPin /></span>
-                  <h2>{ubicacionActual ? "Explore sus nodos" : "Su espacio de cultivo"}</h2>
-                  <p>{ubicacionActual ? "Seleccione un marcador del plano para consultar su estado y las mediciones más recientes." : "El detalle de los nodos aparecerá aquí cuando haya una ubicación disponible."}</p>
+                  <h2>{!ubicacionActual ? "Información de la ubicación" : nodosDeUbicacion.length === 0 ? "Aún no hay nodos" : "Explore sus nodos"}</h2>
+                  <p>{!ubicacionActual
+                    ? "Registre una ubicación para mostrar el plano, las medidas y sus nodos."
+                    : nodosDeUbicacion.length === 0
+                      ? "Cuando registre nodos para esta ubicación, podrá seleccionarlos en el plano y consultar sus mediciones."
+                      : "Seleccione un marcador del plano para consultar su estado y las mediciones más recientes."}</p>
                 </div>
               )}
             </aside>
@@ -446,38 +486,48 @@ function Home() {
         </div>}
       </Container>
 
-      <Container className="home-section card-component home-average-section monitorin-home__averages" aria-label="Promedios del invernadero">
+      <Container className="home-section card-component home-average-section monitorin-home__averages" aria-label="Promedios recientes por tipo de dato">
         <div className="monitorin-home__average-heading">
           <svg className="monitorin-home__average-mark" viewBox="0 0 48 48" fill="none" aria-hidden="true">
             <path d="M24 41V21m0 10C14 31 8 25 8 17c9 0 15 4 16 14Zm0-8c1-9 7-14 16-14 0 8-5 14-16 17Z" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <div><h2>Promedios del invernadero</h2>
-            <p>{ubicacionActual ? "Por tipo de dato · últimos 60 minutos" : "Elija una ubicación para consultar las condiciones del cultivo."}</p>
+          <div><h2>Promedios recientes</h2>
+            <p>{ubicacionActual ? "Por tipo de dato · esta ubicación · últimos 60 min" : "Elija una ubicación para consultar las condiciones del cultivo."}</p>
           </div>
         </div>
         {!ubicacionActual ? <p className="home-average-empty monitorin-home__average-empty" role="status">Los promedios aparecerán aquí cuando seleccione una ubicación.</p>
           : errorLecturas ? <div className="monitorin-inline-alert" role="alert"><span>{errorLecturas}</span><button type="button" onClick={() => setReintentoPromedio((intento) => intento + 1)}>Reintentar</button></div>
           : lecturas.length > 3 ? <div className="home-average-carousel monitorin-home__average-carousel">
             <button type="button" className="home-average-arrow" onClick={() => setIndicePromedios((indice) => (indice - 1 + lecturas.length) % lecturas.length)} aria-label="Ver promedios anteriores"><FiChevronLeft aria-hidden="true" /></button>
-            <div className="home-average-cards" aria-live="polite">{promediosVisibles.map((lectura) => { const IconoDato = iconoTipoDato(lectura.tipo_dato_icono, lectura.tipo_dato); return <article className="home-average-card" key={lectura.tipo_dato_id || lectura.tipo_dato}><IconoDato aria-hidden="true" /><div><h3>{lectura.tipo_dato}</h3><strong>{lectura.promedio} <small>{lectura.unidad}</small></strong></div></article>; })}</div>
+            <div className="home-average-cards" aria-live="polite">{promediosVisibles.map(tarjetaPromedio)}</div>
             <button type="button" className="home-average-arrow" onClick={() => setIndicePromedios((indice) => (indice + 1) % lecturas.length)} aria-label="Ver siguientes promedios"><FiChevronRight aria-hidden="true" /></button>
-          </div> : lecturas.length > 0 ? <div className="home-average-static-cards" aria-live="polite">{lecturas.map((lectura) => { const IconoDato = iconoTipoDato(lectura.tipo_dato_icono, lectura.tipo_dato); return <article className="home-average-card" key={lectura.tipo_dato_id || lectura.tipo_dato}><IconoDato aria-hidden="true" /><div><h3>{lectura.tipo_dato}</h3><strong>{lectura.promedio} <small>{lectura.unidad}</small></strong></div></article>; })}</div>
+          </div> : lecturas.length > 0 ? <div className="home-average-static-cards" aria-live="polite">{lecturas.map(tarjetaPromedio)}</div>
             : <p className="home-average-empty" role="status">No hay lecturas suficientes de esta ubicación durante los últimos 60 minutos para calcular promedios.</p>}
       </Container>
 
       <Container className="home-section card-component home-description-section monitorin-home__site" id="home">
         <Row className="align-items-center g-4">
-          <Col md={7} className="home-header monitorin-home__site-copy order-md-2">
-            <span className="monitorin-home__eyebrow">Sitio</span>
-            <h2>{ubicacionActual?.nombre || "Su invernadero"}</h2>
-            <p>{ubicacionActual?.descripcion || "Monitoreo ambiental para acompañar el cuidado diario del cultivo."}</p>
-            {ubicacionActual && <p className="monitorin-home__site-size"><FiMaximize2 aria-hidden="true" />
-              <span><strong>Dimensiones del sitio</strong>{dimensionesSeleccionadas ? ` · ${dimensionesSeleccionadas.map((medida) => Number(medida).toFixed(2)).join(" × ")} m` : " · Sin registrar"}</span>
-            </p>}
+          <Col md={6} className="home-header monitorin-home__site-copy order-md-2">
+            <h2>Sobre el espacio</h2>
+            <p>{ubicacionActual?.descripcion || "Sin descripción registrada para este sitio."}</p>
+            {ubicacionActual && <div className="monitorin-home__site-size">
+              <div className="monitorin-home__site-size-heading"><FiMaximize2 aria-hidden="true" /><strong>Dimensiones del sitio</strong></div>
+              {dimensionesSeleccionadas ? <div className="monitorin-home__site-dimensions">
+                {["Largo", "Ancho", "Altura"].map((etiqueta, indice) => <div className="monitorin-home__site-dimension" key={etiqueta}>
+                  <span>{etiqueta}</span><b>{Number(dimensionesSeleccionadas[indice]).toFixed(2)} <small>m</small></b>
+                </div>)}
+              </div> : <p className="monitorin-home__site-dimensions-empty">Sin registrar</p>}
+            </div>}
           </Col>
-          <Col md={5} className="order-md-1">
-            {ubicacionActual?.image_path ? <img src={getAssetUrl(ubicacionActual.image_path)} alt={`Vista de ${ubicacionActual.nombre}`} className="img-fluid invernadero-img" loading="lazy" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = siteReferencePhoto; event.currentTarget.alt = "Vista general de referencia del invernadero."; }} />
-          : <figure className="home-location-reference"><img src={siteReferencePhoto} alt="Ilustración de un invernadero entre árboles y plantas." className="img-fluid invernadero-img" loading="lazy" /><figcaption>Ilustración de referencia</figcaption></figure>}
+          <Col md={6} className="order-md-1">
+            <figure className={`home-location-reference${ubicacionActual?.image_path || ubicacionActual?.demo_image_path ? "" : " is-unavailable"}`}>
+            {(ubicacionActual?.image_path || (DEMO_HOME && ubicacionActual?.demo_image_path)) && <img src={DEMO_HOME ? ubicacionActual.image_path || ubicacionActual.demo_image_path : getAssetUrl(ubicacionActual.image_path)} alt={`Vista de ${ubicacionActual.nombre}`} className="img-fluid invernadero-img" loading="lazy" onError={(event) => { event.currentTarget.parentElement?.classList.add("is-unavailable"); event.currentTarget.remove(); }} />}
+              <div className="home-location-placeholder" role="img" aria-label="Aún no se ha agregado una imagen para este sitio">
+                <span className="home-location-placeholder__mark"><FiHelpCircle aria-hidden="true" /></span>
+                <strong>Aún no hay imagen del sitio</strong>
+                <span>Cuando agregue una fotografía, aparecerá aquí.</span>
+              </div>
+            </figure>
           </Col>
         </Row>
       </Container>

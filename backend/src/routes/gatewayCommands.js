@@ -7,13 +7,7 @@ import { parseHeartbeatGraceSeconds } from "../utils/heartbeat.js";
 import { validateGatewayCommandAck } from "../utils/gatewayCommandAck.js";
 import { validateSensorMeasurementConfig } from "../utils/sensorMeasurementValidation.js";
 import { calculateGatewayAssignmentRevision, calculateGatewayManifestRevision } from "../utils/gatewayRevisions.js";
-import { SAMPLE_INTERVAL_MAX_SECONDS, SAMPLE_INTERVAL_MIN_SECONDS, isAllowedSampleInterval } from "../utils/sampleInterval.js";
-import {
-  decryptGatewayCredential,
-  encryptGatewayCredential,
-  gatewayCredentialEncryptionKey,
-  hashGatewayCredential,
-} from "../utils/gatewayCredentials.js";
+import { ALLOWED_SAMPLE_INTERVAL_SECONDS, isAllowedSampleInterval } from "../utils/sampleInterval.js";
 
 const router = Router();
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -104,96 +98,28 @@ function comandoPublico(fila) {
   };
 }
 
-// La clave se guarda cifrada para que el administrador pueda consultarla después.
+// Registro operativo autenticado: la API key se entrega una sola vez.
 router.post("/v1/gateways", verificarToken, async (req, res) => {
   const nombre = typeof req.body.nombre === "string" ? req.body.nombre.trim() : "";
   if (!nombre || nombre.length > 120) return res.status(400).json({ error: "nombre es obligatorio (máximo 120 caracteres)" });
   const apiBaseUrl = configuredApiBaseUrl();
   if (!apiBaseUrl) return res.status(503).json({ error: "No se puede registrar el gateway hasta configurar GATEWAY_API_BASE_URL con la URL pública de la API." });
-  if (!gatewayCredentialEncryptionKey()) return res.status(503).json({ error: "No se puede registrar el gateway: falta una clave de cifrado válida para sus credenciales." });
   const locationValue = req.body.ubicacion_id;
   const locationId = locationValue === undefined || locationValue === null || locationValue === "" ? null : Number(locationValue);
   const physicalReference = req.body.referencia_fisica == null ? null : String(req.body.referencia_fisica).trim();
   if (locationId !== null && (!Number.isInteger(locationId) || locationId < 1)) return res.status(400).json({ error: "ubicacion_id debe ser un ID positivo o null" });
   if (physicalReference !== null && physicalReference.length > 255) return res.status(400).json({ error: "referencia_fisica no debe superar 255 caracteres" });
   const apiKey = randomBytes(32).toString("base64url");
-  let connection;
-  let transactionStarted = false;
   try {
-    connection = await pool.getConnection();
-    await connection.beginTransaction();
-    transactionStarted = true;
     if (locationId !== null) {
-      const [location] = await connection.query("SELECT id FROM ubicacion WHERE id=?", [locationId]);
-      if (!location.length) {
-        await connection.rollback();
-        transactionStarted = false;
-        return res.status(404).json({ error: "No existe la ubicación física indicada" });
-      }
+      const [location] = await pool.query("SELECT id FROM ubicacion WHERE id=?", [locationId]);
+      if (!location.length) return res.status(404).json({ error: "No existe la ubicación física indicada" });
     }
-    const [result] = await connection.query(
-      "INSERT INTO gateway (nombre, ubicacion_id, referencia_fisica, credential_hash, credential_ciphertext) VALUES (?, ?, ?, ?, ?)",
-      [nombre, locationId, physicalReference || null, hashGatewayCredential(apiKey), "pending"],
-    );
-    const encryptedCredential = encryptGatewayCredential(apiKey, Number(result.insertId));
-    await connection.query("UPDATE gateway SET credential_ciphertext=? WHERE id=?", [encryptedCredential, result.insertId]);
-    await connection.commit();
-    transactionStarted = false;
-    res.set("Cache-Control", "no-store, private");
+    const [result] = await pool.query("INSERT INTO gateway (nombre, ubicacion_id, referencia_fisica, credential_hash) VALUES (?, ?, ?, ?)", [nombre, locationId, physicalReference || null, createHash("sha256").update(apiKey).digest("hex")]);
     return res.status(201).json({ schema_version: 1, gateway_id: result.insertId, api_key: apiKey, api_base_url: apiBaseUrl });
   } catch (error) {
-    if (transactionStarted && connection) {
-      try { await connection.rollback(); } catch {
-        // Se conserva el error de registro como causa principal.
-      }
-    }
     console.error("No fue posible registrar el gateway:", error.message);
     return res.status(500).json({ error: "No fue posible registrar el gateway" });
-  } finally {
-    connection?.release();
-  }
-});
-
-router.get("/v1/gateways/:gateway_id/credential", verificarToken, async (req, res) => {
-  const gatewayId = Number(req.params.gateway_id);
-  if (!Number.isInteger(gatewayId) || gatewayId < 1) return res.status(400).json({ error: "gateway_id inválido" });
-  if (!gatewayCredentialEncryptionKey()) return res.status(503).json({ error: "No se puede consultar la clave: falta una clave de cifrado válida." });
-  try {
-    const [rows] = await pool.query("SELECT id, credential_ciphertext FROM gateway WHERE id=?", [gatewayId]);
-    if (!rows.length) return res.status(404).json({ error: "Gateway no encontrado" });
-    if (!rows[0].credential_ciphertext || rows[0].credential_ciphertext === "pending") {
-      return res.status(409).json({
-        error: "Esta clave se creó antes de habilitar su recuperación. Renueve la clave para poder consultarla después.",
-        credential_recoverable: false,
-      });
-    }
-    const apiKey = decryptGatewayCredential(rows[0].credential_ciphertext, gatewayId);
-    console.info("Clave de gateway consultada por administrador", { gateway_id: gatewayId, usuario: req.usuario?.usuario || "desconocido" });
-    res.set("Cache-Control", "no-store, private");
-    return res.json({ schema_version: 1, gateway_id: gatewayId, api_key: apiKey });
-  } catch (error) {
-    console.error("No fue posible consultar la clave del gateway:", error.message);
-    return res.status(500).json({ error: "No fue posible descifrar la clave del gateway" });
-  }
-});
-
-router.post("/v1/gateways/:gateway_id/credential/rotate", verificarToken, async (req, res) => {
-  const gatewayId = Number(req.params.gateway_id);
-  if (!Number.isInteger(gatewayId) || gatewayId < 1) return res.status(400).json({ error: "gateway_id inválido" });
-  if (!gatewayCredentialEncryptionKey()) return res.status(503).json({ error: "No se puede renovar la clave: falta una clave de cifrado válida." });
-  const apiKey = randomBytes(32).toString("base64url");
-  try {
-    const [result] = await pool.query(
-      "UPDATE gateway SET credential_hash=?, credential_ciphertext=? WHERE id=?",
-      [hashGatewayCredential(apiKey), encryptGatewayCredential(apiKey, gatewayId), gatewayId],
-    );
-    if (!result.affectedRows) return res.status(404).json({ error: "Gateway no encontrado" });
-    console.info("Clave de gateway renovada por administrador", { gateway_id: gatewayId, usuario: req.usuario?.usuario || "desconocido" });
-    res.set("Cache-Control", "no-store, private");
-    return res.json({ schema_version: 1, gateway_id: gatewayId, api_key: apiKey, rotated: true });
-  } catch (error) {
-    console.error("No fue posible renovar la clave del gateway:", error.message);
-    return res.status(500).json({ error: "No fue posible renovar la clave del gateway" });
   }
 });
 
@@ -282,7 +208,6 @@ router.get("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
   try {
     const [rows] = await pool.query(`SELECT a.id AS asignacion_id,a.gateway_id,a.dispositivo_id AS nodo_id,
       a.firmware_node_id,a.mac_address,a.vigente_desde,a.vigente_hasta,a.activo,d.nombre,d.estado,d.management_poll_interval_seconds,
-      d.intervalo_lectura_segundos,
       p.manifest_revision_applied,p.assignment_revision_applied
       FROM gateway_node_assignment a JOIN dispositivo d ON d.id=a.dispositivo_id
       LEFT JOIN gateway_node_presence p ON p.gateway_id=a.gateway_id AND p.firmware_node_id=a.firmware_node_id
@@ -294,7 +219,6 @@ router.get("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
       const active = Boolean(Number(row.activo));
       const hasApplied = Boolean(row.manifest_revision_applied && row.assignment_revision_applied);
       return { ...row,
-        sample_interval_s: row.intervalo_lectura_segundos == null ? null : Number(row.intervalo_lectura_segundos),
         manifest_revision_desired: active ? desiredManifestRevision : null,
         assignment_revision_desired: active ? desiredAssignmentRevision : null,
         manifest_sync_status: !active ? "REVOKED" : !hasApplied ? "UNKNOWN"
@@ -362,19 +286,14 @@ router.put("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
   const firmwareNodeId = Number(req.body.firmware_node_id);
   const mac = leerMac(req.body.mac_address);
   const pollInterval = Number(req.body.management_poll_interval_seconds ?? 600);
-  const hasSampleInterval = Object.hasOwn(req.body ?? {}, "sample_interval_s");
-  const sampleInterval = hasSampleInterval ? Number(req.body.sample_interval_s) : null;
   if (!Number.isInteger(gatewayId) || gatewayId < 1 || !Number.isInteger(nodeId) || nodeId < 1 || !Number.isInteger(firmwareNodeId) || firmwareNodeId < 1 || firmwareNodeId > 4294967295 || !mac || !Number.isInteger(pollInterval) || pollInterval < 60 || pollInterval > 86400) {
     return res.status(400).json({ error: "gateway_id, nodo_id SQL, firmware_node_id uint32 positivo, mac_address y management_poll_interval_seconds (60-86400) son obligatorios/válidos" });
-  }
-  if (hasSampleInterval && !isAllowedSampleInterval(sampleInterval)) {
-    return res.status(400).json({ error: `sample_interval_s debe ser un entero entre ${SAMPLE_INTERVAL_MIN_SECONDS} y ${SAMPLE_INTERVAL_MAX_SECONDS} segundos` });
   }
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
     const [gateway] = await connection.query("SELECT id FROM gateway WHERE id=? AND activo=1 FOR UPDATE", [gatewayId]);
-    const [node] = await connection.query("SELECT id,firmware_node_id,mac_address,intervalo_lectura_segundos FROM dispositivo WHERE id=? FOR UPDATE", [nodeId]);
+    const [node] = await connection.query("SELECT id,firmware_node_id,mac_address FROM dispositivo WHERE id=? FOR UPDATE", [nodeId]);
     if (!gateway.length || !node.length) { await connection.rollback(); return res.status(404).json({ error: "No se encontró el gateway o nodo indicado" }); }
     if (Number(node[0].firmware_node_id) !== firmwareNodeId || node[0].mac_address !== mac) {
       await connection.rollback();
@@ -392,12 +311,10 @@ router.put("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
         await connection.rollback();
         return res.status(409).json({ error: "El nodo ya tiene una identidad de firmware y MAC activas. Revoque primero la asignación vigente para cambiar la placa o la MAC." });
       }
-      await connection.query("UPDATE dispositivo SET management_poll_interval_seconds=?, intervalo_lectura_segundos=COALESCE(?,intervalo_lectura_segundos) WHERE id=?", [pollInterval, sampleInterval, nodeId]);
+      await connection.query("UPDATE dispositivo SET management_poll_interval_seconds=? WHERE id=?", [pollInterval, nodeId]);
       await connection.commit();
       return res.status(200).json({ schema_version: 1, asignacion_id: current.id, gateway_id: gatewayId,
-        nodo_id: nodeId, firmware_node_id: firmwareNodeId, mac_address: mac,
-        sample_interval_s: hasSampleInterval ? sampleInterval : (node[0].intervalo_lectura_segundos == null ? null : Number(node[0].intervalo_lectura_segundos)),
-        unchanged_identity: true });
+        nodo_id: nodeId, firmware_node_id: firmwareNodeId, mac_address: mac, unchanged_identity: true });
     }
     const [firmwareOwner] = await connection.query(`SELECT dispositivo_id,gateway_id FROM gateway_node_assignment
       WHERE firmware_node_id=? AND activo=1 AND dispositivo_id<>? LIMIT 1 FOR UPDATE`, [firmwareNodeId,nodeId]);
@@ -409,13 +326,11 @@ router.put("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
       return res.status(409).json({ error: `El gateway admite como máximo ${GATEWAY_MAX_NODE_ASSIGNMENTS} nodos con el firmware actual`, max_nodos: GATEWAY_MAX_NODE_ASSIGNMENTS });
     }
     await connection.query("UPDATE gateway_node_assignment SET activo=0, vigente_hasta=NOW() WHERE dispositivo_id=? AND activo=1", [nodeId]);
-    await connection.query("UPDATE dispositivo SET management_poll_interval_seconds=?, intervalo_lectura_segundos=COALESCE(?,intervalo_lectura_segundos) WHERE id=?", [pollInterval, sampleInterval, nodeId]);
+    await connection.query("UPDATE dispositivo SET management_poll_interval_seconds=? WHERE id=?", [pollInterval, nodeId]);
     const [result] = await connection.query(`INSERT INTO gateway_node_assignment
       (gateway_id, dispositivo_id, firmware_node_id, mac_address) VALUES (?, ?, ?, ?)` , [gatewayId, nodeId, firmwareNodeId, mac]);
     await connection.commit();
-    return res.status(201).json({ schema_version: 1, asignacion_id: result.insertId, gateway_id: gatewayId,
-      nodo_id: nodeId, firmware_node_id: firmwareNodeId, mac_address: mac,
-      sample_interval_s: hasSampleInterval ? sampleInterval : (node[0].intervalo_lectura_segundos == null ? null : Number(node[0].intervalo_lectura_segundos)) });
+    return res.status(201).json({ schema_version: 1, asignacion_id: result.insertId, gateway_id: gatewayId, nodo_id: nodeId, firmware_node_id: firmwareNodeId, mac_address: mac });
   } catch (error) {
     await connection.rollback();
     if (error.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "La MAC o el ID de firmware ya tienen una asignación vigente" });
@@ -591,14 +506,7 @@ router.get("/v1/manifest", verificarGateway, async (req, res) => {
     }
     for (const node of nodes) {
       if (!isAllowedSampleInterval(Number(node.intervalo_lectura_segundos))) {
-        const missing = node.intervalo_lectura_segundos == null;
-        return res.status(409).json({
-          error: missing
-            ? `Falta configurar el intervalo de lectura del nodo. Defina un entero entre ${SAMPLE_INTERVAL_MIN_SECONDS} y ${SAMPLE_INTERVAL_MAX_SECONDS} segundos en Configuración → Gateways.`
-            : `El intervalo de lectura debe ser un entero entre ${SAMPLE_INTERVAL_MIN_SECONDS} y ${SAMPLE_INTERVAL_MAX_SECONDS} segundos.`,
-          nodo_id: Number(node.nodo_id), sample_interval_s: node.intervalo_lectura_segundos,
-          minimum_sample_interval_s: SAMPLE_INTERVAL_MIN_SECONDS, maximum_sample_interval_s: SAMPLE_INTERVAL_MAX_SECONDS,
-        });
+        return res.status(409).json({ error: `El nodo tiene una cadencia de muestreo no compatible; configure uno de estos valores: ${ALLOWED_SAMPLE_INTERVAL_SECONDS.join(", ")} segundos`, nodo_id: Number(node.nodo_id), sample_interval_s: node.intervalo_lectura_segundos });
       }
       node.sample_interval_s = Number(node.intervalo_lectura_segundos);
       const [sensors] = await pool.query(`SELECT s.id AS sensor_id, ns.sensor_firmware_id, ns.canal,
@@ -776,7 +684,7 @@ router.post(["/commands", "/v1/commands"], verificarToken, async (req, res) => {
     return res.status(400).json({ error: "El contenido del comando debe ser un objeto de hasta 8 KB" });
   }
   if (tipo === "CONFIGURAR_NODO" && !isAllowedSampleInterval(payload.sample_interval_s)) {
-    return res.status(400).json({ error: `payload.sample_interval_s debe ser un entero entre ${SAMPLE_INTERVAL_MIN_SECONDS} y ${SAMPLE_INTERVAL_MAX_SECONDS} segundos` });
+    return res.status(400).json({ error: `payload.sample_interval_s debe ser uno de: ${ALLOWED_SAMPLE_INTERVAL_SECONDS.join(", ")} segundos` });
   }
   if (!UUID_PATTERN.test(solicitudId)) {
     return res.status(400).json({ error: "idempotency_key debe ser un UUID" });

@@ -136,6 +136,23 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.location-image-clear {
+  display: inline-flex;
+  min-height: 2.35rem;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid color-mix(in srgb, #a34237 48%, var(--theme-border));
+  border-radius: 0.55rem;
+  color: color-mix(in srgb, #a34237 78%, var(--theme-text));
+  background: var(--theme-surface);
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.location-image-clear:hover { color: #fff; border-color: #a34237; background: #a34237; }
 .location-image-help { margin: 0.55rem 0 0; color: var(--theme-muted); font-size: 0.8rem; line-height: 1.45; }
 .location-image-preview,
 .location-image-empty {
@@ -262,6 +279,38 @@
 .catalogo-dato-meta { display: flex; min-width: 0; align-items: center; gap: 0.5rem; }
 .admin-record-id { display: inline-block; color: #71847a; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
 .catalogo-dato-row .single-display-buttons { display: inline-flex; flex: 0 0 auto; align-items: center; justify-self: end; gap: 0.45rem; }
+
+.catalogo-dato-empty {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 5rem;
+  margin: 0;
+  padding: 1rem 1.15rem;
+  border: 1px dashed var(--ui-border-strong, #759780);
+  border-radius: 1rem 1.35rem 1rem 1.25rem;
+  background: color-mix(in srgb, var(--ui-surface-raised, #f4f8f4) 82%, var(--ui-primary, #23734e) 8%);
+  color: var(--ui-muted, #68776d);
+  font-size: 0.88rem;
+}
+.catalogo-dato-empty__icon {
+  display: grid;
+  width: 2.55rem;
+  height: 2.55rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50% 44% 52% 46%;
+  background: color-mix(in srgb, var(--ui-primary, #23734e) 14%, transparent);
+  color: var(--ui-primary, #23734e);
+}
+.catalogo-dato-empty__icon svg { width: 1.15rem; height: 1.15rem; }
+.catalogo-dato-empty strong { display: block; color: var(--ui-text, #243b2d); font-size: 0.95rem; }
+.catalogo-dato-empty p { margin: 0.18rem 0 0; color: var(--ui-muted, #68776d); line-height: 1.45; }
+
+@media (max-width: 575px) {
+  .catalogo-dato-empty { align-items: flex-start; padding: 0.85rem; }
+}
 
 .catalogo-dato-unidad {
   flex: 0 0 auto;
@@ -390,7 +439,7 @@
 .zone-map-interior {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2;
   pointer-events: none;
 }
 

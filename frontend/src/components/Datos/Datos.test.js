@@ -12,7 +12,10 @@ function respuestaJson(datos) {
 function prepararApi() {
   jest.spyOn(global, "fetch").mockImplementation((url) => {
     const ruta = String(url);
-    if (ruta.includes("/api/dispositivos")) return Promise.resolve(respuestaJson([{ id: 1, nombre: "Nodo 1", zona_id: 1 }]));
+    if (ruta.includes("/api/dispositivos")) return Promise.resolve(respuestaJson([
+      { id: 1, nombre: "Nodo 1", zona_id: 1 },
+      { id: 2, nombre: "Nodo 2", zona_id: 1 },
+    ]));
     if (ruta.includes("/api/catalogos/tipos-dato")) return Promise.resolve(respuestaJson([{ id: 1, nombre: "Temperatura" }]));
     if (ruta.includes("/api/catalogos/zonas")) return Promise.resolve(respuestaJson([{ id: 1, zona: "Zona 1", ubicacion_id: 1 }]));
     if (ruta.includes("/api/lecturas")) return Promise.resolve(respuestaJson({ datos: [], total_paginas: 1, total: 0 }));
@@ -67,14 +70,14 @@ describe("botón para restablecer filtros del historial", () => {
 
   test("mantiene el botón visible si se filtra por nodo y después de restaurarlo", async () => {
     render(<Datos />);
-    const nodo = await screen.findByLabelText("Nodo");
-
-    fireEvent.change(nodo, { target: { value: "1" } });
+    const nodo = await screen.findByRole("button", { name: "Nodo: Todos los nodos" });
+    fireEvent.click(nodo);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Nodo 1" }));
     expect(await screen.findByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Limpiar filtros" }));
 
     await waitFor(() => expect(screen.queryByRole("button", { name: "Limpiar filtros" })).not.toBeInTheDocument());
-    expect(nodo).toHaveValue("");
+    expect(await screen.findByRole("button", { name: "Nodo: Todos los nodos" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: /Fecha y hora inicial/ })).toHaveValue("");
     expect(screen.getByRole("textbox", { name: /Fecha y hora final/ })).toHaveValue("");
   });

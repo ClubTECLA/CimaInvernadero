@@ -34,11 +34,14 @@ describe("fetchAuth", () => {
   });
 
   test("closes the visible session when the server says the token expired", async () => {
-    localStorage.setItem("token", "token-de-prueba");
-    jest.spyOn(global, "fetch").mockResolvedValue({ status: 401, ok: false });
+    const payload = window.btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }));
+    localStorage.setItem("token", `header.${payload}.signature`);
+    jest.spyOn(global, "fetch")
+      .mockResolvedValueOnce({ status: 200, ok: true, json: async () => ({ valid: true }) })
+      .mockResolvedValueOnce({ status: 401, ok: false });
     render(<AuthProvider><SessionStatus /></AuthProvider>);
 
-    expect(screen.getByText("Sesión activa")).toBeInTheDocument();
+    expect(await screen.findByText("Sesión activa")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Actualizar sesión" }));
 
     expect(await screen.findByText("Sesión cerrada")).toBeInTheDocument();

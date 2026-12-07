@@ -111,8 +111,9 @@ router.delete("/dispositivos", verificarToken, async (req, res) => {
         (SELECT COUNT(*) FROM dispositivo WHERE image_path = ?) +
         (SELECT COUNT(*) FROM tipo_dispositivo WHERE image_path = ?) +
         (SELECT COUNT(*) FROM ubicacion WHERE image_path = ?) +
+        (SELECT COUNT(*) FROM ubicacion WHERE map_image_path = ?) +
         (SELECT COUNT(*) FROM zona WHERE image_path = ?) AS total`,
-      [image_path, image_path, image_path, image_path],
+      [image_path, image_path, image_path, image_path, image_path],
     );
     if (Number(referencias[0].total) > 0) {
       return res.status(409).json({ error: "La imagen todavía está asignada" });

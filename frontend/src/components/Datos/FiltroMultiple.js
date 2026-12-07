@@ -64,7 +64,7 @@ function FiltroMultiple({ id, etiqueta, opciones, seleccionados, onChange, etiqu
     const valorUnico = opciones[0]?.nombre || "Sin opciones disponibles";
     return (
       <div className="filter-multiple filter-multiple-single">
-        <label id={`${id}-label`}>{etiqueta}</label>
+        <label id={`${id}-label`} htmlFor={`${id}-unico`}>{etiqueta}</label>
         <button
           id={`${id}-unico`}
           className="filter-multiple-trigger filter-multiple-trigger-disabled"
@@ -78,10 +78,15 @@ function FiltroMultiple({ id, etiqueta, opciones, seleccionados, onChange, etiqu
     );
   }
 
+  function nombreVisible(opcion) {
+    const nombre = String(opcion.nombre ?? "").trim();
+    return etiqueta === "Zona" && /^\d+$/.test(nombre) ? `Zona ${nombre}` : nombre;
+  }
+
   const textoSeleccion = todos
     ? "Todos"
     : seleccionadosValidos.length === 1
-      ? opciones.find((opcion) => String(opcion.id) === seleccionadosValidos[0])?.nombre || etiquetaTodos
+      ? nombreVisible(opciones.find((opcion) => String(opcion.id) === seleccionadosValidos[0]) || {}) || etiquetaTodos
       : `${seleccionadosValidos.length} seleccionados`;
 
   function alternarOpcion(idOpcion, marcada) {
@@ -118,7 +123,7 @@ function FiltroMultiple({ id, etiqueta, opciones, seleccionados, onChange, etiqu
               disabled={esUltimaSeleccion}
               onChange={(event) => alternarOpcion(opcion.id, event.target.checked)}
             />
-            <span>{opcion.nombre}</span>
+            <span>{nombreVisible(opcion)}</span>
           </label>
         );
       })}

@@ -1,4 +1,5 @@
 import { API_URL } from "./api";
+import { parsearFechaHora } from "./fechaHora";
 import { fetchAuth } from "./fetchAuth";
 
 let comandoEnCurso = false;
@@ -46,7 +47,7 @@ export async function enviarComandoAlGateway({ nodoId, tipo, payload, timeoutSec
   });
   const comando = await leerJson(crear);
   guardarEstadoComando(comando);
-  const expiraEn = new Date(comando.vence_at).getTime();
+  const expiraEn = parsearFechaHora(comando.vence_at)?.getTime() ?? NaN;
   const publicar = (estado) => {
     guardarEstadoComando(estado);
     onPending?.({

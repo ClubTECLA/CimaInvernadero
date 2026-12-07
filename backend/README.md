@@ -17,4 +17,4 @@ npm test
 - [Contrato de comunicación con gateways](../docs/API_GATEWAY_V1.md)
 - [Contexto y funciones de la aplicación](../docs/CONTEXTO_APLICACION.md)
 
-Las claves de administrador y de gateway se configuran mediante variables de entorno. No se deben guardar credenciales reales en el repositorio. Las claves de gateway se guardan como hash para autenticar y cifradas para que administradores puedan consultarlas; use `GATEWAY_CREDENTIAL_ENCRYPTION_KEY` fija en Railway, o conserve `JWT_SECRET` estable si usa la derivación automática.
+Las claves de administrador y de gateway se configuran mediante variables de entorno. No se deben guardar credenciales reales en el repositorio.

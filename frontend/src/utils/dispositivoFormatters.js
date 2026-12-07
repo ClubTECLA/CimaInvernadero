@@ -1,3 +1,5 @@
+import { parsearFechaHora } from "./fechaHora";
+
 export const estadoClases = {
   OPERATIVO: "estado-operativo",
   INACTIVO: "estado-inactivo",
@@ -48,7 +50,11 @@ export function mostrarIntervaloLectura(segundos) {
   }
 
   const valor = Number(segundos);
-  if (!Number.isFinite(valor)) return "Sin dato";
+  if (!Number.isFinite(valor) || valor <= 0) return "Sin dato";
+  if (valor < 60) {
+    const segundosRedondeados = Math.round(valor);
+    return `${segundosRedondeados} ${segundosRedondeados === 1 ? "segundo" : "segundos"}`;
+  }
   const minutosTotales = Math.max(1, Math.round(valor / 60));
   if (minutosTotales < 60) {
     return `${minutosTotales} ${minutosTotales === 1 ? "minuto" : "minutos"}`;
@@ -71,5 +77,6 @@ export function mostrarIntervaloConfigurado(dispositivo) {
 
 export function mostrarFecha(valor) {
   if (!valor) return "Sin comunicación";
-  return new Date(valor).toLocaleString("es-MX");
+  const fecha = parsearFechaHora(valor);
+  return fecha ? fecha.toLocaleString("es-MX", { timeZone: "America/Tijuana" }) : "Sin comunicación";
 }
