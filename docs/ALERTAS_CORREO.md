@@ -14,12 +14,18 @@
 
 ## Correo
 
-El backend envía el correo; el firmware ESP32 no conserva credenciales SMTP ni conoce destinatarios. Para Gmail, crear una cuenta real dedicada, habilitar verificación en dos pasos y usar una contraseña de aplicación. No utilizar una dirección inventada que no exista.
+El backend envía el correo; el firmware ESP32 no conserva credenciales ni conoce destinatarios. Para usar una cuenta Gmail personal desde Railway, se usa Gmail API por HTTPS con el alcance exclusivo `gmail.send`. Gmail SMTP no funciona en los planes Free, Trial y Hobby de Railway porque bloquean la salida SMTP; SMTP queda disponible para instalaciones locales y planes Railway Pro.
 
-Configurar las variables únicamente en el entorno del backend. Para la instalación con Docker Compose, se leen desde el `.env` de la raíz y Compose las entrega al servicio `backend`; Railway requiere agregarlas en las variables del servicio backend. No guardar credenciales en el frontend ni en el repositorio. Si `RESEND_API_KEY` está presente, se usa Resend sobre HTTPS y tiene prioridad sobre SMTP; una configuración Resend incompleta no cae silenciosamente a SMTP.
+Configurar las variables únicamente en el entorno del backend. Para Docker Compose, se leen desde el `.env` de la raíz y se entregan al servicio `backend`; en Railway se agregan en las variables de ese servicio. No guardar credenciales en el frontend ni en el repositorio. El proveedor elegido explícitamente en `EMAIL_PROVIDER` no cae a otro transporte si su configuración está incompleta. Si no se define, se conserva la selección anterior para no interrumpir instalaciones existentes.
 
 | Variable | Ejemplo o uso |
 | --- | --- |
+| `EMAIL_PROVIDER` | `gmail` para Gmail API, `resend` para Resend, `smtp` para SMTP; vacío conserva compatibilidad con instalaciones anteriores |
+| `GMAIL_OAUTH_CLIENT_ID` | Identificador del cliente OAuth de Google Cloud |
+| `GMAIL_OAUTH_CLIENT_SECRET` | Secreto del cliente OAuth; secreto del backend |
+| `GMAIL_OAUTH_REFRESH_TOKEN` | Token de actualización OAuth con alcance `gmail.send`; secreto del backend |
+| `GMAIL_FROM` | Dirección de la misma cuenta Gmail que autorizó la API |
+| `GMAIL_FROM_NAME` | Nombre visible; predeterminado `Monitorin` |
 | `SMTP_HOST` | `smtp.gmail.com` |
 | `SMTP_PORT` | `587` (STARTTLS) o `465` (TLS directo) |
 | `SMTP_SECURE` | `false` en 587; `true` en 465 |
@@ -27,13 +33,17 @@ Configurar las variables únicamente en el entorno del backend. Para la instalac
 | `SMTP_PASSWORD` | Contraseña de aplicación; secreto del entorno |
 | `SMTP_FROM` | Dirección real autorizada como remitente (por defecto usa `SMTP_USER`) |
 | `SMTP_FROM_NAME` | Nombre visible opcional, por ejemplo `Monitorin` |
-| `RESEND_API_KEY` | Secreto de API de Resend; activa el transporte HTTPS y tiene prioridad sobre SMTP |
+| `RESEND_API_KEY` | Secreto de API de Resend; se usa con `EMAIL_PROVIDER=resend` |
 | `RESEND_FROM` | Remitente autorizado en un dominio verificado de Resend, por ejemplo `Monitorin <alertas@dominio-verificado.mx>` |
 | `ALERTS_POLL_INTERVAL_MS` | Opcional; predeterminado 60000, mínimo 15000 y máximo 300000 |
 
-La plantilla `.env.example` deja preparados SMTP y Resend; los secretos quedan vacíos. SMTP usa `SMTP_FROM` o `SMTP_USER` como remitente. Para Resend, el remitente debe pertenecer a un dominio verificado en esa cuenta. El remitente de prueba `onboarding@resend.dev` sirve para validar la integración con el destinatario permitido por Resend, pero no para enviar alertas arbitrarias a los destinatarios guardados por Monitorin. Los perfiles Compose de producción, desarrollo y Raspberry Pi pasan ambas configuraciones al backend.
+La plantilla `.env.example` deja seleccionado Gmail API y las credenciales vacías. Para preparar OAuth: crea un proyecto en Google Cloud, habilita Gmail API y configura Google Auth Platform. Crea credenciales OAuth y usa el OAuth Playground con opción de credenciales propias para autorizar únicamente `https://www.googleapis.com/auth/gmail.send`; el redirect URI del cliente debe coincidir con el que muestra Playground. Solicita acceso offline y copia el refresh token resultante directamente a la variable privada `GMAIL_OAUTH_REFRESH_TOKEN` en el backend. Nunca pegues credenciales en el frontend, repositorio o chat. El remitente debe ser esa misma cuenta Gmail.
 
-El plan gratuito de Resend permite hasta 3,000 correos por mes, con límite de 100 al día. Railway bloquea SMTP saliente en sus planes Free, Trial y Hobby; en esos entornos debe usarse la API HTTPS de Resend u otro proveedor compatible. Los límites y requisitos pueden cambiar; consulte la [página de precios de Resend](https://resend.com/pricing) y la [documentación de correo saliente de Railway](https://docs.railway.com/networking/outbound-networking#email-delivery).
+En Google Auth Platform, usa modo **Personal** si está disponible para una aplicación de uso personal. Si el proyecto usa audiencia externa en estado **Testing**, los refresh tokens con permisos de Gmail expiran a los 7 días ([regla de Google](https://developers.google.com/identity/protocols/oauth2#expiration)). Para operación continua, configura la app en el modo apropiado y revisa si Google requiere verificación para el uso previsto. El permiso `gmail.send` solo autoriza enviar mensajes desde la cuenta, no leer su bandeja.
+
+Las variables `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET`, `GMAIL_OAUTH_REFRESH_TOKEN`, `GMAIL_FROM` y `EMAIL_PROVIDER=gmail` deben estar configuradas juntas. El perfil Compose principal pasa esta configuración al backend. Los secretos vacíos dejan el correo como no configurado, con un error visible al enviar la prueba.
+
+Para seguir usando Resend, `EMAIL_PROVIDER=resend` y un dominio remitente verificado siguen siendo necesarios para enviar a destinatarios arbitrarios. La Gmail API usa HTTPS y sí puede salir desde Railway Trial; la cuenta de Google mantiene sus propios límites de envío. Consulte la [configuración de Gmail API](https://developers.google.com/workspace/gmail/api/auth/scopes), [dominios verificados de Resend](https://resend.com/docs/dashboard/domains/introduction) y [restricciones SMTP de Railway](https://docs.railway.com/networking/outbound-networking#email-delivery).
 
 La detección de comunicación y la alerta usan el intervalo de lectura de cada nodo: al completar dos ciclos sin reporte se marca “Sin respuesta reciente”. Por ejemplo, un nodo configurado cada 30 minutos vence a los 60 minutos. El intervalo de consulta de gestión no cambia este plazo.
 
