@@ -301,15 +301,20 @@ router.put("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
   const firmwareNodeId = Number(req.body.firmware_node_id);
   const mac = leerMac(req.body.mac_address);
   const pollInterval = Number(req.body.management_poll_interval_seconds ?? 600);
-  if (!Number.isInteger(gatewayId) || gatewayId < 1 || !Number.isInteger(nodeId) || nodeId < 1 || !Number.isInteger(firmwareNodeId) || firmwareNodeId < 1 || firmwareNodeId > 4294967295 || !mac || !Number.isInteger(pollInterval) || pollInterval < 60 || pollInterval > 86400) {
-    return res.status(400).json({ error: "gateway_id, nodo_id SQL, firmware_node_id uint32 positivo, mac_address y management_poll_interval_seconds (60-86400) son obligatorios/válidos" });
+  const requestedSampleInterval = req.body.sample_interval_s ?? req.body.intervalo_lectura_segundos;
+  const parsedSampleInterval = requestedSampleInterval == null ? null : Number(requestedSampleInterval);
+  if (!Number.isInteger(gatewayId) || gatewayId < 1 || !Number.isInteger(nodeId) || nodeId < 1 || !Number.isInteger(firmwareNodeId) || firmwareNodeId < 1 || firmwareNodeId > 4294967295 || !mac || !Number.isInteger(pollInterval) || pollInterval < 60 || pollInterval > 86400 ||
+      (parsedSampleInterval !== null && !isAllowedSampleInterval(parsedSampleInterval))) {
+    return res.status(400).json({ error: `gateway_id, nodo_id SQL, firmware_node_id uint32 positivo, mac_address, management_poll_interval_seconds (60-86400) y sample_interval_s (${describeSampleIntervalRange()}) deben ser válidos` });
   }
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
     const [gateway] = await connection.query("SELECT id FROM gateway WHERE id=? AND activo=1 FOR UPDATE", [gatewayId]);
-    const [node] = await connection.query("SELECT id,firmware_node_id,mac_address FROM dispositivo WHERE id=? FOR UPDATE", [nodeId]);
+    const [node] = await connection.query("SELECT id,firmware_node_id,mac_address,intervalo_lectura_segundos FROM dispositivo WHERE id=? FOR UPDATE", [nodeId]);
     if (!gateway.length || !node.length) { await connection.rollback(); return res.status(404).json({ error: "No se encontró el gateway o nodo indicado" }); }
+    const storedSampleInterval = Number(node[0].intervalo_lectura_segundos);
+    const sampleInterval = parsedSampleInterval ?? (isAllowedSampleInterval(storedSampleInterval) ? storedSampleInterval : 600);
     if (Number(node[0].firmware_node_id) !== firmwareNodeId || node[0].mac_address !== mac) {
       await connection.rollback();
       return res.status(409).json({ error: "El ID de placa y la MAC deben coincidir con los datos guardados en la ficha del nodo. Revise esa ficha antes de vincular." });
@@ -326,10 +331,10 @@ router.put("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
         await connection.rollback();
         return res.status(409).json({ error: "El nodo ya tiene una identidad de firmware y MAC activas. Revoque primero la asignación vigente para cambiar la placa o la MAC." });
       }
-      await connection.query("UPDATE dispositivo SET management_poll_interval_seconds=? WHERE id=?", [pollInterval, nodeId]);
+      await connection.query("UPDATE dispositivo SET intervalo_lectura_segundos=?,management_poll_interval_seconds=? WHERE id=?", [sampleInterval, pollInterval, nodeId]);
       await connection.commit();
       return res.status(200).json({ schema_version: 1, asignacion_id: current.id, gateway_id: gatewayId,
-        nodo_id: nodeId, firmware_node_id: firmwareNodeId, mac_address: mac, unchanged_identity: true });
+        nodo_id: nodeId, firmware_node_id: firmwareNodeId, mac_address: mac, sample_interval_s: sampleInterval, unchanged_identity: true });
     }
     const [firmwareOwner] = await connection.query(`SELECT dispositivo_id,gateway_id FROM gateway_node_assignment
       WHERE firmware_node_id=? AND activo=1 AND dispositivo_id<>? LIMIT 1 FOR UPDATE`, [firmwareNodeId,nodeId]);
@@ -341,11 +346,11 @@ router.put("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
       return res.status(409).json({ error: `El gateway admite como máximo ${GATEWAY_MAX_NODE_ASSIGNMENTS} nodos con el firmware actual`, max_nodos: GATEWAY_MAX_NODE_ASSIGNMENTS });
     }
     await connection.query("UPDATE gateway_node_assignment SET activo=0, vigente_hasta=NOW() WHERE dispositivo_id=? AND activo=1", [nodeId]);
-    await connection.query("UPDATE dispositivo SET management_poll_interval_seconds=? WHERE id=?", [pollInterval, nodeId]);
+    await connection.query("UPDATE dispositivo SET intervalo_lectura_segundos=?,management_poll_interval_seconds=? WHERE id=?", [sampleInterval, pollInterval, nodeId]);
     const [result] = await connection.query(`INSERT INTO gateway_node_assignment
       (gateway_id, dispositivo_id, firmware_node_id, mac_address) VALUES (?, ?, ?, ?)` , [gatewayId, nodeId, firmwareNodeId, mac]);
     await connection.commit();
-    return res.status(201).json({ schema_version: 1, asignacion_id: result.insertId, gateway_id: gatewayId, nodo_id: nodeId, firmware_node_id: firmwareNodeId, mac_address: mac });
+    return res.status(201).json({ schema_version: 1, asignacion_id: result.insertId, gateway_id: gatewayId, nodo_id: nodeId, firmware_node_id: firmwareNodeId, mac_address: mac, sample_interval_s: sampleInterval });
   } catch (error) {
     await connection.rollback();
     if (error.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "La MAC o el ID de firmware ya tienen una asignación vigente" });
