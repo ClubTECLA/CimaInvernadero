@@ -497,8 +497,8 @@
   .configuration-heading { padding: .65rem .8rem .85rem; }
   .configuration-heading h1 { font-size: clamp(1.9rem, 8vw, 2.35rem); }
   .configuration-heading p { font-size: .9rem; }
-  .configuration-tabs { width: calc(100% - 1rem); margin-top: .55rem; }
-  .configuration-tabs button { min-height: 2.6rem; padding: .55rem .72rem; font-size: .81rem; }
+  .configuration-tabs { width: calc(100% - 1rem); margin-top: .55rem; flex-wrap: wrap; }
+  .configuration-tabs button { min-width: 0; max-width: 100%; min-height: 2.6rem; padding: .55rem .72rem; font-size: .81rem; white-space: normal; }
   .catalogos-section.container { padding: .55rem .5rem 1rem; }
   .catalogos-section .single-display.card-component { padding: .8rem; }
   .catalogos-section .catalogos-location-toolbar { flex-wrap: wrap; }

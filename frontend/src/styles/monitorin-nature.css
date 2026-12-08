@@ -2236,13 +2236,14 @@ main.monitorin-home.monitorin-home--demo .home-plan-row > .col-xl-5 { display: f
 @media (max-width: 767px) {
   .monitorin-history__records .reading-mobile-sort {
     display: grid;
-    grid-template-columns: auto minmax(8rem, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: .45rem;
     margin: .1rem 0 .7rem;
     color: var(--ui-muted);
     font: 600 .78rem/1.2 Arial, "Helvetica Neue", sans-serif;
   }
+  .monitorin-history__records .reading-mobile-sort > label { grid-column: 1 / -1; }
   .monitorin-history__records .reading-mobile-sort select,
   .monitorin-history__records .reading-mobile-sort button {
     min-height: 2.35rem;

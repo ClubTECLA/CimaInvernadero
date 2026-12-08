@@ -519,6 +519,11 @@
   .monitorin-home--integrated .monitorin-home__average-heading p { max-width: 30rem; }
 }
 @media (max-width: 767.98px) {
+  .monitorin-home .home-plan-heading .home-location-selector {
+    min-width: 0;
+    max-width: 100%;
+    flex: 0 1 auto;
+  }
   .monitorin-home--integrated .home-average-section { gap: .55rem; padding: .7rem !important; }
   .monitorin-home--integrated .home-average-card { min-height: 4rem; padding: .5rem .6rem; }
   .monitorin-home--integrated .home-average-card > svg { width: 1.5rem; height: 1.5rem; }

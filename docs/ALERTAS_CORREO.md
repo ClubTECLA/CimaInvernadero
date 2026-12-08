@@ -15,7 +15,7 @@
 
 El backend envía el correo; el firmware ESP32 no conserva credenciales SMTP ni conoce destinatarios. Para Gmail, crear una cuenta real dedicada, habilitar verificación en dos pasos y usar una contraseña de aplicación. No utilizar una dirección inventada que no exista.
 
-Configurar únicamente en el entorno del backend ( Railway, para el despliegue alojado):
+Configurar las variables únicamente en el entorno del backend. Para la instalación con Docker Compose, se leen desde el `.env` de la raíz y Compose las entrega al servicio `backend`; Railway requiere agregarlas en las variables del servicio backend. No guardar credenciales en el frontend ni en el repositorio.
 
 | Variable | Ejemplo o uso |
 | --- | --- |
@@ -28,9 +28,11 @@ Configurar únicamente en el entorno del backend ( Railway, para el despliegue a
 | `SMTP_FROM_NAME` | Nombre visible opcional, por ejemplo `Monitorin` |
 | `ALERTS_POLL_INTERVAL_MS` | Opcional; predeterminado 60000, mínimo 15000 y máximo 300000 |
 
+La plantilla `.env.example` ya deja la sección SMTP preparada: host `smtp.gmail.com`, puerto 587 y nombre `Monitorin`; `SMTP_USER` y `SMTP_PASSWORD` quedan vacíos para que se agreguen cuando exista la cuenta. `SMTP_FROM` puede dejarse vacío para usar `SMTP_USER` como remitente. Los perfiles Compose versionados de producción y desarrollo pasan estas variables al backend y mantienen el correo deshabilitado hasta que se completen usuario y contraseña.
+
 `HEARTBEAT_GRACE_SECONDS` se comparte con la detección de comunicación del backend; sin configurar, el valor de código es 120 segundos. Con el intervalo administrativo predeterminado de 600 segundos, el plazo es aproximadamente 12 minutos. El entorno puede sobrescribir el margen.
 
-La pantalla **Configuración → Alertas** incluye una prueba de correo que no abre una incidencia. Sin acceso al panel de Railway ni a la cuenta Gmail no es posible verificar el envío externo desde el repositorio; al terminar el despliegue, el administrador debe configurar las variables y enviar esa prueba.
+La pantalla **Configuración → Alertas** incluye una prueba de correo que no abre una incidencia. Se verificó el transporte autenticado contra un servidor SMTP local de pruebas; el envío externo a Gmail queda para cuando se agreguen las credenciales reales y se pulse **Enviar prueba** en el entorno desplegado.
 
 ## Operación y pruebas
 

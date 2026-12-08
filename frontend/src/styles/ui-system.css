@@ -298,6 +298,12 @@ textarea:focus-visible,
   background-color: color-mix(in srgb, var(--ui-primary) 10%, transparent);
 }
 
+@media (max-width: 480px) {
+  .location-select-control { min-width: 0; }
+  .location-select-error,
+  .filter-load-error { align-items: flex-start; flex-direction: column; }
+}
+
 .table-error-state {
   display: flex;
   align-items: center;
