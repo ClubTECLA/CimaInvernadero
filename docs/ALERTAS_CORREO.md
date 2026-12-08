@@ -8,6 +8,7 @@
 - La batería solo se evalúa en nodos configurados como `BATERIA`, con porcentaje de 0 a 100 y marca de tiempo reciente. El umbral inicial es 20 % y se puede ajustar entre 1 % y 50 %.
 - Un ciclo del backend corre cada minuto por defecto (`ALERTS_POLL_INTERVAL_MS`). Un bloqueo nombrado de MySQL impide que dos instancias revisen y abran la misma incidencia simultáneamente.
 - Se crea una incidencia y un mensaje de outbox en la transición a estado activo. No se encola otro mensaje durante la misma incidencia. Al recuperar el nodo/valor, la incidencia se marca resuelta; un evento posterior crea una nueva incidencia.
+- Antes de entregar un mensaje pendiente, el backend vuelve a comprobar que la incidencia siga abierta y que el evento, el nodo y el destinatario continúen suscritos. Si la configuración cambia antes de la entrega, el mensaje se descarta y no se puede reintentar al destinatario retirado.
 - Los mensajes reintentan con espera exponencial hasta ocho intentos. Si el SMTP no está configurado, permanecen pendientes; si se agotan los intentos, quedan `FAILED` en la outbox.
 - La pantalla indica si el correo está pendiente, enviado o falló. Para una alerta que sigue activa, el administrador puede reintentar los mensajes fallidos después de corregir el SMTP.
 

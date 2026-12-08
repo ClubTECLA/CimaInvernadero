@@ -94,7 +94,7 @@ router.get("/configuracion", async (req, res) => {
       FROM alert_incident i JOIN alert_subscription s ON s.id=i.subscription_id
       JOIN dispositivo d ON d.id=i.dispositivo_id LEFT JOIN zona z ON z.id=d.zona_id
       LEFT JOIN (SELECT incident_id,
-        CASE WHEN SUM(status='FAILED')>0 THEN 'FAILED'
+        CASE WHEN SUM(status='FAILED' AND (last_error IS NULL OR last_error NOT IN ('RECIPIENT_REMOVED_BEFORE_DELIVERY','SUBSCRIPTION_CHANGED_BEFORE_DELIVERY')))>0 THEN 'FAILED'
           WHEN SUM(status='PENDING')>0 THEN 'PENDING'
           WHEN COUNT(*)>0 AND SUM(status='SENT')=COUNT(*) THEN 'SENT'
           ELSE 'SIN_DESTINATARIO' END AS correo_estado
@@ -124,7 +124,7 @@ router.get("/activas", async (req, res) => {
       FROM alert_incident i JOIN alert_subscription s ON s.id=i.subscription_id
       JOIN dispositivo d ON d.id=i.dispositivo_id LEFT JOIN zona z ON z.id=d.zona_id
       LEFT JOIN (SELECT incident_id,
-        CASE WHEN SUM(status='FAILED')>0 THEN 'FAILED'
+        CASE WHEN SUM(status='FAILED' AND (last_error IS NULL OR last_error NOT IN ('RECIPIENT_REMOVED_BEFORE_DELIVERY','SUBSCRIPTION_CHANGED_BEFORE_DELIVERY')))>0 THEN 'FAILED'
           WHEN SUM(status='PENDING')>0 THEN 'PENDING'
           WHEN COUNT(*)>0 AND SUM(status='SENT')=COUNT(*) THEN 'SENT'
           ELSE 'SIN_DESTINATARIO' END AS correo_estado
@@ -188,6 +188,21 @@ router.put("/configuracion/:ubicacionId", async (req, res) => {
         await connection.query("INSERT INTO alert_subscription_node (subscription_id,dispositivo_id) VALUES (?,?)", [subscriptionId, deviceId]);
       }
     }
+    // Revoke queued messages against the configuration that will become active.
+    await connection.query(`UPDATE alert_email_outbox o
+      JOIN alert_incident i ON i.id=o.incident_id
+      JOIN alert_subscription s ON s.id=i.subscription_id
+      SET o.status='FAILED',o.last_error=CASE
+        WHEN NOT EXISTS (SELECT 1 FROM alert_subscription_recipient r
+          WHERE r.ubicacion_id=s.ubicacion_id AND r.email=o.recipient_email)
+          THEN 'RECIPIENT_REMOVED_BEFORE_DELIVERY'
+        ELSE 'SUBSCRIPTION_CHANGED_BEFORE_DELIVERY' END
+      WHERE s.ubicacion_id=? AND o.status IN ('PENDING','FAILED')
+        AND (s.enabled=0
+          OR NOT EXISTS (SELECT 1 FROM alert_subscription_recipient r
+            WHERE r.ubicacion_id=s.ubicacion_id AND r.email=o.recipient_email)
+          OR NOT EXISTS (SELECT 1 FROM alert_subscription_node n
+            WHERE n.subscription_id=s.id AND n.dispositivo_id=i.dispositivo_id))`, [locationId]);
     await connection.commit();
     res.json({ ok: true, correo_configurado: correoConfigurado() });
   } catch (error) {
@@ -211,7 +226,9 @@ router.post("/activas/:incidenciaId/reintentar", async (req, res) => {
       JOIN alert_incident i ON i.id=o.incident_id
       JOIN alert_subscription s ON s.id=i.subscription_id
       SET o.status='PENDING',o.attempts=0,o.next_attempt_at=NOW(),o.last_error=NULL
-      WHERE o.incident_id=? AND o.status='FAILED' AND i.status='OPEN' AND s.ubicacion_id=?`, [incidentId, locationId]);
+      WHERE o.incident_id=? AND o.status='FAILED'
+        AND (o.last_error IS NULL OR o.last_error NOT IN ('RECIPIENT_REMOVED_BEFORE_DELIVERY','SUBSCRIPTION_CHANGED_BEFORE_DELIVERY'))
+        AND i.status='OPEN' AND s.ubicacion_id=?`, [incidentId, locationId]);
     if (!result.affectedRows) return res.status(409).json({ error: "La alerta ya no tiene correos fallidos que reintentar" });
     res.json({ ok: true, reintentos: result.affectedRows });
   } catch (error) {

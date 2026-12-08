@@ -28,16 +28,29 @@ export async function sendPending(connection, {
   correoListo = correoConfigurado,
   enviar = enviarCorreo,
 } = {}) {
-  // A retry can outlive the incident if SMTP was unavailable during recovery.
-  // Keep the outbox history as failed, but never send a resolved incident later.
+  // Reconcile queued messages with the current incident and subscription state.
   await connection.query(`UPDATE alert_email_outbox o
     JOIN alert_incident i ON i.id=o.incident_id
-    SET o.status='FAILED',o.last_error='INCIDENT_RESOLVED_BEFORE_DELIVERY'
-    WHERE o.status='PENDING' AND i.status='RESOLVED'`);
+    JOIN alert_subscription s ON s.id=i.subscription_id
+    SET o.status='FAILED',o.last_error=CASE
+      WHEN i.status='RESOLVED' THEN 'INCIDENT_RESOLVED_BEFORE_DELIVERY'
+      WHEN s.enabled=0 THEN 'SUBSCRIPTION_CHANGED_BEFORE_DELIVERY'
+      WHEN NOT EXISTS (SELECT 1 FROM alert_subscription_recipient r
+        WHERE r.ubicacion_id=s.ubicacion_id AND r.email=o.recipient_email)
+        THEN 'RECIPIENT_REMOVED_BEFORE_DELIVERY'
+      ELSE 'SUBSCRIPTION_CHANGED_BEFORE_DELIVERY' END
+    WHERE o.status IN ('PENDING','FAILED') AND (i.status='RESOLVED' OR s.enabled=0
+      OR NOT EXISTS (SELECT 1 FROM alert_subscription_recipient r
+        WHERE r.ubicacion_id=s.ubicacion_id AND r.email=o.recipient_email)
+      OR NOT EXISTS (SELECT 1 FROM alert_subscription_node n
+        WHERE n.subscription_id=s.id AND n.dispositivo_id=i.dispositivo_id))`);
   if (!correoListo()) return;
   const [pending] = await connection.query(`SELECT o.id, o.incident_id, o.recipient_email, o.attempts
     FROM alert_email_outbox o JOIN alert_incident i ON i.id=o.incident_id
-    WHERE o.status='PENDING' AND i.status='OPEN' AND o.next_attempt_at<=NOW()
+    JOIN alert_subscription s ON s.id=i.subscription_id
+    JOIN alert_subscription_recipient r ON r.ubicacion_id=s.ubicacion_id AND r.email=o.recipient_email
+    JOIN alert_subscription_node n ON n.subscription_id=s.id AND n.dispositivo_id=i.dispositivo_id
+    WHERE o.status='PENDING' AND i.status='OPEN' AND s.enabled=1 AND o.next_attempt_at<=NOW()
     ORDER BY o.created_at,o.id LIMIT 20`);
   for (const message of pending) {
     const [rows] = await connection.query(`SELECT i.event_type,i.observed_value,i.opened_at,d.nombre AS nodo,u.nombre AS ubicacion
