@@ -72,7 +72,7 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
 
   const createdNode = await request("/api/dispositivos/nodos", { method: "POST", headers: adminHeaders, body: {
     nombre: "Nodo identidad integración", estado: "OPERATIVO", firmware_node_id: 73101,
-    mac_address: "02:AA:BB:CC:DD:01",
+    mac_address: "02:AA:BB:CC:DD:01", image_path: null,
     ubicacion: { ubicacion_id: physicalLocationId, largo: 1, ancho: 1, altura: 1 },
   } });
   assert.equal(createdNode.status, 201, "node registration stores its board ID and radio MAC");
@@ -83,6 +83,7 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(deleteEmptyNode.status, 200, "an unused node with no related records can be deleted");
   const invalidFirmwareNodeId = await request("/api/dispositivos/nodos", { method: "POST", headers: adminHeaders, body: {
     nombre: "Nodo con ID inválido", estado: "OPERATIVO", firmware_node_id: 4294967296,
+    mac_address: null, image_path: null,
     ubicacion: { ubicacion_id: physicalLocationId, largo: 1, ancho: 1, altura: 1 },
   } });
   assert.equal(invalidFirmwareNodeId.status, 400, "board ID must fit uint32");
@@ -638,8 +639,8 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   for (let index = 1; index <= 9; index += 1) {
     const firmwareId = 72000 + index;
     const mac = `02:00:00:00:01:${index.toString(16).padStart(2, "0")}`;
-    const [newNode] = await pool.query(`INSERT INTO dispositivo (specs_id,zona_id,tipo_id,estado,proposito_id,nombre,firmware_node_id,mac_address)
-      VALUES (NULL,NULL,NULL,'OPERATIVO',?,?,?,?)`, [nodeTemplate.proposito_id, `Gateway capacity test node ${index}`, firmwareId, mac]);
+    const [newNode] = await pool.query(`INSERT INTO dispositivo (specs_id,zona_id,tipo_id,estado,proposito_id,nombre,firmware_node_id,mac_address,intervalo_lectura_segundos)
+      VALUES (NULL,NULL,NULL,'OPERATIVO',?,?,?,?,600)`, [nodeTemplate.proposito_id, `Gateway capacity test node ${index}`, firmwareId, mac]);
     const newNodeId = Number(newNode.insertId);
     capacityNodeIds.push(newNodeId);
     const assigned = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
@@ -651,8 +652,8 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   const manifestAtCapacity = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });
   assert.equal(manifestAtCapacity.status, 200);
   assert.equal(manifestAtCapacity.body.nodes.length, 10);
-  const [eleventhNode] = await pool.query(`INSERT INTO dispositivo (specs_id,zona_id,tipo_id,estado,proposito_id,nombre,firmware_node_id,mac_address)
-    VALUES (NULL,NULL,NULL,'OPERATIVO',?,?,?,?)`, [nodeTemplate.proposito_id, "Gateway capacity test node 11", 72010, "02:00:00:00:01:0A"]);
+  const [eleventhNode] = await pool.query(`INSERT INTO dispositivo (specs_id,zona_id,tipo_id,estado,proposito_id,nombre,firmware_node_id,mac_address,intervalo_lectura_segundos)
+    VALUES (NULL,NULL,NULL,'OPERATIVO',?,?,?,?,600)`, [nodeTemplate.proposito_id, "Gateway capacity test node 11", 72010, "02:00:00:00:01:0A"]);
   const overCapacityAssignment = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
     nodo_id: Number(eleventhNode.insertId), firmware_node_id: 72010, mac_address: "02:00:00:00:01:0A", management_poll_interval_seconds: 600,
   } });
