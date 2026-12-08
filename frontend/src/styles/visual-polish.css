@@ -1,0 +1,48 @@
+/* Shared typography and control finish for public and administrative screens. */
+:root {
+  --monitorin-font-ui: Arial, "Segoe UI", sans-serif;
+  --monitorin-font-editorial: Georgia, "Times New Roman", serif;
+}
+
+.App {
+  font-family: var(--monitorin-font-ui);
+  text-rendering: optimizeLegibility;
+}
+
+.App :is(button, input, select, textarea, .btn, .form-control, .form-select) {
+  font-family: var(--monitorin-font-ui);
+}
+
+.App :is(h1, h2, h3, h4) {
+  font-family: var(--monitorin-font-editorial);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.018em;
+}
+
+/* History used to inherit a serif face for its filters and table controls. */
+.App .monitorin-history {
+  font-family: var(--monitorin-font-ui);
+}
+
+.App .monitorin-history :is(h1, h2, h3, h4) {
+  font-family: var(--monitorin-font-editorial);
+}
+
+.App .btn-outline-secondary {
+  border-color: var(--ui-border-strong);
+  color: var(--ui-text);
+  background-color: var(--ui-surface-raised);
+}
+
+.App .btn-outline-secondary:hover:not(:disabled) {
+  border-color: var(--ui-primary);
+  color: var(--ui-text);
+  background-color: var(--ui-surface-soft);
+}
+
+.App .btn-outline-secondary:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ui-focus) 68%, transparent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
