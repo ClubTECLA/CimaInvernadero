@@ -19,6 +19,7 @@ const CONNECTION_LABELS = {
   SIN_COMUNICACION: "Sin comunicación registrada",
 };
 const NODES_PER_PAGE = 3;
+// Cambiar a true cuando se quiera volver a mostrar el envío de prueba.
 const SHOW_EMAIL_TEST = false;
 
 async function requestJson(url, options) {
