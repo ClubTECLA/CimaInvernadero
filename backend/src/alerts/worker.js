@@ -24,11 +24,21 @@ function smtpErrorCode(error) {
   return code || "SMTP_ERROR";
 }
 
-async function sendPending(connection) {
-  if (!correoConfigurado()) return;
-  const [pending] = await connection.query(`SELECT id, incident_id, recipient_email, attempts
-    FROM alert_email_outbox WHERE status='PENDING' AND next_attempt_at<=NOW()
-    ORDER BY created_at,id LIMIT 20`);
+export async function sendPending(connection, {
+  correoListo = correoConfigurado,
+  enviar = enviarCorreo,
+} = {}) {
+  // A retry can outlive the incident if SMTP was unavailable during recovery.
+  // Keep the outbox history as failed, but never send a resolved incident later.
+  await connection.query(`UPDATE alert_email_outbox o
+    JOIN alert_incident i ON i.id=o.incident_id
+    SET o.status='FAILED',o.last_error='INCIDENT_RESOLVED_BEFORE_DELIVERY'
+    WHERE o.status='PENDING' AND i.status='RESOLVED'`);
+  if (!correoListo()) return;
+  const [pending] = await connection.query(`SELECT o.id, o.incident_id, o.recipient_email, o.attempts
+    FROM alert_email_outbox o JOIN alert_incident i ON i.id=o.incident_id
+    WHERE o.status='PENDING' AND i.status='OPEN' AND o.next_attempt_at<=NOW()
+    ORDER BY o.created_at,o.id LIMIT 20`);
   for (const message of pending) {
     const [rows] = await connection.query(`SELECT i.event_type,i.observed_value,i.opened_at,d.nombre AS nodo,u.nombre AS ubicacion
       FROM alert_incident i JOIN dispositivo d ON d.id=i.dispositivo_id
@@ -45,7 +55,7 @@ async function sendPending(connection) {
     const text = `Se abrió una alerta de ${eventLabel(incident.event_type).toLowerCase()}.\n\nUbicación: ${incident.ubicacion}\nNodo: ${incident.nodo}\nEvento: ${eventLabel(incident.event_type)}.${battery}\nInicio: ${new Date(incident.opened_at).toLocaleString("es-MX")}\n\nSe envía un aviso al abrir la incidencia; no se repetirá mientras continúe activa.`;
     const attempts = Number(message.attempts) + 1;
     try {
-      await enviarCorreo({ to: message.recipient_email, subject, text });
+      await enviar({ to: message.recipient_email, subject, text });
       await connection.query("UPDATE alert_email_outbox SET status='SENT',attempts=?,sent_at=NOW(),last_error=NULL WHERE id=?", [attempts, message.id]);
     } catch (error) {
       const state = attempts >= MAX_DELIVERY_ATTEMPTS ? "FAILED" : "PENDING";
