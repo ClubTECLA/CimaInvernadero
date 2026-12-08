@@ -43,7 +43,7 @@ test("manifest revision matches the hash published by GET /v1/manifest", async (
     firmware_node_id: 70001,
     mac_address: "24:6F:28:AA:BB:CC",
     estado_administrativo: "OPERATIVO",
-    intervalo_lectura_segundos: 600,
+    intervalo_lectura_segundos: null,
     management_poll_interval_seconds: 600,
   };
   const sensor = {
@@ -104,8 +104,8 @@ test("manifest revision matches the hash published by GET /v1/manifest", async (
     firmware_node_id: node.firmware_node_id,
     mac_address: node.mac_address,
     estado_administrativo: node.estado_administrativo,
-    intervalo_lectura_segundos: node.intervalo_lectura_segundos,
-    sample_interval_s: Number(node.intervalo_lectura_segundos),
+    intervalo_lectura_segundos: 600,
+    sample_interval_s: 600,
     management_poll_interval_seconds: node.management_poll_interval_seconds,
     sensores: [manifestSensor],
   }];

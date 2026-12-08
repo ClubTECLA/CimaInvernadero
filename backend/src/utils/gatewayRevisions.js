@@ -71,9 +71,9 @@ export async function calculateGatewayManifestRevision(connection, gatewayId) {
       nodo_id: node.nodo_id,
       firmware_node_id: node.firmware_node_id,mac_address: node.mac_address,
       estado_administrativo: node.estado_administrativo,
-      intervalo_lectura_segundos: node.intervalo_lectura_segundos,
+      intervalo_lectura_segundos: node.intervalo_lectura_segundos == null ? 600 : Number(node.intervalo_lectura_segundos),
       // GET /v1/manifest incluye este alias numérico en el hash publicado.
-      sample_interval_s: Number(node.intervalo_lectura_segundos),
+      sample_interval_s: node.intervalo_lectura_segundos == null ? 600 : Number(node.intervalo_lectura_segundos),
       management_poll_interval_seconds: node.management_poll_interval_seconds,
       sensores: sensorSnapshot,
     });

@@ -524,10 +524,12 @@ router.get("/v1/manifest", verificarGateway, async (req, res) => {
       return res.status(409).json({ error: "El gateway tiene más asignaciones activas de las que admite el firmware actual; reduzca a 10 y vuelva a sincronizar", max_nodos: GATEWAY_MAX_NODE_ASSIGNMENTS });
     }
     for (const node of nodes) {
-      if (!isAllowedSampleInterval(Number(node.intervalo_lectura_segundos))) {
+      const sampleInterval = node.intervalo_lectura_segundos == null ? 600 : Number(node.intervalo_lectura_segundos);
+      if (!isAllowedSampleInterval(sampleInterval)) {
         return res.status(409).json({ error: `El intervalo del nodo debe estar entre ${describeSampleIntervalRange()}`, nodo_id: Number(node.nodo_id), sample_interval_s: node.intervalo_lectura_segundos });
       }
-      node.sample_interval_s = Number(node.intervalo_lectura_segundos);
+      node.intervalo_lectura_segundos = sampleInterval;
+      node.sample_interval_s = sampleInterval;
       const [sensors] = await pool.query(`SELECT s.id AS sensor_id, ns.sensor_firmware_id,
         CASE WHEN s.estado='ACTIVO' THEN 'OPERATIVO' ELSE s.estado END AS estado_administrativo,
         s.tipo_dispositivo_id
