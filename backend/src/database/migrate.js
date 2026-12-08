@@ -356,6 +356,23 @@ export async function migrate() {
       for (const sensor of legacyAssignments) await connection.query(`INSERT INTO nodo_sensor (dispositivo_id, sensor_id, sensor_firmware_id, notas) VALUES (?, ?, ?, 'Migración de asignación heredada')`, [sensor.dispositivo_id, sensor.id, `legacy-${sensor.id}`]);
     }
 
+    // The platform has one DHT22 assigned to technical node 1. Give that
+    // legacy assignment the logical firmware slot expected by the node and
+    // gateway manifest. Preserve any explicit mapping already present.
+    const [node1DhtMapping] = await connection.query(`UPDATE nodo_sensor ns
+      JOIN sensor s ON s.id=ns.sensor_id
+      JOIN tipo_dispositivo t ON t.id=s.tipo_dispositivo_id
+      LEFT JOIN nodo_sensor mapped ON mapped.dispositivo_id=ns.dispositivo_id
+        AND mapped.activo=1 AND mapped.sensor_firmware_id='dht22-1' AND mapped.id<>ns.id
+      SET ns.sensor_firmware_id='dht22-1'
+      WHERE ns.dispositivo_id=1 AND ns.activo=1
+        AND ns.sensor_firmware_id=CONCAT('legacy-',ns.sensor_id)
+        AND UPPER(TRIM(t.nombre))='DHT22'
+        AND mapped.id IS NULL`);
+    if (node1DhtMapping.affectedRows > 0) {
+      console.info(`Mapeo lógico DHT22 del nodo 1 actualizado a dht22-1 (${node1DhtMapping.affectedRows} asignación)`);
+    }
+
     await connection.query(`UPDATE dispositivo d
       JOIN tipo_dispositivo t ON t.id = d.tipo_id
       SET d.tipo_id = NULL
