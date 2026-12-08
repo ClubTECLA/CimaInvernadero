@@ -52,6 +52,7 @@
 .alert-subscriptions__message.is-success { border-color: #6baf7c; background: color-mix(in srgb, #32864c 12%, var(--alerts-surface)); }
 .alert-subscriptions__recipient-panel { display: grid; gap: .65rem; margin: 1.2rem 0; padding: 1rem; border: 1px solid var(--alerts-border); border-radius: .85rem; background: var(--alerts-raised); }
 .alert-subscriptions__recipient-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.alert-subscriptions__provider-note { margin: 0; color: var(--alerts-muted); font-size: .84rem; line-height: 1.45; }
 .alert-subscriptions__recipient-heading > strong { display: inline-flex; align-items: center; gap: .45rem; }
 .alert-subscriptions__recipient-list { display: grid; gap: .5rem; }
 .alert-subscriptions__recipient-row { display: grid; grid-template-columns: minmax(0, 1fr) 2.7rem; align-items: center; gap: .5rem; }

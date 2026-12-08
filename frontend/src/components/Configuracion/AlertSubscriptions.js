@@ -220,6 +220,7 @@ export default function AlertSubscriptions() {
                 <small>Administre quién recibe avisos y qué eventos están activos en esta ubicación.</small></div>
               <button type="button" className="alert-subscriptions__recipient-add" onClick={() => setRecipients((current) => [...current, { email: "", enabled: true }])}>Añadir correo</button>
             </div>
+            <p className="alert-subscriptions__provider-note">Por ahora, Monitorin envía las alertas desde una cuenta Gmail. Puede registrar cualquier dirección de correo válida como destinataria.</p>
             <div className="alert-subscriptions__recipient-table-wrap">
               <table className="alert-subscriptions__recipient-table">
                 <thead><tr><th scope="col">Correo</th><th scope="col">Recibe estos avisos</th><th scope="col">Estado</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr></thead>
