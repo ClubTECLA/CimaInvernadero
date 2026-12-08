@@ -76,6 +76,14 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
     ubicacion: { ubicacion_id: physicalLocationId, largo: 1, ancho: 1, altura: 1 },
   } });
   assert.equal(createdNode.status, 201, "node registration stores its board ID and radio MAC");
+  const initialDeviceList = await request("/api/dispositivos");
+  const newNodeInitialState = initialDeviceList.body.find((item) => Number(item.id) === Number(createdNode.body.id));
+  assert.equal(newNodeInitialState.estado, "SIN INICIALIZAR", "a node within its first communication window is not reported as operational");
+  await pool.query("UPDATE dispositivo SET created_at=DATE_SUB(NOW(),INTERVAL 6 HOUR) WHERE id=?", [createdNode.body.id]);
+  const staleFirstContactList = await request("/api/dispositivos");
+  const staleFirstContactNode = staleFirstContactList.body.find((item) => Number(item.id) === Number(createdNode.body.id));
+  assert.equal(staleFirstContactNode.estado, "FALLANDO", "a node that has never reported becomes non-operational after its initial deadline");
+  assert.equal(staleFirstContactNode.estado_comunicacion, "ATRASADO");
   const createdNodeIdentity = await request(`/api/dispositivos/nodos/${createdNode.body.id}/configuracion`, { headers: adminHeaders });
   assert.equal(Number(createdNodeIdentity.body.firmware_node_id), 73101);
   assert.equal(createdNodeIdentity.body.mac_address, "02:AA:BB:CC:DD:01");

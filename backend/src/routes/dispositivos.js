@@ -408,6 +408,7 @@ router.delete("/nodos/:nodoId/componentes/:categoria/:id", verificarToken, async
 
 // FALLANDO es una proyección de salud de comunicación sobre el estado administrativo.
 const HEARTBEAT_GRACE_SECONDS = parseHeartbeatGraceSeconds(process.env.HEARTBEAT_GRACE_SECONDS);
+const PLAZO_COMUNICACION_SQL = `(COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS})`;
 const CONTACTO_FECHA_MINIMA_SQL = "'1970-01-01 00:00:01'";
 const ULTIMA_COMUNICACION_SQL = `CASE
   WHEN d.ultimo_heartbeat_at IS NULL
@@ -439,16 +440,20 @@ router.get("/", async (req, res) => {
     d.id,
     CASE
       WHEN d.estado IN ('INACTIVO', 'EN MANTENIMIENTO') THEN d.estado
+      WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL
+        AND d.created_at < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'FALLANDO'
       WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL THEN 'SIN INICIALIZAR'
-      WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
+      WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND)
         THEN 'FALLANDO'
       ELSE 'OPERATIVO'
     END AS estado,
     d.estado AS estado_administrativo,
     ${FUENTE_ULTIMA_COMUNICACION_SQL} AS estado_comunicacion_fuente,
     CASE
+      WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL
+        AND d.created_at < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'ATRASADO'
       WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL THEN 'SIN_COMUNICACION'
-      WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND) THEN 'ATRASADO'
+      WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'ATRASADO'
       ELSE 'RECIBIENDO'
     END AS estado_comunicacion,
     d.nombre,
@@ -539,16 +544,20 @@ router.get("/:id", async (req, res) => {
         d.id,
         CASE
           WHEN d.estado IN ('INACTIVO', 'EN MANTENIMIENTO') THEN d.estado
+          WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL
+            AND d.created_at < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'FALLANDO'
           WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL THEN 'SIN INICIALIZAR'
-          WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND)
+          WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND)
             THEN 'FALLANDO'
           ELSE 'OPERATIVO'
         END AS estado,
         d.estado AS estado_administrativo,
         ${FUENTE_ULTIMA_COMUNICACION_SQL} AS estado_comunicacion_fuente,
         CASE
+          WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL
+            AND d.created_at < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'ATRASADO'
           WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL THEN 'SIN_COMUNICACION'
-          WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL (COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS}) SECOND) THEN 'ATRASADO'
+          WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'ATRASADO'
           ELSE 'RECIBIENDO'
         END AS estado_comunicacion,
         d.nombre,
