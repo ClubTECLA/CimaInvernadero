@@ -19,6 +19,7 @@ const CONNECTION_LABELS = {
   SIN_COMUNICACION: "Sin comunicación registrada",
 };
 const NODES_PER_PAGE = 3;
+const SHOW_EMAIL_TEST = false;
 
 async function requestJson(url, options) {
   const response = await fetchAuth(url, options);
@@ -332,14 +333,14 @@ export default function AlertSubscriptions() {
           </footer>
         </form>
 
-        <form className="alert-subscriptions__test" onSubmit={sendTest}>
+        {SHOW_EMAIL_TEST && <form className="alert-subscriptions__test" onSubmit={sendTest}>
           <div className="alert-subscriptions__test-copy"><FiMail aria-hidden="true" /><span><strong>Verificar el correo</strong><small>Envíe un mensaje de prueba; no crea una alerta.</small><small>{snapshot.correo_configurado ? "El servicio de correo está listo." : "Se habilitará al configurar el correo del servidor."}</small></span></div>
           <div className="alert-subscriptions__test-address">
             <label htmlFor="alert-test-email">Destinatario de prueba</label>
             <input id="alert-test-email" type="email" required maxLength="254" value={testEmail} onChange={(event) => setTestEmail(event.target.value)} placeholder="correo@ejemplo.com" />
           </div>
           <button type="submit" className="alert-subscriptions__primary-action" disabled={testing || !snapshot.correo_configurado}><FiRefreshCw aria-hidden="true" /> {testing ? "Enviando…" : "Enviar prueba"}</button>
-        </form>
+        </form>}
 
         <section className="alert-subscriptions__active" aria-labelledby="active-alerts-title">
           <div className="alert-subscriptions__section-heading"><div><h3 id="active-alerts-title">Alertas activas</h3><p>Incidencias actuales de esta ubicación.</p></div><div className="alert-subscriptions__active-tools"><span>{snapshot.alertas_activas.length}</span><button type="button" className="alert-subscriptions__refresh" onClick={refreshActive} disabled={refreshingActive} aria-label="Actualizar alertas activas"><FiRefreshCw aria-hidden="true" /></button></div></div>

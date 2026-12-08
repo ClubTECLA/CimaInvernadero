@@ -169,13 +169,11 @@ describe("configuración de alertas por ubicación", () => {
     expect(screen.getByLabelText("Correo destinatario 1")).toHaveValue("operador@example.com");
   });
 
-  test("envía un correo de prueba al destinatario escrito", async () => {
-    fetchAuth.mockImplementation(async (url) => url.endsWith("/correo-prueba") ? ok({ ok: true }) : ok({ ...initialConfig, correo_configurado: true }));
+  test("oculta temporalmente el envío de correo de prueba", async () => {
     render(<AlertSubscriptions />);
     await screen.findAllByText("Nodo 7");
-    fireEvent.click(screen.getByRole("button", { name: /Enviar prueba/ }));
-    await waitFor(() => expect(fetchAuth).toHaveBeenCalledWith("/api/alertas/correo-prueba", expect.objectContaining({ method: "POST" })));
-    expect(await screen.findByRole("status")).toHaveTextContent("Correo de prueba enviado");
+    expect(screen.queryByRole("button", { name: /Enviar prueba/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Destinatario de prueba")).not.toBeInTheDocument();
   });
 
   test("permite reintentar entregas fallidas de una alerta activa", async () => {
