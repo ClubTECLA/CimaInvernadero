@@ -4,8 +4,8 @@ import { deriveCommunicationStatus, heartbeatThresholdSeconds } from "./heartbea
 
 test("communication remains recent just before rendezvous threshold and becomes late at threshold", () => {
   const now = Date.parse("2026-01-01T00:00:00Z");
-  const threshold = heartbeatThresholdSeconds(600, 120);
-  assert.equal(threshold, 1320);
+  const threshold = heartbeatThresholdSeconds(600);
+  assert.equal(threshold, 1200);
   assert.equal(deriveCommunicationStatus({ lastHeartbeatAt: now - (threshold - 1) * 1000, now, intervalSeconds: 600 }).status, "RECIBIENDO");
   assert.equal(deriveCommunicationStatus({ lastHeartbeatAt: now - threshold * 1000, now, intervalSeconds: 600 }).status, "ATRASADO");
 });

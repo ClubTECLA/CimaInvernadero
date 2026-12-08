@@ -4,6 +4,13 @@ import { pool } from "../../db.js";
 import { verificarToken } from "../../middleware/auth.js";
 
 const router = Router();
+const ICONOS_VALIDOS = new Set([
+  "thermometer", "droplet", "sun", "cloud", "leaf", "wind", "activity",
+]);
+
+function iconoValido(icono) {
+  return icono === null || (typeof icono === "string" && ICONOS_VALIDOS.has(icono));
+}
 
 // GET /api/tipo_dato -> todos los tipos de datos
 router.get("/", async (req, res) => {
@@ -37,18 +44,19 @@ router.get("/:id", async (req, res) => {
 
 // POST /api/tipo_dato -> crear nuevo tipo de dato
 router.post("/", verificarToken, async (req, res) => {
-  const { nombre, unidad } = req.body;
+  const { nombre, unidad, icono = null } = req.body;
 
   if (!nombre || !unidad) {
     return res.status(400).json({ error: "nombre y unidad son requeridos" });
   }
+  if (!iconoValido(icono)) return res.status(400).json({ error: "El icono seleccionado no es válido" });
 
   try {
     const [result] = await pool.query(
-      "INSERT INTO tipo_dato (nombre, unidad) VALUES (?, ?)",
-      [nombre, unidad],
+      "INSERT INTO tipo_dato (nombre, unidad, icono) VALUES (?, ?, ?)",
+      [nombre, unidad, icono],
     );
-    res.status(201).json({ id: result.insertId, nombre, unidad });
+    res.status(201).json({ id: result.insertId, nombre, unidad, icono });
   } catch (error) {
     console.error("Error al crear tipo de dato:", error.message);
     res.status(500).json({ error: "Error al crear el tipo de dato" });
@@ -58,7 +66,7 @@ router.post("/", verificarToken, async (req, res) => {
 // PATCH /api/tipo_dato/:id -> actualizar solo los campos enviados
 router.patch("/:id", verificarToken, async (req, res) => {
   const { id } = req.params;
-  const { nombre, unidad } = req.body;
+  const { nombre, unidad, icono } = req.body;
 
   const campos = [];
   const valores = [];
@@ -70,6 +78,11 @@ router.patch("/:id", verificarToken, async (req, res) => {
   if (unidad !== undefined) {
     campos.push("unidad = ?");
     valores.push(unidad);
+  }
+  if (icono !== undefined) {
+    if (!iconoValido(icono)) return res.status(400).json({ error: "El icono seleccionado no es válido" });
+    campos.push("icono = ?");
+    valores.push(icono);
   }
 
   if (campos.length === 0) {

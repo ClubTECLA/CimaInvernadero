@@ -133,7 +133,7 @@ router.delete("/:id", verificarToken, async (req, res) => {
   if (Number(req.params.id) === 1) return res.status(409).json({ error: "La ubicación principal no se puede eliminar" });
   try {
     const [[conteo]] = await pool.query(
-      "SELECT (SELECT COUNT(*) FROM zona WHERE ubicacion_id = ?) AS zonas, (SELECT COUNT(*) FROM dispositivo d JOIN zona z ON z.id = d.zona_id WHERE z.ubicacion_id = ?) AS nodos, (SELECT COUNT(*) FROM lecturas l JOIN dispositivo d ON d.id = l.dispositivo_id JOIN zona z ON z.id = d.zona_id WHERE z.ubicacion_id = ?) AS lecturas",
+      "SELECT (SELECT COUNT(*) FROM zona WHERE ubicacion_id = ?) AS zonas, (SELECT COUNT(*) FROM dispositivo d LEFT JOIN zona z ON z.id = d.zona_id WHERE COALESCE(d.ubicacion_id,z.ubicacion_id) = ?) AS nodos, (SELECT COUNT(*) FROM lecturas l JOIN dispositivo d ON d.id = l.dispositivo_id LEFT JOIN zona z ON z.id = d.zona_id WHERE COALESCE(d.ubicacion_id,z.ubicacion_id) = ?) AS lecturas",
       [req.params.id, req.params.id, req.params.id],
     );
     if (Number(conteo.zonas) > 0 || Number(conteo.nodos) > 0 || Number(conteo.lecturas) > 0) return res.status(409).json({ error: "No se puede eliminar una ubicación que tiene zonas, nodos o lecturas asociadas. El historial debe conservarse." });

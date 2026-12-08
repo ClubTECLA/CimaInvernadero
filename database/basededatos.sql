@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS ubicacion (
 CREATE TABLE IF NOT EXISTS zona (
     id INT AUTO_INCREMENT PRIMARY KEY,
     ubicacion_id INT NOT NULL,
+    numero INT NULL,
     zona VARCHAR(255) NOT NULL,
     descripcion VARCHAR(500) NULL,
     image_path VARCHAR(255) NULL,
@@ -49,7 +50,8 @@ CREATE TABLE IF NOT EXISTS zona (
     altura_inicio DECIMAL(8,3) NULL,
     altura_fin DECIMAL(8,3) NULL,
     CONSTRAINT fk_zona_ubicacion FOREIGN KEY (ubicacion_id) REFERENCES ubicacion(id) ON DELETE CASCADE,
-    INDEX idx_zona_ubicacion (ubicacion_id)
+    INDEX idx_zona_ubicacion (ubicacion_id),
+    UNIQUE INDEX uq_zona_ubicacion_numero (ubicacion_id, numero)
 );
 
 
@@ -76,6 +78,7 @@ CREATE TABLE IF NOT EXISTS tipo_dato (
     id INT AUTO_INCREMENT PRIMARY KEY,
     nombre VARCHAR(255),
     unidad VARCHAR(100),
+    icono VARCHAR(32) NULL,
     activo BOOLEAN NOT NULL DEFAULT TRUE
 );
 
@@ -108,8 +111,9 @@ CREATE TABLE IF NOT EXISTS dispositivo (
     id INT AUTO_INCREMENT PRIMARY KEY,
 
     specs_id INT,
-    zona_id INT NOT NULL,
-    tipo_id INT NOT NULL,
+    zona_id INT NULL,
+    ubicacion_id INT NULL,
+    tipo_id INT NULL,
     proposito_id INT NOT NULL,
 
     estado ENUM(
@@ -122,6 +126,10 @@ CREATE TABLE IF NOT EXISTS dispositivo (
     nombre VARCHAR(255),
     firmware_node_id INT UNSIGNED NULL,
     mac_address VARCHAR(17) NULL,
+    tipo_alimentacion ENUM('BATERIA','CORRIENTE_DIRECTA') NOT NULL DEFAULT 'BATERIA',
+    bateria_porcentaje DECIMAL(5,2) NULL,
+    bateria_millivolts INT UNSIGNED NULL,
+    bateria_actualizada_at DATETIME NULL,
 
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     intervalo_lectura_segundos INT NULL,
@@ -136,6 +144,7 @@ CREATE TABLE IF NOT EXISTS dispositivo (
 
     UNIQUE KEY uq_dispositivo_firmware_node_id (firmware_node_id),
     UNIQUE KEY uq_dispositivo_mac_address (mac_address),
+    INDEX idx_dispositivo_ubicacion (ubicacion_id),
 
     CONSTRAINT fk_dispositivo_specs
         FOREIGN KEY (specs_id)
@@ -145,6 +154,10 @@ CREATE TABLE IF NOT EXISTS dispositivo (
         FOREIGN KEY (zona_id)
         REFERENCES zona(id),
 
+    CONSTRAINT fk_dispositivo_ubicacion
+        FOREIGN KEY (ubicacion_id)
+        REFERENCES ubicacion(id) ON DELETE RESTRICT,
+
     CONSTRAINT fk_dispositivo_tipo
         FOREIGN KEY (tipo_id)
         REFERENCES tipo_dispositivo(id),
@@ -152,6 +165,11 @@ CREATE TABLE IF NOT EXISTS dispositivo (
     CONSTRAINT fk_dispositivo_proposito
         FOREIGN KEY (proposito_id)
         REFERENCES proposito(id)
+);
+
+CREATE TABLE IF NOT EXISTS firmware_node_id_allocator (
+    id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 
@@ -203,7 +221,6 @@ CREATE TABLE IF NOT EXISTS gateway (
     ubicacion_id INT NULL,
     referencia_fisica VARCHAR(255) NULL,
     credential_hash CHAR(64) NOT NULL,
-    credential_ciphertext TEXT NULL,
     activo TINYINT(1) NOT NULL DEFAULT 1,
     creado_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_gateway_ubicacion FOREIGN KEY (ubicacion_id) REFERENCES ubicacion(id) ON DELETE SET NULL,
@@ -307,8 +324,8 @@ CREATE TABLE IF NOT EXISTS gateway_command_ack_dedupe (
 -- ASIGNACIÓN DE SENSORES A NODOS
 -- =====================================================
 
--- La asignación representa dónde está instalado el sensor. El canal o
--- puerto pertenece al nodo; no forma parte de la identidad del sensor.
+-- La asignación vincula el sensor físico con un ID lógico del firmware.
+-- Los pines y canales físicos viven solo en la configuración del nodo.
 -- Las asignaciones anteriores se conservan con retirado_en para mantener
 -- el historial y evitar reprogramaciones innecesarias.
 CREATE TABLE IF NOT EXISTS nodo_sensor (
@@ -317,7 +334,6 @@ CREATE TABLE IF NOT EXISTS nodo_sensor (
     dispositivo_id INT NOT NULL,
     sensor_id INT NOT NULL,
     sensor_firmware_id VARCHAR(100) NULL,
-    canal VARCHAR(100) NOT NULL,
     instalado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     retirado_en DATETIME NULL,
     activo BOOLEAN NOT NULL DEFAULT TRUE,
@@ -336,7 +352,7 @@ CREATE TABLE IF NOT EXISTS nodo_sensor (
     INDEX idx_nodo_sensor_dispositivo (dispositivo_id),
     INDEX idx_nodo_sensor_sensor (sensor_id),
     INDEX idx_nodo_sensor_activo (activo),
-    INDEX idx_nodo_sensor_historial (dispositivo_id, canal, retirado_en)
+    INDEX idx_nodo_sensor_historial (dispositivo_id, retirado_en)
 );
 
 -- Límites por instalación/tipo de dato y metadatos de calibración.
@@ -448,7 +464,6 @@ CREATE TABLE IF NOT EXISTS gateway_telemetry_rejection (
     seq INT UNSIGNED NOT NULL,
     sensor_id INT NULL,
     sensor_firmware_id VARCHAR(100) NULL,
-    canal VARCHAR(100) NULL,
     tipo_dato_id INT NULL,
     received_value DECIMAL(18,6) NULL,
     received_unit VARCHAR(100) NULL,

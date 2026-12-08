@@ -2,13 +2,13 @@
 
 ## Comportamiento
 
-- La suscripción se guarda por ubicación y evento. Cada regla contiene una lista explícita de nodos; los destinatarios son comunes a los eventos de esa ubicación.
+- La regla se guarda por ubicación y evento; cada una contiene una lista explícita de nodos. Esas reglas se comparten entre los correos habilitados de la ubicación. Cada destinatario tiene su propio estado habilitado/deshabilitado; pausarlo impide nuevos envíos y descarta los mensajes que aún están en cola. No hay un límite funcional fijo de 20 destinatarios.
 - Los únicos eventos iniciales son `SIN_COMUNICACION` y `BATERIA_BAJA`. Los destinatarios y reglas solo se consultan o cambian con una sesión administrativa válida.
-- Los nodos `INACTIVO`, `EN MANTENIMIENTO`, `FALLANDO` o sin estado `OPERATIVO` se omiten. Para un nodo sin primer contacto, se cuenta el periodo de gracia desde su creación; solo se abre la incidencia después del intervalo de administración más el margen de heartbeat.
+- Los nodos `INACTIVO`, `EN MANTENIMIENTO`, `FALLANDO` o sin estado `OPERATIVO` se omiten. Para un nodo sin primer contacto, se cuenta desde su creación; la incidencia se abre al completar dos intervalos de lectura configurados (o 600 s si aún no tiene uno).
 - La batería solo se evalúa en nodos configurados como `BATERIA`, con porcentaje de 0 a 100 y marca de tiempo reciente. El umbral inicial es 20 % y se puede ajustar entre 1 % y 50 %.
 - Un ciclo del backend corre cada minuto por defecto (`ALERTS_POLL_INTERVAL_MS`). Un bloqueo nombrado de MySQL impide que dos instancias revisen y abran la misma incidencia simultáneamente.
 - Se crea una incidencia y un mensaje de outbox en la transición a estado activo. No se encola otro mensaje durante la misma incidencia. Al recuperar el nodo/valor, la incidencia se marca resuelta; un evento posterior crea una nueva incidencia.
-- Antes de entregar un mensaje pendiente, el backend vuelve a comprobar que la incidencia siga abierta y que el evento, el nodo y el destinatario continúen suscritos. Si la configuración cambia antes de la entrega, el mensaje se descarta y no se puede reintentar al destinatario retirado.
+- Antes de entregar un mensaje pendiente, el backend vuelve a comprobar que la incidencia siga abierta y que el evento, el nodo y el destinatario sigan habilitados. Si se deshabilita o retira un destinatario antes de la entrega, el mensaje se descarta y no se reintenta mientras siga fuera de la suscripción.
 - Los mensajes reintentan con espera exponencial hasta ocho intentos. Si no hay proveedor de correo configurado, permanecen pendientes; si se agotan los intentos, quedan `FAILED` en la outbox.
 - La pantalla indica si el correo está pendiente, enviado o falló. Para una alerta que sigue activa, el administrador puede reintentar los mensajes fallidos después de corregir la configuración del proveedor.
 
@@ -35,7 +35,7 @@ La plantilla `.env.example` deja preparados SMTP y Resend; los secretos quedan v
 
 El plan gratuito de Resend permite hasta 3,000 correos por mes, con límite de 100 al día. Railway bloquea SMTP saliente en sus planes Free, Trial y Hobby; en esos entornos debe usarse la API HTTPS de Resend u otro proveedor compatible. Los límites y requisitos pueden cambiar; consulte la [página de precios de Resend](https://resend.com/pricing) y la [documentación de correo saliente de Railway](https://docs.railway.com/networking/outbound-networking#email-delivery).
 
-`HEARTBEAT_GRACE_SECONDS` se comparte con la detección de comunicación del backend; sin configurar, el valor de código es 120 segundos. Con el intervalo administrativo predeterminado de 600 segundos, el plazo es aproximadamente 12 minutos. El entorno puede sobrescribir el margen.
+La detección de comunicación y la alerta usan el intervalo de lectura de cada nodo: al completar dos ciclos sin reporte se marca “Sin respuesta reciente”. Por ejemplo, un nodo configurado cada 30 minutos vence a los 60 minutos. El intervalo de consulta de gestión no cambia este plazo.
 
 La pantalla **Configuración → Alertas** incluye una prueba de correo que no abre una incidencia. Se verifican por separado los transportes con dobles locales; la entrega real requiere añadir las credenciales del proveedor al backend y pulsar **Enviar prueba** en el entorno desplegado.
 

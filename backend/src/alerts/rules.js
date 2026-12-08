@@ -3,21 +3,19 @@ export const ALERT_EVENT_TYPES = Object.freeze({
   LOW_BATTERY: "BATERIA_BAJA",
 });
 
-export function communicationDeadlineSeconds(node, graceSeconds = 120) {
-  const pollSeconds = Number(node.management_poll_interval_seconds);
-  const expectedPoll = Number.isFinite(pollSeconds) && pollSeconds > 0 ? pollSeconds : 600;
-  const grace = Number(graceSeconds);
-  const graceValue = Number.isFinite(grace) ? Math.max(30, Math.min(3600, grace)) : 120;
-  return Math.ceil(expectedPoll + graceValue);
+export function communicationDeadlineSeconds(node) {
+  const configuredInterval = Number(node.intervalo_lectura_segundos);
+  const interval = Number.isFinite(configuredInterval) && configuredInterval > 0 ? configuredInterval : 600;
+  return Math.ceil(interval * 2);
 }
 
-export function evaluateNodeAlerts(node, { graceSeconds = 120, batteryThreshold = 20 } = {}) {
+export function evaluateNodeAlerts(node, { batteryThreshold = 20 } = {}) {
   if (String(node.estado || "").toUpperCase() !== "OPERATIVO") return [];
 
   const alerts = [];
-  const communicationDeadline = communicationDeadlineSeconds(node, graceSeconds);
+  const communicationDeadline = communicationDeadlineSeconds(node);
   const communicationAge = Number(node.seconds_since_contact);
-  if (Number.isFinite(communicationAge) && communicationAge > communicationDeadline) {
+  if (Number.isFinite(communicationAge) && communicationAge >= communicationDeadline) {
     alerts.push({ event_type: ALERT_EVENT_TYPES.NO_COMMUNICATION, observed_value: null });
   }
 

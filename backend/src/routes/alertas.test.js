@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizarCorreos, validarEventos } from "./alertas.js";
+import { normalizarCorreos, normalizarDestinatarios, validarEventos } from "./alertas.js";
 
 test("normaliza destinatarios y elimina duplicados", () => {
   assert.deepEqual(normalizarCorreos([" Admin@ejemplo.com ", "admin@ejemplo.com", "equipo@ejemplo.com"]), {
@@ -8,10 +8,25 @@ test("normaliza destinatarios y elimina duplicados", () => {
   });
 });
 
-test("rechaza destinatarios mal formados y listas excesivas", () => {
+test("rechaza correos mal formados y permite más de veinte destinatarios", () => {
   assert.match(normalizarCorreos(["no-es-correo"]).error, /formato/);
-  assert.match(normalizarCorreos(Array.from({ length: 21 }, (_, index) => `u${index}@ejemplo.com`)).error, /20 destinatarios/);
+  assert.equal(normalizarCorreos(Array.from({ length: 75 }, (_, index) => `u${index}@ejemplo.com`)).correos.length, 75);
   assert.match(normalizarCorreos("admin@ejemplo.com").error, /lista/);
+});
+
+test("normaliza el estado activo de cada destinatario sin perder los existentes", () => {
+  assert.deepEqual(normalizarDestinatarios([
+    { email: " Admin@ejemplo.com ", enabled: false },
+    { email: "admin@ejemplo.com", enabled: true },
+    { email: "ops@ejemplo.com", enabled: true },
+  ]), {
+    destinatarios: [
+      { email: "admin@ejemplo.com", enabled: false },
+      { email: "ops@ejemplo.com", enabled: true },
+    ],
+  });
+  assert.equal(normalizarDestinatarios([{ email: "malo" }]).error, "Revise el formato de los correos destinatarios");
+  assert.equal(normalizarDestinatarios([{ email: "valid@example.com", enabled: "false" }]).error, "El estado de cada destinatario no es válido");
 });
 
 test("valida ambos eventos, identificadores y umbral de batería", () => {

@@ -6,9 +6,9 @@ export async function calculateGatewayAssignmentRevision(connection, gatewayId) 
     FROM gateway_node_assignment WHERE gateway_id=? AND activo=1 ORDER BY firmware_node_id`, [gatewayId]);
   const snapshot = [];
   for (const node of nodes) {
-    const [sensors] = await connection.query(`SELECT s.id AS sensor_id, ns.sensor_firmware_id, ns.canal
+    const [sensors] = await connection.query(`SELECT s.id AS sensor_id, ns.sensor_firmware_id
       FROM nodo_sensor ns JOIN sensor s ON s.id=ns.sensor_id
-      WHERE ns.dispositivo_id=? AND ns.activo=1 ORDER BY ns.canal, s.id`, [node.nodo_id]);
+      WHERE ns.dispositivo_id=? AND ns.activo=1 ORDER BY ns.sensor_firmware_id, s.id`, [node.nodo_id]);
     snapshot.push({
       nodo_id: node.nodo_id,
       firmware_node_id: node.firmware_node_id,
@@ -16,7 +16,6 @@ export async function calculateGatewayAssignmentRevision(connection, gatewayId) 
       sensores: sensors.map((sensor) => ({
         sensor_id: sensor.sensor_id,
         sensor_firmware_id: sensor.sensor_firmware_id,
-        canal: sensor.canal,
       })),
     });
   }
@@ -31,10 +30,10 @@ export async function calculateGatewayManifestRevision(connection, gatewayId) {
     WHERE a.gateway_id=? AND a.activo=1 ORDER BY a.firmware_node_id`, [gatewayId]);
   const snapshot = [];
   for (const node of nodes) {
-    const [sensors] = await connection.query(`SELECT s.id AS sensor_id,ns.sensor_firmware_id,ns.canal,
+    const [sensors] = await connection.query(`SELECT s.id AS sensor_id,ns.sensor_firmware_id,
       CASE WHEN s.estado='ACTIVO' THEN 'OPERATIVO' ELSE s.estado END AS estado_administrativo,
       s.tipo_dispositivo_id FROM nodo_sensor ns JOIN sensor s ON s.id=ns.sensor_id
-      WHERE ns.dispositivo_id=? AND ns.activo=1 ORDER BY ns.canal,s.id`, [node.nodo_id]);
+      WHERE ns.dispositivo_id=? AND ns.activo=1 ORDER BY ns.sensor_firmware_id,s.id`, [node.nodo_id]);
     const sensorSnapshot = [];
     for (const sensor of sensors) {
       const [measurements] = await connection.query(`SELECT td.id AS tipo_dato_id,td.nombre AS tipo_dato,td.unidad,
@@ -46,7 +45,6 @@ export async function calculateGatewayManifestRevision(connection, gatewayId) {
       sensorSnapshot.push({
         sensor_id: sensor.sensor_id,
         sensor_firmware_id: sensor.sensor_firmware_id,
-        canal: sensor.canal,
         estado_administrativo: sensor.estado_administrativo,
         estado: sensor.estado_administrativo,
         tipo_dato_ids: measurements.map((measurement) => Number(measurement.tipo_dato_id)),

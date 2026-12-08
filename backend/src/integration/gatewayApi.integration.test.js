@@ -75,7 +75,9 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
     mac_address: "02:AA:BB:CC:DD:01", image_path: null,
     ubicacion: { ubicacion_id: physicalLocationId, largo: 1, ancho: 1, altura: 1 },
   } });
-  assert.equal(createdNode.status, 201, "node registration stores its board ID and radio MAC");
+  assert.equal(createdNode.status, 201, "node registration automatically assigns its board ID and stores its radio MAC");
+  assert.ok(Number.isInteger(Number(createdNode.body.firmware_node_id)) && Number(createdNode.body.firmware_node_id) > 0);
+  assert.notEqual(Number(createdNode.body.firmware_node_id), 73101, "client-supplied board IDs are ignored during registration");
   const initialDeviceList = await request("/api/dispositivos");
   const newNodeInitialState = initialDeviceList.body.find((item) => Number(item.id) === Number(createdNode.body.id));
   assert.equal(newNodeInitialState.estado, "SIN INICIALIZAR", "a node within its first communication window is not reported as operational");
@@ -85,16 +87,28 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(staleFirstContactNode.estado, "FALLANDO", "a node that has never reported becomes non-operational after its initial deadline");
   assert.equal(staleFirstContactNode.estado_comunicacion, "ATRASADO");
   const createdNodeIdentity = await request(`/api/dispositivos/nodos/${createdNode.body.id}/configuracion`, { headers: adminHeaders });
-  assert.equal(Number(createdNodeIdentity.body.firmware_node_id), 73101);
+  assert.equal(Number(createdNodeIdentity.body.firmware_node_id), Number(createdNode.body.firmware_node_id));
   assert.equal(createdNodeIdentity.body.mac_address, "02:AA:BB:CC:DD:01");
   const deleteEmptyNode = await request(`/api/dispositivos/${createdNode.body.id}`, { method: "DELETE", headers: adminHeaders });
   assert.equal(deleteEmptyNode.status, 200, "an unused node with no related records can be deleted");
-  const invalidFirmwareNodeId = await request("/api/dispositivos/nodos", { method: "POST", headers: adminHeaders, body: {
+  const nextAutoIdNode = await request("/api/dispositivos/nodos", { method: "POST", headers: adminHeaders, body: {
     nombre: "Nodo con ID inválido", estado: "OPERATIVO", firmware_node_id: 4294967296,
     mac_address: null, image_path: null,
     ubicacion: { ubicacion_id: physicalLocationId, largo: 1, ancho: 1, altura: 1 },
   } });
-  assert.equal(invalidFirmwareNodeId.status, 400, "board ID must fit uint32");
+  assert.equal(nextAutoIdNode.status, 201, "client-supplied out-of-range IDs are replaced by an automatic ID");
+  assert.ok(Number(nextAutoIdNode.body.firmware_node_id) > Number(createdNode.body.firmware_node_id), "automatic board IDs increase monotonically");
+  await pool.query("DELETE FROM dispositivo WHERE id=?", [nextAutoIdNode.body.id]);
+  const concurrentNodeCreates = await Promise.all([1, 2].map((suffix) => request("/api/dispositivos/nodos", {
+    method: "POST", headers: adminHeaders, body: {
+      nombre: `Nodo auto concurrente ${suffix}`, estado: "OPERATIVO",
+      mac_address: `02:AA:BB:CC:DD:0${suffix + 1}`, image_path: null,
+      ubicacion: { ubicacion_id: physicalLocationId, largo: 1, ancho: 1, altura: 1 },
+    },
+  })));
+  assert.ok(concurrentNodeCreates.every((response) => response.status === 201), "parallel registrations should both succeed");
+  assert.notEqual(Number(concurrentNodeCreates[0].body.firmware_node_id), Number(concurrentNodeCreates[1].body.firmware_node_id), "parallel registrations must receive distinct board IDs");
+  await pool.query("DELETE FROM dispositivo WHERE id IN (?, ?)", concurrentNodeCreates.map((response) => response.body.id));
 
   const privateIdentity = await request(`/api/dispositivos/nodos/${nodeId}/configuracion`, { headers: adminHeaders });
   assert.equal(privateIdentity.status, 200);
@@ -124,11 +138,16 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(Number(gatewayCountAfterMissingUrl.total), Number(gatewayCountBeforeMissingUrl.total), "failed gateway registration leaves no partial database record");
 
   const registeredGateway = await request("/api/gateway/v1/gateways", { method: "POST", headers: adminHeaders, body: {
-    nombre: "provisioning URL check", ubicacion_id: physicalLocationId, referencia_fisica: "Montaje de prueba, pared norte",
+    nombre: "provisioning URL check", mac_address: "02:AA:BB:CC:DD:11", ubicacion_id: physicalLocationId, referencia_fisica: "Montaje de prueba, pared norte",
   } });
   assert.equal(registeredGateway.status, 201);
   assert.equal(registeredGateway.body.api_base_url, "http://gateway-api.lan/api");
   assert.ok(registeredGateway.body.api_key, "gateway registration returns its one-time credential");
+  assert.equal(registeredGateway.body.mac_address, "02:AA:BB:CC:DD:11");
+  const duplicateGatewayMac = await request("/api/gateway/v1/gateways", { method: "POST", headers: adminHeaders, body: {
+    nombre: "duplicated gateway identity", mac_address: "02:aa:bb:cc:dd:11",
+  } });
+  assert.equal(duplicateGatewayMac.status, 409, "one MAC cannot identify multiple gateways");
   const emptyGateway = await request("/api/gateway/v1/gateways", { method: "POST", headers: adminHeaders, body: {
     nombre: "gateway vacío para eliminar", ubicacion_id: physicalLocationId,
   } });
@@ -149,6 +168,7 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(Number(listedGateway.ubicacion_id), physicalLocationId);
   assert.equal(listedGateway.ubicacion_nombre, locationRows[0].nombre);
   assert.equal(listedGateway.referencia_fisica, "Montaje de prueba, pared norte");
+  assert.equal(listedGateway.mac_address, "02:AA:BB:CC:DD:11");
   const updateGatewayLocation = await request(`/api/gateway/v1/gateways/${registeredGateway.body.gateway_id}`, {
     method: "PATCH", headers: adminHeaders, body: {
       nombre: "provisioning URL check", ubicacion_id: null, referencia_fisica: "Banco de pruebas móvil",
@@ -158,6 +178,7 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(updateGatewayLocation.body.ubicacion_id, null);
   const gatewayListAfterLocationUpdate = await request("/api/gateway/v1/gateways", { headers: adminHeaders });
   const updatedGateway = gatewayListAfterLocationUpdate.body.gateways.find((item) => Number(item.gateway_id) === Number(registeredGateway.body.gateway_id));
+  assert.equal(updatedGateway.mac_address, "02:AA:BB:CC:DD:11", "PATCH without a MAC field preserves the registered gateway identity");
   assert.equal(updatedGateway.ubicacion_id, null, "gateway physical location can remain unset for a portable test unit");
   assert.equal(updatedGateway.referencia_fisica, "Banco de pruebas móvil");
   const assignmentList = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { headers: adminHeaders });
@@ -226,26 +247,27 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(Number(activeNodeAssignment.firmware_node_id), 70001);
 
   const mapSensor = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes/${nodeId}/sensors`, { method: "PUT", headers: adminHeaders, body: {
-    sensor_id: sensorId, sensor_firmware_id: "dht22-1", canal: "gpio4",
+    sensor_id: sensorId, sensor_firmware_id: "dht22-1",
   } });
   assert.equal(mapSensor.status, 201);
   const repeatedSensorMap = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes/${nodeId}/sensors`, { method: "PUT", headers: adminHeaders, body: {
-    sensor_id: sensorId, sensor_firmware_id: "dht22-1", canal: "gpio4",
+    sensor_id: sensorId, sensor_firmware_id: "dht22-1",
   } });
   assert.equal(repeatedSensorMap.status, 200, "repeating an identical sensor mapping is idempotent");
   assert.equal(repeatedSensorMap.body.asignacion_sensor_id, mapSensor.body.asignacion_sensor_id);
   const [duplicateSensor] = await pool.query("INSERT INTO sensor (dispositivo_id,tipo_dispositivo_id,nombre) VALUES (?,?,?)",
     [nodeId, sensorRows[0].tipo_dispositivo_id, "DHT22 slot conflict test"]);
   const duplicateSlotMap = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes/${nodeId}/sensors`, { method: "PUT", headers: adminHeaders, body: {
-    sensor_id: Number(duplicateSensor.insertId), sensor_firmware_id: "dht22-1", canal: "gpio4",
+    sensor_id: Number(duplicateSensor.insertId), sensor_firmware_id: "dht22-1",
   } });
-  assert.equal(duplicateSlotMap.status, 409, "a slot/channel pair cannot identify two active physical sensors");
+  assert.equal(duplicateSlotMap.status, 409, "one logical firmware ID cannot identify two active physical sensors");
   const sensorMappings = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes/${nodeId}/sensors`, { headers: adminHeaders });
   assert.equal(sensorMappings.status, 200);
   assert.equal(sensorMappings.body.sensores.length, 1);
   assert.equal(Number(sensorMappings.body.sensores[0].sensor_id), sensorId);
   assert.equal(sensorMappings.body.sensores[0].sensor_firmware_id, "dht22-1");
-  assert.equal(sensorMappings.body.sensores[0].canal, "gpio4");
+  assert.equal(Object.hasOwn(sensorMappings.body.sensores[0], "canal"), false,
+    "physical pins are configured in node firmware, not returned by the API");
   const [[revisionAfterSensorAssignment]] = await pool.query("SELECT config_revision FROM dispositivo WHERE id=?", [nodeId]);
   assert.equal(Number(revisionAfterSensorAssignment.config_revision), Number(revisionBeforeAssignment.config_revision), "sensor installation mapping must not advance command config revision");
   const validationPath = `/api/gateway/v1/sensors/${sensorId}/measurements/${typeId}/validation`;
@@ -269,9 +291,13 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(testCadenceManifest.status, 200, "manifest accepts the exact test cadence");
   assert.equal(testCadenceManifest.body.nodes.find((node) => Number(node.nodo_id) === nodeId).sample_interval_s, 30);
   await pool.query("UPDATE dispositivo SET intervalo_lectura_segundos=900 WHERE id=?", [nodeId]);
-  const unsupportedManifest = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });
-  assert.equal(unsupportedManifest.status, 409, "manifest fails closed on an unsupported configured cadence");
-  assert.match(unsupportedManifest.body.error, /30, 600, 1200, 2400, 3600/);
+  const flexibleCadenceManifest = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });
+  assert.equal(flexibleCadenceManifest.status, 200, "manifest accepts a per-node interval within firmware bounds");
+  assert.equal(flexibleCadenceManifest.body.nodes.find((node) => Number(node.nodo_id) === nodeId).sample_interval_s, 900);
+  await pool.query("UPDATE dispositivo SET intervalo_lectura_segundos=1 WHERE id=?", [nodeId]);
+  const tooFastManifest = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });
+  assert.equal(tooFastManifest.status, 409, "manifest rejects an interval below the firmware safety floor");
+  assert.match(tooFastManifest.body.error, /30 a 65535 segundos/);
   await pool.query("UPDATE dispositivo SET intervalo_lectura_segundos=? WHERE id=?", [originalNodeInterval.intervalo_lectura_segundos, nodeId]);
   manifest = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });
   assert.equal(manifest.status, 200);
@@ -300,11 +326,18 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
     ...heartbeatBase, manifest_revision_applied: "not-a-sha256", assignment_revision_applied: manifest.body.assignment_revision,
   }] } });
   assert.equal(invalidManifestRevision.status, 400);
-  const firstHeartbeat = await request("/api/gateway/v1/heartbeat", { method: "POST", headers: gatewayHeaders, body: { nodes: [{
+  const firstHeartbeat = await request("/api/gateway/v1/heartbeat", { method: "POST", headers: gatewayHeaders, body: {
+    gateway_mac: "02:AA:BB:CC:DD:12", nodes: [{
     ...heartbeatBase, manifest_revision_applied: manifest.body.manifest_revision.toUpperCase(),
     assignment_revision_applied: manifest.body.assignment_revision.toUpperCase(),
   }] } });
   assert.equal(firstHeartbeat.status, 200);
+  const [[learnedGatewayMac]] = await pool.query("SELECT mac_address FROM gateway WHERE id=?", [gatewayId]);
+  assert.equal(learnedGatewayMac.mac_address, "02:AA:BB:CC:DD:12", "the authenticated gateway can report its own MAC on heartbeat");
+  const conflictingGatewayMac = await request("/api/gateway/v1/heartbeat", { method: "POST", headers: gatewayHeaders, body: {
+    gateway_mac: "02:AA:BB:CC:DD:13", nodes: [],
+  } });
+  assert.equal(conflictingGatewayMac.status, 409, "a gateway cannot silently change its registered hardware MAC");
   const assignmentsAfterHeartbeat = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { headers: adminHeaders });
   assert.equal(assignmentsAfterHeartbeat.body.assignments.find((item) => Number(item.nodo_id) === nodeId).manifest_sync_status, "CURRENT");
   const [[persistedAppliedRevisions]] = await pool.query(`SELECT manifest_revision_applied, assignment_revision_applied
@@ -356,6 +389,16 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
     ...heartbeatBase, seq: 5, manifest_revision_applied: null, assignment_revision_applied: null,
   }] } });
   assert.equal(clearedManifestHeartbeat.status, 200);
+  const noBatteryHeartbeat = await request("/api/gateway/v1/heartbeat", { method: "POST", headers: gatewayHeaders, body: { nodes: [{
+    ...heartbeatBase, seq: 6, battery_millivolts: null, battery_percent: null,
+  }] } });
+  assert.equal(noBatteryHeartbeat.status, 200, "heartbeat accepts an awake node without a valid battery measurement");
+  const [[storedNoBattery]] = await pool.query(`SELECT bateria_millivolts,bateria_porcentaje,bateria_actualizada_at,ultimo_heartbeat_at
+    FROM dispositivo WHERE id=?`, [nodeId]);
+  assert.equal(storedNoBattery.bateria_millivolts, null);
+  assert.equal(storedNoBattery.bateria_porcentaje, null);
+  assert.equal(storedNoBattery.bateria_actualizada_at, null);
+  assert.ok(storedNoBattery.ultimo_heartbeat_at, "battery absence does not suppress node liveness");
   const unknownManifest = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });
   assert.equal(unknownManifest.body.nodes.find((node) => Number(node.nodo_id) === nodeId).manifest_sync_status, "UNKNOWN");
   await pool.query("UPDATE dispositivo SET ultimo_heartbeat_at=DATE_SUB(NOW(),INTERVAL 10 MINUTE) WHERE id=?", [nodeId]);
@@ -366,14 +409,14 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
     manifest_revision: manifest.body.manifest_revision, assignment_revision: manifest.body.assignment_revision,
   };
   const invalidSampleInterval = await request("/api/lecturas", { method: "POST", headers: gatewayHeaders, body: {
-    ...telemetryBase, sample_interval_s: 900,
-    lecturas: [{ sensor_id: sensorId, sensor_firmware_id: "dht22-1", canal: "gpio4", tipo_dato_id: typeId, dato: 23, unidad: "°C" }],
+    ...telemetryBase, sample_interval_s: 1,
+    lecturas: [{ sensor_id: sensorId, sensor_firmware_id: "dht22-1", tipo_dato_id: typeId, dato: 23, unidad: "°C" }],
   } });
   assert.equal(invalidSampleInterval.status, 400, "telemetry rejects unsupported v3 sampling interval without rounding");
-  assert.match(invalidSampleInterval.body.error, /30, 600, 1200, 2400, 3600/);
+  assert.match(invalidSampleInterval.body.error, /30 a 65535 segundos/);
   const staleManifestSample = await request("/api/lecturas", { method: "POST", headers: gatewayHeaders, body: {
     ...telemetryBase, seq: 99, manifest_revision: currentManifest.body.manifest_revision,
-    lecturas: [{ sensor_id: sensorId, sensor_firmware_id: "dht22-1", canal: "gpio4", tipo_dato_id: typeId, dato: 30, unidad: "°C" }],
+    lecturas: [{ sensor_id: sensorId, sensor_firmware_id: "dht22-1", tipo_dato_id: typeId, dato: 30, unidad: "°C" }],
   } });
   assert.equal(staleManifestSample.status, 200);
   assert.equal(staleManifestSample.body.items[0].reason, "stale_manifest_revision");
@@ -382,7 +425,7 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(staleManifestRejection.manifest_revision, currentManifest.body.manifest_revision);
   assert.equal(staleManifestRejection.assignment_revision, telemetryBase.assignment_revision);
   const outOfRange = await request("/api/lecturas", { method: "POST", headers: gatewayHeaders, body: {
-    ...telemetryBase, lecturas: [{ sensor_id: sensorId, sensor_firmware_id: "dht22-1", canal: "gpio4", tipo_dato_id: typeId, dato: 9, unidad: "°C" }],
+    ...telemetryBase, lecturas: [{ sensor_id: sensorId, sensor_firmware_id: "dht22-1", tipo_dato_id: typeId, dato: 9, unidad: "°C" }],
   } });
   assert.equal(outOfRange.status, 200);
   assert.equal(outOfRange.body.items[0].reason, "outside_installation_range");
@@ -396,8 +439,8 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(new Date(heartbeatAfter.ultimo_heartbeat_at).getTime(), new Date(heartbeatBefore.ultimo_heartbeat_at).getTime(), "telemetry does not refresh heartbeat");
 
   const rawBatch = { ...telemetryBase, seq: 3, sample_interval_s: 30, lecturas: [
-    { sensor_id: sensorId, sensor_firmware_id: "dht22-1", canal: "gpio4", tipo_dato_id: typeId, dato: 30, unidad: "°C" },
-    { sensor_id: sensorId, sensor_firmware_id: "dht22-1", canal: "gpio4", tipo_dato_id: humidityTypeId, dato: 55, unidad: "%" },
+    { sensor_id: sensorId, sensor_firmware_id: "dht22-1", tipo_dato_id: typeId, dato: 30, unidad: "°C" },
+    { sensor_id: sensorId, sensor_firmware_id: "dht22-1", tipo_dato_id: humidityTypeId, dato: 55, unidad: "%" },
   ] };
   const rawBatchResult = await request("/api/lecturas", { method: "POST", headers: gatewayHeaders, body: rawBatch });
   assert.equal(rawBatchResult.status, 201);
@@ -443,184 +486,20 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.ok(new Set(temperatureGroups.map((item) => Number(item.dispositivo_id))).size > 1, "per-sensor response keeps node scopes separate");
 
   const commandPath = "/api/gateway/commands";
-  const invalidCommandInterval = await request(commandPath, { method: "POST", headers: adminHeaders, body: {
+  const disabledIntervalCommand = await request(commandPath, { method: "POST", headers: adminHeaders, body: {
     nodo_id: nodeId, tipo: "CONFIGURAR_NODO", payload: { sample_interval_s: 900 }, idempotency_key: randomUUID(),
   } });
-  assert.equal(invalidCommandInterval.status, 400, "command creation rejects unsupported sample interval");
-  const commandPayload = { nodo_id: nodeId, tipo: "CONFIGURAR_NODO", payload: { sample_interval_s: 600 }, idempotency_key: randomUUID() };
-  const created = await request(commandPath, { method: "POST", headers: adminHeaders, body: commandPayload });
-  assert.equal(created.status, 202);
-  assert.equal(created.body.estado, "EN_COLA");
-  assert.equal(created.body.command_config_revision_expected, 0, "no applied heartbeat establishes expected revision zero");
-  assert.equal(created.body.command_config_revision_target, 2, "desired counter may make target skip above expected");
-  assert.ok(created.body.command_config_revision_target > created.body.command_config_revision_expected);
-  const retryCreate = await request(commandPath, { method: "POST", headers: adminHeaders, body: commandPayload });
-  assert.equal(retryCreate.body.command_id, created.body.command_id);
-  const pending = await request("/api/gateway/v1/commands/pending", { headers: gatewayHeaders });
-  assert.ok(pending.body.some((command) => command.command_id === created.body.command_id));
-  const firstPendingCommand = pending.body.find((command) => command.command_id === created.body.command_id);
-  assert.equal(firstPendingCommand.estado, "RECIBIDO_GATEWAY");
-  assert.equal(firstPendingCommand.attempts_gateway, 1, "first EN_COLA to RECIBIDO_GATEWAY transition counts once");
-  const repeatedPending = await request("/api/gateway/v1/commands/pending", { headers: gatewayHeaders });
-  const repeatedPendingCommand = repeatedPending.body.find((command) => command.command_id === created.body.command_id);
-  assert.ok(repeatedPendingCommand, "pending remains repeatable until terminal result or expiry");
-  assert.equal(repeatedPendingCommand.attempts_gateway, 1, "re-poll does not count as another delivery attempt");
-  assert.equal(repeatedPendingCommand.gateway_received_at, firstPendingCommand.gateway_received_at, "first gateway receipt timestamp is retained across polls");
-  const commandId = created.body.command_id;
-  const lease = await request(`/api/gateway/v1/commands/${commandId}/lease`, { method: "POST", headers: gatewayHeaders, body: {} });
-  const sameLease = await request(`/api/gateway/v1/commands/${commandId}/lease`, { method: "POST", headers: gatewayHeaders, body: {} });
-  assert.equal(sameLease.body.delivery_lease_id, lease.body.delivery_lease_id);
-  const dispatch = await request(`/api/gateway/v1/commands/${commandId}/dispatch`, { method: "POST", headers: gatewayHeaders, body: { delivery_lease_id: lease.body.delivery_lease_id } });
-  assert.equal(dispatch.body.delivery_authorized, true);
-  assert.equal(dispatch.body.radio_send_budget, 1);
-  const [[dispatchCounters]] = await pool.query("SELECT attempts_gateway,attempts_radio,delivery_attempts FROM gateway_command WHERE id=?", [commandId]);
-  assert.equal(Number(dispatchCounters.attempts_gateway), 1, "dispatch does not change the one-time gateway pickup count");
-  assert.equal(Number(dispatchCounters.attempts_radio), 1, "dispatch consumes one logical radio send authorization");
-  assert.equal(Number(dispatchCounters.delivery_attempts), 1, "delivery_attempts counts dispatch leases consumed");
-  const duplicateDispatch = await request(`/api/gateway/v1/commands/${commandId}/dispatch`, { method: "POST", headers: gatewayHeaders, body: { delivery_lease_id: lease.body.delivery_lease_id } });
-  assert.equal(duplicateDispatch.status, 409);
-  await pool.query("UPDATE gateway_command SET vence_at=DATE_SUB(NOW(),INTERVAL 1 SECOND) WHERE id=?", [commandId]);
-  const expiredStatus = await request(`/api/gateway/v1/commands/${commandId}/status`, { headers: gatewayHeaders });
-  assert.equal(expiredStatus.body.estado, "SIN_CONFIRMACION");
-  const unknownAckBody = { firmware_node_id: 70001, config_revision_expected: created.body.config_revision_expected, stage: "NO_CONFIRMATION_UNKNOWN" };
-  const unknownAck = await request(`/api/gateway/v1/commands/${commandId}/ack`, { method: "POST", headers: gatewayHeaders, body: unknownAckBody });
-  assert.equal(unknownAck.status, 200);
-  assert.equal(unknownAck.body.remove_reported, true);
-  assert.equal(unknownAck.body.result_status, "UNKNOWN");
-  const duplicateUnknownAck = await request(`/api/gateway/v1/commands/${commandId}/ack`, { method: "POST", headers: gatewayHeaders, body: { ...unknownAckBody, boot_id: null, seq: null } });
-  assert.equal(duplicateUnknownAck.status, 200);
-  const [[unknownRow]] = await pool.query("SELECT estado,ack_stage,attempts_radio,late_ack_expires_at FROM gateway_command WHERE id=?", [commandId]);
-  assert.equal(unknownRow.estado, "SIN_CONFIRMACION");
-  assert.equal(unknownRow.ack_stage, "UNKNOWN_CONFIRMED");
-  assert.equal(Number(unknownRow.attempts_radio), 1, "UNKNOWN HTTP ACK is not a radio attempt");
-  await pool.query("UPDATE gateway_command SET late_ack_expires_at=DATE_SUB(NOW(),INTERVAL 1 SECOND) WHERE id=?", [commandId]);
-  const finalStatus = await request(`/api/gateway/v1/commands/${commandId}/status`, { headers: gatewayHeaders });
-  assert.equal(finalStatus.body.result_unknown_final, true);
-  assert.equal(finalStatus.body.remove_reported, true);
-  const lateAck = await request(`/api/gateway/v1/commands/${commandId}/ack`, { method: "POST", headers: gatewayHeaders, body: {
-    firmware_node_id: 70001, config_revision_expected: created.body.config_revision_expected, stage: "APPLIED",
-    config_revision_applied: created.body.config_revision_target, boot_id: "4d8b49e4-3fc4-423c-912a-58ac68219eaf", seq: 80,
+  assert.equal(disabledIntervalCommand.status, 410, "Monitorin directs interval changes to the network UI");
+  assert.match(disabledIntervalCommand.body.error, /interfaz de la red/i);
+  const unsupportedDeviceCommand = await request(commandPath, { method: "POST", headers: adminHeaders, body: {
+    nodo_id: nodeId, tipo: "REGISTRAR_COMPONENTE", payload: { sensor_id: sensorId }, idempotency_key: randomUUID(),
   } });
-  assert.equal(lateAck.status, 410);
-  assert.equal(lateAck.body.remove_reported, true);
-  const [[stillUnknown]] = await pool.query("SELECT estado,ack_stage FROM gateway_command WHERE id=?", [commandId]);
-  assert.equal(stillUnknown.estado, "SIN_CONFIRMACION");
-  assert.equal(stillUnknown.ack_stage, "UNKNOWN_CONFIRMED");
-
-  const secondCommand = await request(commandPath, { method: "POST", headers: adminHeaders, body: {
-    nodo_id: nodeId, tipo: "CONFIGURAR_NODO", payload: { sample_interval_s: 1200 }, idempotency_key: randomUUID(),
-  } });
-  assert.equal(secondCommand.status, 202);
-  assert.ok(secondCommand.body.command_config_revision_target > secondCommand.body.command_config_revision_expected + 1,
-    "a later command may also skip revisions when desired is ahead of known applied");
-  await request("/api/gateway/v1/commands/pending", { headers: gatewayHeaders });
-  const receivedAckBody = { firmware_node_id: 70001, config_revision_expected: secondCommand.body.config_revision_expected,
-    stage: "RECEIVED", boot_id: telemetryBase.boot_id, seq: 10 };
-  const receivedAck = await request(`/api/gateway/v1/commands/${secondCommand.body.command_id}/ack`, { method: "POST", headers: gatewayHeaders, body: receivedAckBody });
-  assert.equal(receivedAck.status, 200);
-  const nodeReceivedStatus = await request(`/api/gateway/v1/commands/${secondCommand.body.command_id}/status`, { headers: gatewayHeaders });
-  assert.equal(nodeReceivedStatus.body.estado, "RECIBIDO_NODO");
-  const secondLease = await request(`/api/gateway/v1/commands/${secondCommand.body.command_id}/lease`, { method: "POST", headers: gatewayHeaders, body: {} });
-  const secondDispatch = await request(`/api/gateway/v1/commands/${secondCommand.body.command_id}/dispatch`, { method: "POST", headers: gatewayHeaders, body: { delivery_lease_id: secondLease.body.delivery_lease_id } });
-  assert.equal(secondDispatch.body.delivery_authorized, true);
-  const appliedAckBody = { firmware_node_id: 70001, config_revision_expected: secondCommand.body.config_revision_expected,
-    config_revision_applied: secondCommand.body.config_revision_target, stage: "APPLIED", boot_id: telemetryBase.boot_id, seq: 11 };
-  const appliedAck = await request(`/api/gateway/v1/commands/${secondCommand.body.command_id}/ack`, { method: "POST", headers: gatewayHeaders, body: appliedAckBody });
-  assert.equal(appliedAck.status, 200);
-  assert.equal(appliedAck.body.estado, "APLICADO_NODO");
-  const duplicateAppliedAck = await request(`/api/gateway/v1/commands/${secondCommand.body.command_id}/ack`, { method: "POST", headers: gatewayHeaders, body: appliedAckBody });
-  assert.equal(duplicateAppliedAck.status, 200);
-  const [[beforeReceivedReplay]] = await pool.query(`SELECT estado,ack_stage,attempts_radio,node_received_at,node_completed_at,last_attempt_at,last_boot_id,last_seq
-    FROM gateway_command WHERE id=?`, [secondCommand.body.command_id]);
-  const [[receivedDedupeCount]] = await pool.query(`SELECT COUNT(*) AS total FROM gateway_command_ack_dedupe
-    WHERE command_id=? AND firmware_node_id=70001 AND boot_id=? AND seq=10 AND ack_stage='RECEIVED'`, [secondCommand.body.command_id, telemetryBase.boot_id]);
-  assert.equal(Number(receivedDedupeCount.total), 1, "the original RECEIVED ACK identity is durably deduplicated");
-  const replayedReceivedAck = await request(`/api/gateway/v1/commands/${secondCommand.body.command_id}/ack`, { method: "POST", headers: gatewayHeaders, body: receivedAckBody });
-  assert.equal(replayedReceivedAck.status, 200, "a delayed duplicate RECEIVED ACK remains idempotent after APPLIED");
-  assert.equal(replayedReceivedAck.body.duplicada, true);
-  assert.equal(replayedReceivedAck.body.estado, "APLICADO_NODO", "a replay cannot roll a terminal command back to RECEIVED");
-  const [[afterReceivedReplay]] = await pool.query(`SELECT estado,ack_stage,attempts_radio,node_received_at,node_completed_at,last_attempt_at,last_boot_id,last_seq
-    FROM gateway_command WHERE id=?`, [secondCommand.body.command_id]);
-  assert.deepEqual(afterReceivedReplay, beforeReceivedReplay, "a duplicate receipt does not mutate command state, timestamps, sequence, or radio attempts");
-  const conflictingTerminalAck = await request(`/api/gateway/v1/commands/${secondCommand.body.command_id}/ack`, { method: "POST", headers: gatewayHeaders, body: {
-    firmware_node_id: 70001, config_revision_expected: secondCommand.body.config_revision_expected,
-    stage: "REJECTED", message: "contradictory retry", boot_id: telemetryBase.boot_id, seq: 12,
-  } });
-  assert.equal(conflictingTerminalAck.status, 409);
-
-  const directTerminalCommand = await request(commandPath, { method: "POST", headers: adminHeaders, body: {
-    nodo_id: nodeId, tipo: "CONFIGURAR_NODO", payload: { sample_interval_s: 3600 }, idempotency_key: randomUUID(),
-  } });
-  assert.equal(directTerminalCommand.status, 202);
-  await request("/api/gateway/v1/commands/pending", { headers: gatewayHeaders });
-  const directLease = await request(`/api/gateway/v1/commands/${directTerminalCommand.body.command_id}/lease`, { method: "POST", headers: gatewayHeaders, body: {} });
-  const directDispatch = await request(`/api/gateway/v1/commands/${directTerminalCommand.body.command_id}/dispatch`, { method: "POST", headers: gatewayHeaders, body: { delivery_lease_id: directLease.body.delivery_lease_id } });
-  assert.equal(directDispatch.body.delivery_authorized, true);
-  const directAppliedBody = { firmware_node_id: 70001, command_config_revision_expected: directTerminalCommand.body.command_config_revision_expected,
-    command_config_revision_applied: directTerminalCommand.body.command_config_revision_target, stage: "APPLIED",
-    boot_id: telemetryBase.boot_id, seq: 14 };
-  const directAppliedAck = await request(`/api/gateway/v1/commands/${directTerminalCommand.body.command_id}/ack`, { method: "POST", headers: gatewayHeaders, body: directAppliedBody });
-  assert.equal(directAppliedAck.status, 200, "terminal node ACK may arrive directly from RECIBIDO_GATEWAY after dispatch");
-  assert.equal(directAppliedAck.body.estado, "APLICADO_NODO");
-  const duplicateDirectAppliedAck = await request(`/api/gateway/v1/commands/${directTerminalCommand.body.command_id}/ack`, { method: "POST", headers: gatewayHeaders, body: directAppliedBody });
-  assert.equal(duplicateDirectAppliedAck.status, 200, "direct terminal ACK retry is idempotent");
-  assert.equal(duplicateDirectAppliedAck.body.duplicada, true);
-  const [[directAckDeduped]] = await pool.query(`SELECT COUNT(*) AS total FROM gateway_command_ack_dedupe
-    WHERE command_id=? AND firmware_node_id=70001 AND boot_id=? AND seq=14 AND ack_stage='APPLIED'`, [directTerminalCommand.body.command_id, telemetryBase.boot_id]);
-  assert.equal(Number(directAckDeduped.total), 1, "direct APPLIED identity is persisted for dedupe");
-
-  const directRejectedCommand = await request(commandPath, { method: "POST", headers: adminHeaders, body: {
-    nodo_id: nodeId, tipo: "CONFIGURAR_NODO", payload: { sample_interval_s: 600 }, idempotency_key: randomUUID(),
-  } });
-  assert.equal(directRejectedCommand.status, 202);
-  await request("/api/gateway/v1/commands/pending", { headers: gatewayHeaders });
-  const directRejectedLease = await request(`/api/gateway/v1/commands/${directRejectedCommand.body.command_id}/lease`, { method: "POST", headers: gatewayHeaders, body: {} });
-  await request(`/api/gateway/v1/commands/${directRejectedCommand.body.command_id}/dispatch`, { method: "POST", headers: gatewayHeaders, body: { delivery_lease_id: directRejectedLease.body.delivery_lease_id } });
-  const directRejectedBody = { firmware_node_id: 70001, command_config_revision_expected: directRejectedCommand.body.command_config_revision_expected,
-    stage: "REJECTED", message: "wire-v3 reason=UNSUPPORTED_SLOT code=07", boot_id: telemetryBase.boot_id, seq: 16 };
-  const directRejectedAck = await request(`/api/gateway/v1/commands/${directRejectedCommand.body.command_id}/ack`, { method: "POST", headers: gatewayHeaders, body: directRejectedBody });
-  assert.equal(directRejectedAck.status, 200, "direct REJECTED ACK may also arrive without RECEIVED_NODE after dispatch");
-  assert.equal(directRejectedAck.body.estado, "RECHAZADO_NODO");
-  const duplicateDirectRejectedAck = await request(`/api/gateway/v1/commands/${directRejectedCommand.body.command_id}/ack`, { method: "POST", headers: gatewayHeaders, body: directRejectedBody });
-  assert.equal(duplicateDirectRejectedAck.status, 200);
-  assert.equal(duplicateDirectRejectedAck.body.duplicada, true);
-
-  const noDispatchCommand = await request(commandPath, { method: "POST", headers: adminHeaders, body: {
-    nodo_id: nodeId, tipo: "CONFIGURAR_NODO", payload: { sample_interval_s: 1200 }, idempotency_key: randomUUID(),
-  } });
-  assert.equal(noDispatchCommand.status, 202);
-  await request("/api/gateway/v1/commands/pending", { headers: gatewayHeaders });
-  const terminalWithoutDispatch = await request(`/api/gateway/v1/commands/${noDispatchCommand.body.command_id}/ack`, { method: "POST", headers: gatewayHeaders, body: {
-    firmware_node_id: 70001, command_config_revision_expected: noDispatchCommand.body.command_config_revision_expected,
-    command_config_revision_applied: noDispatchCommand.body.command_config_revision_target, stage: "APPLIED",
-    boot_id: telemetryBase.boot_id, seq: 15,
-  } });
-  assert.equal(terminalWithoutDispatch.status, 409, "direct terminal ACK is rejected until dispatch was authorized");
-  const [[noDispatchDedupe]] = await pool.query("SELECT COUNT(*) AS total FROM gateway_command_ack_dedupe WHERE command_id=? AND ack_stage='APPLIED'", [noDispatchCommand.body.command_id]);
-  assert.equal(Number(noDispatchDedupe.total), 0, "rejected terminal ACK leaves no dedupe/event record");
-  await pool.query("UPDATE gateway_command SET vence_at=DATE_SUB(NOW(),INTERVAL 1 SECOND) WHERE id=?", [noDispatchCommand.body.command_id]);
-  const noDispatchExpired = await request(`/api/gateway/v1/commands/${noDispatchCommand.body.command_id}/status`, { headers: gatewayHeaders });
-  assert.equal(noDispatchExpired.body.estado, "SIN_CONFIRMACION");
-  const noDispatchUnknown = await request(`/api/gateway/v1/commands/${noDispatchCommand.body.command_id}/ack`, { method: "POST", headers: gatewayHeaders, body: {
-    firmware_node_id: 70001, command_config_revision_expected: noDispatchCommand.body.command_config_revision_expected, stage: "NO_CONFIRMATION_UNKNOWN",
-  } });
-  assert.equal(noDispatchUnknown.status, 200);
-
-  const thirdCommand = await request(commandPath, { method: "POST", headers: adminHeaders, body: {
-    nodo_id: nodeId, tipo: "CONFIGURAR_NODO", payload: { sample_interval_s: 2400 }, idempotency_key: randomUUID(),
-  } });
-  assert.equal(thirdCommand.status, 202);
-  await request("/api/gateway/v1/commands/pending", { headers: gatewayHeaders });
-  const thirdLease = await request(`/api/gateway/v1/commands/${thirdCommand.body.command_id}/lease`, { method: "POST", headers: gatewayHeaders, body: {} });
+  assert.equal(unsupportedDeviceCommand.status, 400, "the API does not queue component operations without firmware support");
+  const queueAfterDisabledCommand = await request("/api/gateway/v1/commands/pending", { headers: gatewayHeaders });
+  assert.equal(queueAfterDisabledCommand.body.length, 0, "disabled interval changes are never offered to the gateway");
   const revoked = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes/${nodeId}`, { method: "DELETE", headers: adminHeaders });
   assert.equal(revoked.status, 200);
-  assert.equal(revoked.body.historical_assignment_preserved, true);
-  const revokedDispatch = await request(`/api/gateway/v1/commands/${thirdCommand.body.command_id}/dispatch`, { method: "POST", headers: gatewayHeaders, body: { delivery_lease_id: thirdLease.body.delivery_lease_id } });
-  assert.equal(revokedDispatch.status, 409);
-  assert.equal(revokedDispatch.body.code, "assignment_revoked");
-  const pendingAfterRevoke = await request("/api/gateway/v1/commands/pending", { headers: gatewayHeaders });
-  assert.equal(pendingAfterRevoke.body.some((command) => command.command_id === thirdCommand.body.command_id), false);
-  const [[assignmentHistory]] = await pool.query("SELECT activo,vigente_hasta FROM gateway_node_assignment WHERE id=?", [assign.body.asignacion_id]);
+  assert.equal(revoked.body.historical_assignment_preserved, true);  const [[assignmentHistory]] = await pool.query("SELECT activo,vigente_hasta FROM gateway_node_assignment WHERE id=?", [assign.body.asignacion_id]);
   assert.equal(Number(assignmentHistory.activo), 0);
   assert.ok(assignmentHistory.vigente_hasta);
 
@@ -632,10 +511,10 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
     nodo_id: nodeId, firmware_node_id: 70010, mac_address: "24:6F:28:AA:BB:FE", management_poll_interval_seconds: 600,
   } });
   assert.equal(restoreNodeAssignment.status, 201, "a node can be reassigned after explicit revocation");
-  const [ambiguousMapping] = await pool.query(`INSERT INTO nodo_sensor (dispositivo_id,sensor_id,sensor_firmware_id,canal)
-    VALUES (?,?,?,?)`, [nodeId, Number(duplicateSensor.insertId), "dht22-1", "gpio4"]);
+  const [ambiguousMapping] = await pool.query(`INSERT INTO nodo_sensor (dispositivo_id,sensor_id,sensor_firmware_id)
+    VALUES (?,?,?)`, [nodeId, Number(duplicateSensor.insertId), "dht22-1"]);
   const ambiguousManifest = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });
-  assert.equal(ambiguousManifest.status, 409, "manifest fails closed if stored active slot/channel mappings are ambiguous");
+  assert.equal(ambiguousManifest.status, 409, "manifest fails closed if a logical firmware ID is mapped ambiguously");
   await pool.query("DELETE FROM nodo_sensor WHERE id=?", [ambiguousMapping.insertId]);
   await pool.query("UPDATE nodo_sensor SET sensor_firmware_id=NULL WHERE dispositivo_id=? AND sensor_id=? AND activo=1", [nodeId, sensorId]);
   const unmappedManifest = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });

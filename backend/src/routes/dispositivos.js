@@ -2,8 +2,6 @@ import { Router } from "express";
 import { pool } from "../db.js";
 
 import { verificarToken } from "../middleware/auth.js";
-import { DIMENSIONES_SITIO } from "../config/sitio.js";
-import { parseHeartbeatGraceSeconds } from "../utils/heartbeat.js";
 
 const estadosValidos = [
   "OPERATIVO",
@@ -26,14 +24,17 @@ function validarUbicacion(ubicacion) {
     [ubicacion.largo, ubicacion.ancho, ubicacion.altura].some(
       (valor) => valor === undefined || valor === null || valor === "",
     ) || coordenadas.some((valor) => !Number.isFinite(valor) || valor < 0) ||
-    coordenadas[0] > DIMENSIONES_SITIO.largo ||
-    coordenadas[1] > DIMENSIONES_SITIO.ancho ||
-    coordenadas[2] > DIMENSIONES_SITIO.altura ||
     (ubicacionId !== null && (!Number.isInteger(ubicacionId) || ubicacionId <= 0))
   ) {
     return null;
   }
   return { ubicacion_id: ubicacionId, largo: coordenadas[0], ancho: coordenadas[1], altura: coordenadas[2] };
+}
+
+function coordenadasDentroDelSitio(coordenadas, sitio) {
+  return coordenadas.largo <= Number(sitio.largo) &&
+    coordenadas.ancho <= Number(sitio.ancho) &&
+    coordenadas.altura <= Number(sitio.altura);
 }
 
 function normalizarMacAddress(valor) {
@@ -42,6 +43,22 @@ function normalizarMacAddress(valor) {
   const limpia = String(valor).trim().replace(/[:-]/g, "").toUpperCase();
   if (!/^[0-9A-F]{12}$/.test(limpia)) return undefined;
   return limpia.match(/.{2}/g).join(":");
+}
+
+async function siguienteFirmwareNodeId(connection) {
+  for (let intento = 0; intento < 100; intento += 1) {
+    const [reserva] = await connection.query("INSERT INTO firmware_node_id_allocator () VALUES ()");
+    const firmwareNodeId = Number(reserva.insertId);
+    if (!Number.isInteger(firmwareNodeId) || firmwareNodeId < 1 || firmwareNodeId > 4294967295) {
+      throw new Error("Se agotaron los ID disponibles para placas");
+    }
+    const [ocupado] = await connection.query(
+      "SELECT id FROM dispositivo WHERE firmware_node_id = ? LIMIT 1",
+      [firmwareNodeId],
+    );
+    if (!ocupado.length) return firmwareNodeId;
+  }
+  throw new Error("No fue posible reservar un ID de placa disponible");
 }
 
 function estadoComponenteValido(estado, categoria) {
@@ -102,7 +119,7 @@ router.get("/actuadores", async (req, res) => {
       SELECT a.id, a.nombre, a.estado, a.encendido, a.control_automatico_activo, t.nombre AS tipo_dispositivo,
              d.id AS nodo_id, d.nombre AS nodo, z.zona,
              d.tipo_alimentacion, d.intervalo_lectura_segundos,
-             d.bateria_porcentaje, d.ultimo_heartbeat_at AS ultima_comunicacion
+             d.bateria_porcentaje, d.bateria_millivolts, d.ultimo_heartbeat_at AS ultima_comunicacion
       FROM actuador a
       JOIN dispositivo d ON d.id = a.dispositivo_id
       LEFT JOIN tipo_dispositivo t ON t.id = a.tipo_dispositivo_id
@@ -302,16 +319,17 @@ router.patch("/nodos/:nodoId/componentes/:categoria/:id", verificarToken, async 
   try {
     if (controlAutomaticoActivo === true) {
       const [nodo] = await pool.query(`
-        SELECT d.estado, d.ultimo_heartbeat_at AS ultima_comunicacion, d.management_poll_interval_seconds
+        SELECT d.estado, d.ultimo_heartbeat_at AS ultima_comunicacion, d.intervalo_lectura_segundos
         FROM dispositivo d
         WHERE d.id = ?
       `, [req.params.nodoId]);
       if (!nodo.length) return res.status(404).json({ error: "Nodo no encontrado" });
       const ultimaComunicacion = nodo[0].ultima_comunicacion ? new Date(nodo[0].ultima_comunicacion).getTime() : NaN;
-      const intervalo = Math.max(60, Number(nodo[0].management_poll_interval_seconds) || 600);
-      const sinComunicacion = !Number.isFinite(ultimaComunicacion) || ultimaComunicacion < Date.now() - ((intervalo + HEARTBEAT_GRACE_SECONDS) * 1000);
+      const intervaloConfigurado = Number(nodo[0].intervalo_lectura_segundos);
+      const intervalo = Number.isFinite(intervaloConfigurado) && intervaloConfigurado > 0 ? intervaloConfigurado : 600;
+      const sinComunicacion = !Number.isFinite(ultimaComunicacion) || ultimaComunicacion <= Date.now() - (intervalo * 2 * 1000);
       if (nodo[0].estado !== "OPERATIVO" || sinComunicacion) {
-        return res.status(409).json({ error: "No se puede activar la tarea: el nodo tiene problemas o no se ha comunicado durante la última hora" });
+        return res.status(409).json({ error: "No se puede activar la tarea: el nodo tiene problemas o no ha respondido dentro de sus dos ciclos de lectura" });
       }
       const [control] = await pool.query(`
         SELECT a.estado AS actuador_estado,
@@ -406,9 +424,8 @@ router.delete("/nodos/:nodoId/componentes/:categoria/:id", verificarToken, async
   }
 });
 
-// FALLANDO es una proyección de salud de comunicación sobre el estado administrativo.
-const HEARTBEAT_GRACE_SECONDS = parseHeartbeatGraceSeconds(process.env.HEARTBEAT_GRACE_SECONDS);
-const PLAZO_COMUNICACION_SQL = `(COALESCE(d.management_poll_interval_seconds, 600) + ${HEARTBEAT_GRACE_SECONDS})`;
+// La comunicación se considera atrasada al vencer dos intervalos de lectura del nodo.
+const PLAZO_COMUNICACION_SQL = `(COALESCE(NULLIF(d.intervalo_lectura_segundos, 0), 600) * 2)`;
 const CONTACTO_FECHA_MINIMA_SQL = "'1970-01-01 00:00:01'";
 const ULTIMA_COMUNICACION_SQL = `CASE
   WHEN d.ultimo_heartbeat_at IS NULL
@@ -441,9 +458,9 @@ router.get("/", async (req, res) => {
     CASE
       WHEN d.estado IN ('INACTIVO', 'EN MANTENIMIENTO') THEN d.estado
       WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL
-        AND d.created_at < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'FALLANDO'
+        AND d.created_at <= DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'FALLANDO'
       WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL THEN 'SIN INICIALIZAR'
-      WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND)
+      WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} <= DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND)
         THEN 'FALLANDO'
       ELSE 'OPERATIVO'
     END AS estado,
@@ -451,9 +468,9 @@ router.get("/", async (req, res) => {
     ${FUENTE_ULTIMA_COMUNICACION_SQL} AS estado_comunicacion_fuente,
     CASE
       WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL
-        AND d.created_at < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'ATRASADO'
+        AND d.created_at <= DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'ATRASADO'
       WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL THEN 'SIN_COMUNICACION'
-      WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'ATRASADO'
+      WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} <= DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'ATRASADO'
       ELSE 'RECIBIENDO'
     END AS estado_comunicacion,
     d.nombre,
@@ -462,9 +479,9 @@ router.get("/", async (req, res) => {
     d.bateria_quimica,
     d.bateria_capacidad_mah,
     d.intervalo_lectura_segundos,
-    ${HEARTBEAT_GRACE_SECONDS} AS heartbeat_grace_seconds,
     intervalo.intervalo_calculado_segundos,
     d.bateria_porcentaje,
+    d.bateria_millivolts,
     d.bateria_actualizada_at,
     ${ULTIMA_COMUNICACION_SQL} AS ultima_comunicacion,
     d.created_at,
@@ -477,7 +494,7 @@ router.get("/", async (req, res) => {
     e.ancho,
     e.largo,
     z.zona AS zona,
-    z.ubicacion_id AS ubicacion_id,
+    COALESCE(d.ubicacion_id, z.ubicacion_id) AS ubicacion_id,
     t.nombre AS tipo_dispositivo,
     t.categoria AS tipo_categoria,
     t.descripcion
@@ -545,9 +562,9 @@ router.get("/:id", async (req, res) => {
         CASE
           WHEN d.estado IN ('INACTIVO', 'EN MANTENIMIENTO') THEN d.estado
           WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL
-            AND d.created_at < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'FALLANDO'
+            AND d.created_at <= DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'FALLANDO'
           WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL THEN 'SIN INICIALIZAR'
-          WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND)
+          WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} <= DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND)
             THEN 'FALLANDO'
           ELSE 'OPERATIVO'
         END AS estado,
@@ -555,9 +572,9 @@ router.get("/:id", async (req, res) => {
         ${FUENTE_ULTIMA_COMUNICACION_SQL} AS estado_comunicacion_fuente,
         CASE
           WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL
-            AND d.created_at < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'ATRASADO'
+            AND d.created_at <= DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'ATRASADO'
           WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} IS NULL THEN 'SIN_COMUNICACION'
-          WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} < DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'ATRASADO'
+          WHEN ${ULTIMA_COMUNICACION_DATETIME_SQL} <= DATE_SUB(NOW(), INTERVAL ${PLAZO_COMUNICACION_SQL} SECOND) THEN 'ATRASADO'
           ELSE 'RECIBIENDO'
         END AS estado_comunicacion,
         d.nombre,
@@ -566,9 +583,9 @@ router.get("/:id", async (req, res) => {
         d.bateria_quimica,
         d.bateria_capacidad_mah,
         d.intervalo_lectura_segundos,
-        ${HEARTBEAT_GRACE_SECONDS} AS heartbeat_grace_seconds,
         intervalo.intervalo_calculado_segundos,
         d.bateria_porcentaje,
+        d.bateria_millivolts,
         d.bateria_actualizada_at,
         ${ULTIMA_COMUNICACION_SQL} AS ultima_comunicacion,
         d.created_at,
@@ -580,7 +597,7 @@ router.get("/:id", async (req, res) => {
         e.ancho,
         e.largo,
         z.zona AS zona,
-        z.ubicacion_id AS ubicacion_id,
+        COALESCE(d.ubicacion_id, z.ubicacion_id) AS ubicacion_id,
         t.nombre AS tipo_dispositivo,
         t.categoria AS tipo_categoria,
         t.descripcion
@@ -655,13 +672,11 @@ router.post("/nodos", verificarToken, async (req, res) => {
     bateria_capacidad_mah = null,
     ubicacion,
     image_path,
-    firmware_node_id,
     mac_address,
   } = req.body;
   const coordenadas = validarUbicacion(ubicacion);
   const rutaImagen = validarRutaImagen(image_path);
   const macAddress = normalizarMacAddress(mac_address);
-  const firmwareNodeId = firmware_node_id === undefined ? undefined : (firmware_node_id === null || firmware_node_id === "" ? null : Number(firmware_node_id));
   if (!nombre?.trim() || !estado || !coordenadas) {
     return res.status(400).json({
       error: "Nombre, estado y una ubicación válida son requeridos",
@@ -685,13 +700,22 @@ router.post("/nodos", verificarToken, async (req, res) => {
   if (mac_address !== undefined && macAddress === undefined) {
     return res.status(400).json({ error: "La dirección MAC debe tener 12 caracteres hexadecimales" });
   }
-  if (firmware_node_id !== undefined && firmwareNodeId !== null && (!Number.isInteger(firmwareNodeId) || firmwareNodeId < 1 || firmwareNodeId > 4294967295)) {
-    return res.status(400).json({ error: "El ID de placa debe ser un entero entre 1 y 4294967295" });
-  }
-
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
+    if (!coordenadas.ubicacion_id) {
+      await connection.rollback();
+      return res.status(400).json({ error: "Seleccione la ubicación a la que pertenece el nodo" });
+    }
+    const [sitios] = await connection.query("SELECT id,largo,ancho,altura FROM ubicacion WHERE id=? FOR UPDATE", [coordenadas.ubicacion_id]);
+    if (!sitios.length) {
+      await connection.rollback();
+      return res.status(404).json({ error: "La ubicación seleccionada ya no existe" });
+    }
+    if (!coordenadasDentroDelSitio(coordenadas, sitios[0])) {
+      await connection.rollback();
+      return res.status(400).json({ error: "Las coordenadas del nodo exceden las dimensiones de la ubicación seleccionada" });
+    }
     if (macAddress) {
       const [macDuplicada] = await connection.query(
         "SELECT id, nombre FROM dispositivo WHERE mac_address = ? LIMIT 1",
@@ -702,13 +726,7 @@ router.post("/nodos", verificarToken, async (req, res) => {
         return res.status(409).json({ error: `Esa dirección MAC ya está asignada al nodo ${macDuplicada[0].nombre || macDuplicada[0].id}` });
       }
     }
-    if (firmwareNodeId) {
-      const [firmwareDuplicado] = await connection.query("SELECT id, nombre FROM dispositivo WHERE firmware_node_id = ? LIMIT 1", [firmwareNodeId]);
-      if (firmwareDuplicado.length) {
-        await connection.rollback();
-        return res.status(409).json({ error: `Ese ID de placa ya está registrado en el nodo ${firmwareDuplicado[0].nombre || firmwareDuplicado[0].id}` });
-      }
-    }
+    const firmwareNodeId = await siguienteFirmwareNodeId(connection);
     const zona = await buscarZonaPorUbicacion(connection, coordenadas);
     if (tipo_id !== null) {
       const [tipos] = await connection.query(
@@ -738,12 +756,13 @@ router.post("/nodos", verificarToken, async (req, res) => {
     );
     const [result] = await connection.query(
       `INSERT INTO dispositivo
-       (specs_id, zona_id, tipo_id, estado, proposito_id, nombre, descripcion, image_path, tipo_alimentacion,
+       (specs_id, zona_id, ubicacion_id, tipo_id, estado, proposito_id, nombre, descripcion, image_path, tipo_alimentacion,
         bateria_quimica, bateria_capacidad_mah, bateria_porcentaje, bateria_actualizada_at, firmware_node_id, mac_address)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         ubicacionGuardada.insertId,
         zona?.id ?? null,
+        coordenadas.ubicacion_id,
         tipo_id,
         estado,
         propositoId,
@@ -763,6 +782,7 @@ router.post("/nodos", verificarToken, async (req, res) => {
     res.status(201).json({
       message: "Nodo registrado correctamente",
       id: result.insertId,
+      firmware_node_id: firmwareNodeId,
       zona: zona?.zona ?? null,
     });
   } catch (error) {
@@ -826,7 +846,7 @@ router.patch("/nodos/:id", verificarToken, async (req, res) => {
   try {
     await connection.beginTransaction();
     const [nodos] = await connection.query(
-      "SELECT specs_id, firmware_node_id, mac_address FROM dispositivo WHERE id = ? FOR UPDATE",
+      "SELECT specs_id, firmware_node_id, mac_address, ubicacion_id FROM dispositivo WHERE id = ? FOR UPDATE",
       [id],
     );
     if (nodos.length === 0) {
@@ -918,7 +938,21 @@ router.patch("/nodos/:id", verificarToken, async (req, res) => {
       valores.push(bateria_capacidad_mah === "" ? null : bateria_capacidad_mah);
     }
     if (coordenadas) {
-      const zona = await buscarZonaPorUbicacion(connection, coordenadas);
+      const locationId = coordenadas.ubicacion_id || Number(nodos[0].ubicacion_id);
+      if (!locationId) {
+        await connection.rollback();
+        return res.status(400).json({ error: "Seleccione la ubicación a la que pertenece el nodo" });
+      }
+      const [sitios] = await connection.query("SELECT id,largo,ancho,altura FROM ubicacion WHERE id=? FOR UPDATE", [locationId]);
+      if (!sitios.length) {
+        await connection.rollback();
+        return res.status(404).json({ error: "La ubicación seleccionada ya no existe" });
+      }
+      if (!coordenadasDentroDelSitio(coordenadas, sitios[0])) {
+        await connection.rollback();
+        return res.status(400).json({ error: "Las coordenadas del nodo exceden las dimensiones de la ubicación seleccionada" });
+      }
+      const zona = await buscarZonaPorUbicacion(connection, coordenadas, locationId);
 
       const specsAnterior = nodos[0].specs_id;
       let specsNuevo = specsAnterior;
@@ -946,8 +980,8 @@ router.patch("/nodos/:id", verificarToken, async (req, res) => {
         );
         specsNuevo = nuevaUbicacion.insertId;
       }
-      campos.push("specs_id = ?", "zona_id = ?");
-      valores.push(specsNuevo, zona?.id ?? null);
+      campos.push("specs_id = ?", "zona_id = ?", "ubicacion_id = ?");
+      valores.push(specsNuevo, zona?.id ?? null, locationId);
     }
     if (Object.hasOwn(req.body, "image_path")) {
       campos.push("image_path = ?");
@@ -1026,7 +1060,7 @@ router.post("/", verificarToken, async (req, res) => {
       }
     }
 
-    const [zona] = await connection.query("SELECT id FROM zona WHERE id = ?", [
+    const [zona] = await connection.query("SELECT id,ubicacion_id FROM zona WHERE id = ?", [
       zona_id,
     ]);
 
@@ -1061,12 +1095,13 @@ router.post("/", verificarToken, async (req, res) => {
 
     const [result] = await connection.query(
       `INSERT INTO dispositivo
-       (specs_id, zona_id, tipo_id, estado, proposito_id, nombre,
+       (specs_id, zona_id, ubicacion_id, tipo_id, estado, proposito_id, nombre,
         bateria_porcentaje, bateria_actualizada_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)` ,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)` ,
       [
         specs_id,
         zona_id,
+        zona[0].ubicacion_id,
         tipo_id,
         estado,
         proposito_id,
@@ -1150,7 +1185,7 @@ router.patch("/:id", verificarToken, async (req, res) => {
     // Revisar que la zona exista
     if (zona_id !== undefined) {
       const [zona] = await connection.query(
-        "SELECT id FROM zona WHERE id = ?",
+        "SELECT id,ubicacion_id FROM zona WHERE id = ?",
         [zona_id],
       );
 
@@ -1161,6 +1196,8 @@ router.patch("/:id", verificarToken, async (req, res) => {
 
       campos.push("zona_id = ?");
       valores.push(zona_id);
+      campos.push("ubicacion_id = ?");
+      valores.push(zona[0].ubicacion_id);
     }
 
     // Revisar que el tipo de dispositivo exista

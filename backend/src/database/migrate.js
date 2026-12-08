@@ -51,6 +51,7 @@ export async function migrate() {
       CREATE TABLE IF NOT EXISTS zona (
         id   INT AUTO_INCREMENT PRIMARY KEY NOT NULL,
         ubicacion_id INT NULL,
+        numero INT NULL,
         zona VARCHAR(255),
         descripcion VARCHAR(500) NULL,
         image_path VARCHAR(255) NULL,
@@ -65,6 +66,7 @@ export async function migrate() {
 
     const columnasZona = [
       ["ubicacion_id", "INT NULL"],
+      ["numero", "INT NULL"],
       ["descripcion", "VARCHAR(500) NULL"],
       ["image_path", "VARCHAR(255) NULL"],
       ["largo_inicio", "DECIMAL(8,3) NULL"],
@@ -87,6 +89,33 @@ export async function migrate() {
 
     await connection.query("UPDATE zona SET ubicacion_id = 1 WHERE ubicacion_id IS NULL");
     await connection.query("ALTER TABLE zona MODIFY COLUMN ubicacion_id INT NOT NULL");
+    const [zonasSinNumero] = await connection.query(
+      "SELECT id, ubicacion_id, zona, numero FROM zona ORDER BY ubicacion_id, id",
+    );
+    const numerosPorUbicacion = new Map();
+    for (const fila of zonasSinNumero) {
+      if (!fila.numero || String(fila.zona || "").trim().toLowerCase() === "sin zona") continue;
+      const numeros = numerosPorUbicacion.get(Number(fila.ubicacion_id)) || new Set();
+      numeros.add(Number(fila.numero));
+      numerosPorUbicacion.set(Number(fila.ubicacion_id), numeros);
+    }
+    for (const fila of zonasSinNumero) {
+      if (fila.numero || String(fila.zona || "").trim().toLowerCase() === "sin zona") continue;
+      const ubicacionId = Number(fila.ubicacion_id);
+      const numeros = numerosPorUbicacion.get(ubicacionId) || new Set();
+      let numero = 1;
+      while (numeros.has(numero)) numero += 1;
+      await connection.query("UPDATE zona SET numero = ? WHERE id = ?", [numero, fila.id]);
+      numeros.add(numero);
+      numerosPorUbicacion.set(ubicacionId, numeros);
+    }
+    const [indiceNumeroZona] = await connection.query(
+      "SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'zona' AND INDEX_NAME = 'uq_zona_ubicacion_numero'",
+    );
+    if (!indiceNumeroZona.length) {
+      await connection.query("ALTER TABLE zona ADD UNIQUE INDEX uq_zona_ubicacion_numero (ubicacion_id, numero)");
+    }
+
     const [zonaFk] = await connection.query(`
       SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'zona'
@@ -113,9 +142,13 @@ export async function migrate() {
       CREATE TABLE IF NOT EXISTS tipo_dato (
         id     INT AUTO_INCREMENT PRIMARY KEY NOT NULL,
         nombre VARCHAR(255),
-        unidad VARCHAR(100)
+        unidad VARCHAR(100),
+        icono  VARCHAR(32) NULL
       )
     `);
+
+    const [tipoDatoIconColumn] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tipo_dato' AND COLUMN_NAME = 'icono'`);
+    if (!tipoDatoIconColumn.length) await connection.query("ALTER TABLE tipo_dato ADD COLUMN icono VARCHAR(32) NULL AFTER unidad");
 
     await connection.query(`
       CREATE TABLE IF NOT EXISTS proposito (
@@ -129,6 +162,7 @@ export async function migrate() {
         id        INT AUTO_INCREMENT PRIMARY KEY NOT NULL,
         specs_id  INT,
         zona_id   INT NOT NULL,
+        ubicacion_id INT NULL,
         tipo_id   INT NULL,
         estado    ENUM('OPERATIVO', 'INACTIVO', 'EN MANTENIMIENTO', 'FALLANDO'),
         nombre    VARCHAR(255),
@@ -136,11 +170,23 @@ export async function migrate() {
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         CONSTRAINT fk_dispositivo_specs FOREIGN KEY (specs_id) REFERENCES especificaciones(id),
         CONSTRAINT fk_dispositivo_zona  FOREIGN KEY (zona_id)  REFERENCES zona(id),
+        CONSTRAINT fk_dispositivo_ubicacion FOREIGN KEY (ubicacion_id) REFERENCES ubicacion(id) ON DELETE RESTRICT,
         CONSTRAINT fk_dispositivo_tipo  FOREIGN KEY (tipo_id)  REFERENCES tipo_dispositivo(id)
       )
     `);
 
     await connection.query("ALTER TABLE dispositivo MODIFY COLUMN tipo_id INT NULL");
+
+    const [deviceLocationColumn] = await connection.query(
+      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='dispositivo' AND COLUMN_NAME='ubicacion_id'`,
+    );
+    if (!deviceLocationColumn.length) {
+      await connection.query("ALTER TABLE dispositivo ADD COLUMN ubicacion_id INT NULL AFTER zona_id");
+    }
+    // Preserve each node's site before legacy placeholder zones are removed.
+    await connection.query(`UPDATE dispositivo d JOIN zona z ON z.id=d.zona_id
+      SET d.ubicacion_id=COALESCE(d.ubicacion_id,z.ubicacion_id) WHERE d.ubicacion_id IS NULL`);
 
     const [columnaZonaDispositivo] = await connection.query(
       `SELECT IS_NULLABLE FROM information_schema.COLUMNS
@@ -215,15 +261,20 @@ export async function migrate() {
     await connection.query(`CREATE TABLE IF NOT EXISTS nodo_sensor (
       id INT AUTO_INCREMENT PRIMARY KEY, dispositivo_id INT NOT NULL, sensor_id INT NOT NULL,
       sensor_firmware_id VARCHAR(100) NULL,
-      canal VARCHAR(100) NOT NULL, instalado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      instalado_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       retirado_en DATETIME NULL, activo BOOLEAN NOT NULL DEFAULT TRUE, notas VARCHAR(500) NULL,
       CONSTRAINT fk_nodo_sensor_dispositivo FOREIGN KEY (dispositivo_id) REFERENCES dispositivo(id) ON DELETE RESTRICT,
       CONSTRAINT fk_nodo_sensor_sensor FOREIGN KEY (sensor_id) REFERENCES sensor(id) ON DELETE RESTRICT,
       INDEX idx_nodo_sensor_dispositivo (dispositivo_id), INDEX idx_nodo_sensor_sensor (sensor_id),
-      INDEX idx_nodo_sensor_activo (activo), INDEX idx_nodo_sensor_historial (dispositivo_id, canal, retirado_en)
+      INDEX idx_nodo_sensor_activo (activo), INDEX idx_nodo_sensor_historial (dispositivo_id, retirado_en)
     )`);
     const [sensorFirmwareSlotCol] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='nodo_sensor' AND COLUMN_NAME='sensor_firmware_id'`);
     if (!sensorFirmwareSlotCol.length) await connection.query(`ALTER TABLE nodo_sensor ADD COLUMN sensor_firmware_id VARCHAR(100) NULL AFTER sensor_id`);
+    // Keep legacy channel data and indexes until a verified mapping migration exists.
+    const [sensorHistoryIndex] = await connection.query(`SELECT INDEX_NAME FROM information_schema.STATISTICS
+      WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='nodo_sensor' AND INDEX_NAME='idx_nodo_sensor_historial'`);
+    if (!sensorHistoryIndex.length)
+      await connection.query(`ALTER TABLE nodo_sensor ADD INDEX idx_nodo_sensor_historial (dispositivo_id, retirado_en)`);
     await connection.query(`CREATE TABLE IF NOT EXISTS sensor_measurement_config (
       sensor_id INT NOT NULL, tipo_dato_id INT NOT NULL,
       installation_min DECIMAL(18,6) NULL, installation_max DECIMAL(18,6) NULL,
@@ -246,11 +297,15 @@ export async function migrate() {
     if (!sampleUptimeColumn.length) await connection.query(`ALTER TABLE lecturas ADD COLUMN sample_uptime_ms BIGINT UNSIGNED NULL`);
     await connection.query(`UPDATE lecturas SET captured_at=created_at WHERE captured_at IS NULL`);
     await connection.query(`CREATE TABLE IF NOT EXISTS gateway (
-      id INT AUTO_INCREMENT PRIMARY KEY, nombre VARCHAR(120) NOT NULL,
+      id INT AUTO_INCREMENT PRIMARY KEY, nombre VARCHAR(120) NOT NULL, mac_address CHAR(17) NULL,
       ubicacion_id INT NULL, referencia_fisica VARCHAR(255) NULL,
       credential_hash CHAR(64) NOT NULL, activo TINYINT(1) NOT NULL DEFAULT 1,
       creado_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX idx_gateway_activo (activo)
     )`);
+    const [gatewayMacColumn] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway' AND COLUMN_NAME='mac_address'`);
+    if (!gatewayMacColumn.length) await connection.query(`ALTER TABLE gateway ADD COLUMN mac_address CHAR(17) NULL AFTER nombre`);
+    const [gatewayMacIndex] = await connection.query(`SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway' AND INDEX_NAME='uq_gateway_mac_address'`);
+    if (!gatewayMacIndex.length) await connection.query(`CREATE UNIQUE INDEX uq_gateway_mac_address ON gateway (mac_address)`);
     const [gatewayLocationColumn] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway' AND COLUMN_NAME='ubicacion_id'`);
     if (!gatewayLocationColumn.length) await connection.query(`ALTER TABLE gateway ADD COLUMN ubicacion_id INT NULL AFTER nombre`);
     const [gatewayPhysicalRefColumn] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway' AND COLUMN_NAME='referencia_fisica'`);
@@ -272,7 +327,7 @@ export async function migrate() {
     await connection.query(`CREATE TABLE IF NOT EXISTS gateway_telemetry_rejection (
       id BIGINT AUTO_INCREMENT PRIMARY KEY, gateway_id INT NOT NULL, dispositivo_id INT NOT NULL,
       firmware_node_id INT UNSIGNED NOT NULL, boot_id CHAR(36) NOT NULL, seq INT UNSIGNED NOT NULL,
-      sensor_id INT NULL, sensor_firmware_id VARCHAR(100) NULL, canal VARCHAR(100) NULL,
+      sensor_id INT NULL, sensor_firmware_id VARCHAR(100) NULL,
       tipo_dato_id INT NULL, received_value DECIMAL(18,6) NULL, received_unit VARCHAR(100) NULL,
       validation_details JSON NULL, reason VARCHAR(64) NOT NULL, manifest_revision CHAR(64) NULL,
       assignment_revision CHAR(64) NULL, recibido_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -298,7 +353,7 @@ export async function migrate() {
     const [legacyDeviceColumn] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='sensor' AND COLUMN_NAME='dispositivo_id'`);
     if (legacyDeviceColumn.length) {
       const [legacyAssignments] = await connection.query(`SELECT s.id, s.dispositivo_id FROM sensor s LEFT JOIN nodo_sensor ns ON ns.sensor_id=s.id AND ns.activo=1 WHERE s.dispositivo_id IS NOT NULL AND ns.id IS NULL`);
-      for (const sensor of legacyAssignments) await connection.query(`INSERT INTO nodo_sensor (dispositivo_id, sensor_id, sensor_firmware_id, canal, notas) VALUES (?, ?, ?, ?, 'Migración de asignación heredada')`, [sensor.dispositivo_id, sensor.id, `legacy-${sensor.id}`, `legacy-${sensor.id}`]);
+      for (const sensor of legacyAssignments) await connection.query(`INSERT INTO nodo_sensor (dispositivo_id, sensor_id, sensor_firmware_id, notas) VALUES (?, ?, ?, 'Migración de asignación heredada')`, [sensor.dispositivo_id, sensor.id, `legacy-${sensor.id}`]);
     }
 
     await connection.query(`UPDATE dispositivo d
@@ -419,6 +474,9 @@ export async function migrate() {
       WHERE config_revision_target_u32 IS NULL AND estado IN ('EN_COLA','ENTREGADO','RECIBIDO_GATEWAY','RECIBIDO_NODO')`);
     await connection.query(`UPDATE gateway_command SET late_ack_expires_at=DATE_ADD(COALESCE(expired_at,NOW()), INTERVAL 30 DAY)
       WHERE estado='SIN_CONFIRMACION' AND late_ack_expires_at IS NULL`);
+    await connection.query(`UPDATE gateway_command SET estado='CANCELADO', respondido_at=COALESCE(respondido_at,NOW()),
+      respuesta=COALESCE(respuesta,'Cancelado: el intervalo de lectura se administra desde la interfaz de la red.')
+      WHERE tipo='CONFIGURAR_NODO' AND estado IN ('EN_COLA','ENTREGADO','RECIBIDO_GATEWAY','RECIBIDO_NODO')`);
     const [gatewayFk] = await connection.query(`SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway_command' AND COLUMN_NAME='gateway_id' AND REFERENCED_TABLE_NAME='gateway'`);
     if (!gatewayFk.length) await connection.query(`ALTER TABLE gateway_command ADD CONSTRAINT fk_gateway_command_gateway FOREIGN KEY (gateway_id) REFERENCES gateway(id) ON DELETE RESTRICT`);
     const [commandGatewayIndex] = await connection.query(`SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway_command' AND INDEX_NAME='idx_gateway_command_gateway_queue'`);
@@ -515,16 +573,26 @@ export async function migrate() {
       ["mac_address", "VARCHAR(17) NULL"],
       ["tipo_alimentacion", "ENUM('BATERIA','CORRIENTE_DIRECTA') NOT NULL DEFAULT 'BATERIA'"],
       ["bateria_quimica", "VARCHAR(80) NULL"], ["bateria_capacidad_mah", "DECIMAL(10,2) NULL"],
-      ["bateria_porcentaje", "DECIMAL(5,2) NULL"], ["intervalo_lectura_segundos", "INT NULL"],
+      ["bateria_porcentaje", "DECIMAL(5,2) NULL"], ["bateria_millivolts", "INT UNSIGNED NULL"], ["intervalo_lectura_segundos", "INT NULL"],
       ["bateria_actualizada_at", "DATETIME NULL"], ["ultima_comunicacion", "DATETIME NULL"],
       ["ultimo_heartbeat_at", "DATETIME NULL"],
       ["management_poll_interval_seconds", "INT NOT NULL DEFAULT 600"],
       ["config_revision", "INT UNSIGNED NOT NULL DEFAULT 1"],
+      ["ubicacion_id", "INT NULL"],
     ];
     for (const [nombre, definicion] of camposNodo) {
       const [existe] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='dispositivo' AND COLUMN_NAME=?`, [nombre]);
       if (!existe.length) await connection.query(`ALTER TABLE dispositivo ADD COLUMN ${nombre} ${definicion}`);
     }
+    await connection.query(`UPDATE dispositivo d JOIN zona z ON z.id=d.zona_id
+      SET d.ubicacion_id=z.ubicacion_id WHERE d.ubicacion_id IS NULL`);
+    const [deviceLocationIndex] = await connection.query(`SELECT INDEX_NAME FROM information_schema.STATISTICS
+      WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='dispositivo' AND INDEX_NAME='idx_dispositivo_ubicacion'`);
+    if (!deviceLocationIndex.length) await connection.query("ALTER TABLE dispositivo ADD INDEX idx_dispositivo_ubicacion (ubicacion_id)");
+    const [deviceLocationForeignKey] = await connection.query(`SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE
+      WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='dispositivo' AND COLUMN_NAME='ubicacion_id' AND REFERENCED_TABLE_NAME='ubicacion'`);
+    if (!deviceLocationForeignKey.length) await connection.query(`ALTER TABLE dispositivo
+      ADD CONSTRAINT fk_dispositivo_ubicacion FOREIGN KEY (ubicacion_id) REFERENCES ubicacion(id) ON DELETE RESTRICT`);
 
     const [indiceMac] = await connection.query(`
       SELECT INDEX_NAME
@@ -550,6 +618,20 @@ export async function migrate() {
       await connection.query("ALTER TABLE dispositivo ADD UNIQUE KEY uq_dispositivo_firmware_node_id (firmware_node_id)");
     }
 
+    await connection.query(`CREATE TABLE IF NOT EXISTS firmware_node_id_allocator (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`);
+    const [[firmwareIdRange]] = await connection.query(`SELECT GREATEST(
+      COALESCE((SELECT MAX(id) FROM dispositivo), 0),
+      COALESCE((SELECT MAX(firmware_node_id) FROM dispositivo), 0),
+      COALESCE((SELECT MAX(id) FROM firmware_node_id_allocator), 0)
+    ) + 1 AS next_id`);
+    const nextFirmwareId = Number(firmwareIdRange.next_id);
+    if (Number.isSafeInteger(nextFirmwareId) && nextFirmwareId <= 4294967295) {
+      await connection.query(`ALTER TABLE firmware_node_id_allocator AUTO_INCREMENT = ${nextFirmwareId}`);
+    }
+
     await connection.query(`CREATE TABLE IF NOT EXISTS alert_subscription (
       id INT AUTO_INCREMENT PRIMARY KEY NOT NULL,
       ubicacion_id INT NOT NULL,
@@ -571,10 +653,16 @@ export async function migrate() {
     await connection.query(`CREATE TABLE IF NOT EXISTS alert_subscription_recipient (
       ubicacion_id INT NOT NULL,
       email VARCHAR(254) NOT NULL,
+      enabled TINYINT(1) NOT NULL DEFAULT 1,
       created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       PRIMARY KEY (ubicacion_id,email),
       CONSTRAINT fk_alert_recipient_location FOREIGN KEY (ubicacion_id) REFERENCES ubicacion(id) ON DELETE CASCADE
     )`);
+    const [alertRecipientEnabledColumn] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='alert_subscription_recipient' AND COLUMN_NAME='enabled'`);
+    if (!alertRecipientEnabledColumn.length) {
+      await connection.query("ALTER TABLE alert_subscription_recipient ADD COLUMN enabled TINYINT(1) NOT NULL DEFAULT 1 AFTER email");
+    }
     await connection.query(`CREATE TABLE IF NOT EXISTS alert_incident (
       id INT AUTO_INCREMENT PRIMARY KEY NOT NULL,
       subscription_id INT NOT NULL,

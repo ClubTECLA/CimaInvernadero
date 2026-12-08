@@ -7,7 +7,8 @@ import { parseHeartbeatGraceSeconds } from "../utils/heartbeat.js";
 import { validateGatewayCommandAck } from "../utils/gatewayCommandAck.js";
 import { validateSensorMeasurementConfig } from "../utils/sensorMeasurementValidation.js";
 import { calculateGatewayAssignmentRevision, calculateGatewayManifestRevision } from "../utils/gatewayRevisions.js";
-import { ALLOWED_SAMPLE_INTERVAL_SECONDS, isAllowedSampleInterval } from "../utils/sampleInterval.js";
+import { describeSampleIntervalRange, isAllowedSampleInterval } from "../utils/sampleInterval.js";
+import { normalizarMacGateway } from "../utils/gatewayIdentity.js";
 
 const router = Router();
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -24,29 +25,17 @@ function configuredApiBaseUrl() {
     return url.toString().replace(/\/$/, '');
   } catch { return null; }
 }
-const tiposComandoValidos = new Set([
-  "CONFIGURAR_NODO",
-  "CONFIGURAR_REGLA_ACTUADOR",
-  "CAMBIAR_ESTADO_TAREA",
-  "REGISTRAR_COMPONENTE",
-  "ACTUALIZAR_COMPONENTE",
-  "ELIMINAR_COMPONENTE",
-]);
-
 function leerMac(value) {
-  const mac = String(value || "").trim().toUpperCase();
-  if (!/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)) return null;
-  const octets = mac.split(":").map((octet) => Number.parseInt(octet, 16));
-  if (octets.every((octet) => octet === 0) || (octets[0] & 1) !== 0) return null;
-  return mac;
+  return normalizarMacGateway(value);
 }
 
 function comandoPublico(fila) {
   const configRevisionTarget = fila.config_revision_target_u32 === null || fila.config_revision_target_u32 === undefined
     ? null
     : Number(fila.config_revision_target_u32);
-  const resultUnknownFinal = fila.estado === "SIN_CONFIRMACION" && fila.late_ack_seconds_remaining !== undefined && Number(fila.late_ack_seconds_remaining) <= 0;
-  const gatewayQueueTerminal = ["APLICADO_NODO", "RECHAZADO_NODO"].includes(fila.estado) || (fila.estado === "SIN_CONFIRMACION" && (fila.ack_stage === "UNKNOWN_CONFIRMED" || resultUnknownFinal));
+  const resultUnknownFinal = fila.estado === "SIN_CONFIRMACION" && fila.late_ack_seconds_remaining !== undefined &&
+    fila.late_ack_seconds_remaining !== null && Number(fila.late_ack_seconds_remaining) <= 0;
+  const gatewayQueueTerminal = ["APLICADO_NODO", "RECHAZADO_NODO", "CANCELADO"].includes(fila.estado) || (fila.estado === "SIN_CONFIRMACION" && (fila.ack_stage === "UNKNOWN_CONFIRMED" || resultUnknownFinal));
   return {
     id: fila.id,
     command_id: fila.id,
@@ -89,7 +78,7 @@ function comandoPublico(fila) {
     delivery_lease_consumed_at: fila.delivery_lease_consumed_at,
     lease_remaining_seconds: fila.lease_remaining_seconds === undefined ? undefined : Number(fila.lease_remaining_seconds),
     delivery_attempts: Number(fila.delivery_attempts || 0),
-    result_status: fila.estado === "APLICADO_NODO" ? "APPLIED" : fila.estado === "RECHAZADO_NODO" ? "REJECTED" : fila.estado === "SIN_CONFIRMACION" ? "UNKNOWN" : "PENDING",
+    result_status: fila.estado === "APLICADO_NODO" ? "APPLIED" : fila.estado === "RECHAZADO_NODO" ? "REJECTED" : fila.estado === "CANCELADO" ? "CANCELLED" : fila.estado === "SIN_CONFIRMACION" ? "UNKNOWN" : "PENDING",
     gateway_queue_terminal: gatewayQueueTerminal,
     remove_reported: gatewayQueueTerminal,
     respuesta: fila.respuesta,
@@ -101,7 +90,9 @@ function comandoPublico(fila) {
 // Registro operativo autenticado: la API key se entrega una sola vez.
 router.post("/v1/gateways", verificarToken, async (req, res) => {
   const nombre = typeof req.body.nombre === "string" ? req.body.nombre.trim() : "";
+  const macAddress = req.body.mac_address == null || req.body.mac_address === "" ? null : leerMac(req.body.mac_address);
   if (!nombre || nombre.length > 120) return res.status(400).json({ error: "nombre es obligatorio (máximo 120 caracteres)" });
+  if (req.body.mac_address != null && req.body.mac_address !== "" && !macAddress) return res.status(400).json({ error: "mac_address debe ser una MAC unicast válida (formato 24:6F:28:AB:CD:EF)" });
   const apiBaseUrl = configuredApiBaseUrl();
   if (!apiBaseUrl) return res.status(503).json({ error: "No se puede registrar el gateway hasta configurar GATEWAY_API_BASE_URL con la URL pública de la API." });
   const locationValue = req.body.ubicacion_id;
@@ -115,9 +106,10 @@ router.post("/v1/gateways", verificarToken, async (req, res) => {
       const [location] = await pool.query("SELECT id FROM ubicacion WHERE id=?", [locationId]);
       if (!location.length) return res.status(404).json({ error: "No existe la ubicación física indicada" });
     }
-    const [result] = await pool.query("INSERT INTO gateway (nombre, ubicacion_id, referencia_fisica, credential_hash) VALUES (?, ?, ?, ?)", [nombre, locationId, physicalReference || null, createHash("sha256").update(apiKey).digest("hex")]);
-    return res.status(201).json({ schema_version: 1, gateway_id: result.insertId, api_key: apiKey, api_base_url: apiBaseUrl });
+    const [result] = await pool.query("INSERT INTO gateway (nombre, mac_address, ubicacion_id, referencia_fisica, credential_hash) VALUES (?, ?, ?, ?, ?)", [nombre, macAddress, locationId, physicalReference || null, createHash("sha256").update(apiKey).digest("hex")]);
+    return res.status(201).json({ schema_version: 1, gateway_id: result.insertId, mac_address: macAddress, api_key: apiKey, api_base_url: apiBaseUrl });
   } catch (error) {
+    if (error.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "Ya existe un gateway registrado con esa dirección MAC." });
     console.error("No fue posible registrar el gateway:", error.message);
     return res.status(500).json({ error: "No fue posible registrar el gateway" });
   }
@@ -126,7 +118,7 @@ router.post("/v1/gateways", verificarToken, async (req, res) => {
 // Administrative inventory; bearer tokens are global in the current auth model (no tenant ownership claims exist).
 router.get("/v1/gateways", verificarToken, async (_req, res) => {
   try {
-    const [rows] = await pool.query(`SELECT g.id AS gateway_id,g.nombre,g.ubicacion_id,u.nombre AS ubicacion_nombre,
+    const [rows] = await pool.query(`SELECT g.id AS gateway_id,g.nombre,g.mac_address,g.ubicacion_id,u.nombre AS ubicacion_nombre,
       g.referencia_fisica,g.activo,g.creado_at,
       (SELECT COUNT(*) FROM gateway_node_assignment a WHERE a.gateway_id=g.id AND a.activo=1) AS nodos_asignados
       FROM gateway g LEFT JOIN ubicacion u ON u.id=g.ubicacion_id ORDER BY g.id`);
@@ -183,10 +175,12 @@ router.patch("/v1/gateways/:gateway_id", verificarToken, async (req, res) => {
   const locationValue = req.body.ubicacion_id;
   const locationId = locationValue === undefined || locationValue === null || locationValue === "" ? null : Number(locationValue);
   const physicalReference = req.body.referencia_fisica == null ? null : String(req.body.referencia_fisica).trim();
+  const macAddress = req.body.mac_address == null || req.body.mac_address === "" ? null : leerMac(req.body.mac_address);
   if (!Number.isInteger(gatewayId) || gatewayId < 1) return res.status(400).json({ error: "gateway_id inválido" });
   if (!nombre || nombre.length > 120) return res.status(400).json({ error: "nombre es obligatorio (máximo 120 caracteres)" });
   if (locationId !== null && (!Number.isInteger(locationId) || locationId < 1)) return res.status(400).json({ error: "ubicacion_id debe ser un ID positivo o null" });
   if (physicalReference !== null && physicalReference.length > 255) return res.status(400).json({ error: "referencia_fisica no debe superar 255 caracteres" });
+  if (Object.prototype.hasOwnProperty.call(req.body, "mac_address") && req.body.mac_address != null && req.body.mac_address !== "" && !macAddress) return res.status(400).json({ error: "mac_address debe ser una MAC unicast válida (formato 24:6F:28:AB:CD:EF)" });
   try {
     const [gateway] = await pool.query("SELECT id FROM gateway WHERE id=?", [gatewayId]);
     if (!gateway.length) return res.status(404).json({ error: "No existe el gateway indicado" });
@@ -194,9 +188,10 @@ router.patch("/v1/gateways/:gateway_id", verificarToken, async (req, res) => {
       const [location] = await pool.query("SELECT id FROM ubicacion WHERE id=?", [locationId]);
       if (!location.length) return res.status(404).json({ error: "No existe la ubicación física indicada" });
     }
-    await pool.query("UPDATE gateway SET nombre=?, ubicacion_id=?, referencia_fisica=? WHERE id=?", [nombre, locationId, physicalReference || null, gatewayId]);
-    return res.json({ schema_version: 1, gateway_id: gatewayId, nombre, ubicacion_id: locationId, referencia_fisica: physicalReference || null });
+    await pool.query("UPDATE gateway SET nombre=?, mac_address=IF(?, ?, mac_address), ubicacion_id=?, referencia_fisica=? WHERE id=?", [nombre, Object.prototype.hasOwnProperty.call(req.body, "mac_address") ? 1 : 0, macAddress, locationId, physicalReference || null, gatewayId]);
+    return res.json({ schema_version: 1, gateway_id: gatewayId, nombre, mac_address: Object.prototype.hasOwnProperty.call(req.body, "mac_address") ? macAddress : undefined, ubicacion_id: locationId, referencia_fisica: physicalReference || null });
   } catch (error) {
+    if (error.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "Ya existe otro gateway con esa dirección MAC." });
     console.error("No fue posible actualizar los datos físicos del gateway:", error.message);
     return res.status(500).json({ error: "No fue posible actualizar los datos del gateway" });
   }
@@ -207,7 +202,7 @@ router.get("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
   if (!Number.isInteger(gatewayId) || gatewayId < 1) return res.status(400).json({ error: "gateway_id inválido" });
   try {
     const [rows] = await pool.query(`SELECT a.id AS asignacion_id,a.gateway_id,a.dispositivo_id AS nodo_id,
-      a.firmware_node_id,a.mac_address,a.vigente_desde,a.vigente_hasta,a.activo,d.nombre,d.estado,d.management_poll_interval_seconds,
+      a.firmware_node_id,a.mac_address,a.vigente_desde,a.vigente_hasta,a.activo,d.nombre,d.estado,d.intervalo_lectura_segundos,d.management_poll_interval_seconds,
       p.manifest_revision_applied,p.assignment_revision_applied
       FROM gateway_node_assignment a JOIN dispositivo d ON d.id=a.dispositivo_id
       LEFT JOIN gateway_node_presence p ON p.gateway_id=a.gateway_id AND p.firmware_node_id=a.firmware_node_id
@@ -230,6 +225,26 @@ router.get("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
   } catch (error) {
     console.error("No fue posible listar asignaciones:", error.message);
     return res.status(500).json({ error: "No fue posible consultar asignaciones" });
+  }
+});
+
+router.get("/v1/gateways/:gateway_id/commands", verificarToken, async (req, res) => {
+  const gatewayId = Number(req.params.gateway_id);
+  const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 10));
+  if (!Number.isInteger(gatewayId) || gatewayId < 1) return res.status(400).json({ error: "gateway_id inválido" });
+  try {
+    await pool.query(`UPDATE gateway_command SET estado='SIN_CONFIRMACION', expired_at=COALESCE(expired_at,NOW()),
+      late_ack_expires_at=COALESCE(late_ack_expires_at,DATE_ADD(vence_at,INTERVAL ${COMMAND_LATE_ACK_WINDOW_SECONDS} SECOND))
+      WHERE gateway_id=? AND estado IN ('EN_COLA','ENTREGADO','RECIBIDO_GATEWAY','RECIBIDO_NODO') AND vence_at<=NOW()`, [gatewayId]);
+    const [rows] = await pool.query(`SELECT c.*,d.nombre AS nombre_nodo,
+      GREATEST(0,TIMESTAMPDIFF(SECOND,NOW(),c.late_ack_expires_at)) AS late_ack_seconds_remaining
+      FROM gateway_command c JOIN dispositivo d ON d.id=c.dispositivo_id
+      WHERE c.gateway_id=? ORDER BY c.creado_at DESC LIMIT ?`, [gatewayId, limit]);
+    return res.json({ schema_version: 1, gateway_id: gatewayId,
+      commands: rows.map((row) => ({ ...comandoPublico(row), nombre_nodo: row.nombre_nodo })) });
+  } catch (error) {
+    console.error("No fue posible listar confirmaciones del gateway:", error.message);
+    return res.status(500).json({ error: "No fue posible consultar el historial de órdenes" });
   }
 });
 
@@ -344,9 +359,8 @@ router.put("/v1/gateways/:gateway_id/nodes/:nodo_id/sensors", verificarToken, as
   const nodeId = Number(req.params.nodo_id);
   const sensorId = Number(req.body.sensor_id);
   const firmwareId = typeof req.body.sensor_firmware_id === "string" ? req.body.sensor_firmware_id.trim() : "";
-  const channel = typeof req.body.canal === "string" ? req.body.canal.trim() : "";
-  if (![gatewayId, nodeId, sensorId].every((value) => Number.isInteger(value) && value > 0) || !/^[A-Za-z0-9._:-]{1,100}$/.test(firmwareId) || !/^[A-Za-z0-9._:-]{1,100}$/.test(channel)) {
-    return res.status(400).json({ error: "gateway_id, nodo_id, sensor_id, sensor_firmware_id y canal son obligatorios" });
+  if (![gatewayId, nodeId, sensorId].every((value) => Number.isInteger(value) && value > 0) || !/^[A-Za-z0-9._:-]{1,100}$/.test(firmwareId)) {
+    return res.status(400).json({ error: "gateway_id, nodo_id, sensor_id y sensor_firmware_id son obligatorios" });
   }
   const connection = await pool.getConnection();
   try {
@@ -360,32 +374,32 @@ router.put("/v1/gateways/:gateway_id/nodes/:nodo_id/sensors", verificarToken, as
     // A physical sensor can belong to one active node mapping, and each firmware slot/channel
     // pair must resolve to exactly one SQL sensor within a node. Locking the node and sensor
     // rows serializes concurrent mapping requests without changing historical assignments.
-    const [physicalMappings] = await connection.query(`SELECT id,dispositivo_id,sensor_id,sensor_firmware_id,canal
+    const [physicalMappings] = await connection.query(`SELECT id,dispositivo_id,sensor_id,sensor_firmware_id
       FROM nodo_sensor WHERE sensor_id=? AND activo=1 FOR UPDATE`, [sensorId]);
     const otherNodeMapping = physicalMappings.find((row) => Number(row.dispositivo_id) !== nodeId);
     if (otherNodeMapping) {
       await connection.rollback();
       return res.status(409).json({ error: "Ese sensor físico ya está vinculado a otro nodo. Retire primero la asignación anterior." });
     }
-    const [nodeMappings] = await connection.query(`SELECT id,dispositivo_id,sensor_id,sensor_firmware_id,canal
+    const [nodeMappings] = await connection.query(`SELECT id,dispositivo_id,sensor_id,sensor_firmware_id
       FROM nodo_sensor WHERE dispositivo_id=? AND activo=1 FOR UPDATE`, [nodeId]);
     const slotConflict = nodeMappings.find((row) => Number(row.sensor_id) !== sensorId &&
-      row.sensor_firmware_id === firmwareId && row.canal === channel);
+      row.sensor_firmware_id === firmwareId);
     if (slotConflict) {
       await connection.rollback();
-      return res.status(409).json({ error: "El slot y canal ya corresponden a otro sensor activo de este nodo" });
+      return res.status(409).json({ error: "El ID lógico del firmware ya corresponde a otro sensor activo de este nodo" });
     }
     const sameSensorMappings = nodeMappings.filter((row) => Number(row.sensor_id) === sensorId);
-    const exactMapping = sameSensorMappings.find((row) => row.sensor_firmware_id === firmwareId && row.canal === channel);
+    const exactMapping = sameSensorMappings.find((row) => row.sensor_firmware_id === firmwareId);
     if (exactMapping && sameSensorMappings.length === 1) {
       await connection.commit();
       return res.status(200).json({ schema_version: 1, asignacion_sensor_id: exactMapping.id, gateway_id: gatewayId,
-        nodo_id: nodeId, sensor_id: sensorId, sensor_firmware_id: firmwareId, canal: channel, unchanged: true });
+        nodo_id: nodeId, sensor_id: sensorId, sensor_firmware_id: firmwareId, unchanged: true });
     }
     await connection.query(`UPDATE nodo_sensor SET activo=0, retirado_en=NOW() WHERE dispositivo_id=? AND sensor_id=? AND activo=1`, [nodeId, sensorId]);
-    const [result] = await connection.query(`INSERT INTO nodo_sensor (dispositivo_id,sensor_id,sensor_firmware_id,canal) VALUES (?,?,?,?)`, [nodeId,sensorId,firmwareId,channel]);
+    const [result] = await connection.query(`INSERT INTO nodo_sensor (dispositivo_id,sensor_id,sensor_firmware_id) VALUES (?,?,?)`, [nodeId,sensorId,firmwareId]);
     await connection.commit();
-    return res.status(201).json({ schema_version: 1, asignacion_sensor_id: result.insertId, nodo_id: nodeId, sensor_id: sensorId, sensor_firmware_id: firmwareId, canal: channel });
+    return res.status(201).json({ schema_version: 1, asignacion_sensor_id: result.insertId, nodo_id: nodeId, sensor_id: sensorId, sensor_firmware_id: firmwareId });
   } catch (error) {
     await connection.rollback();
     console.error("No fue posible asignar el sensor:", error.message);
@@ -404,12 +418,12 @@ router.get("/v1/gateways/:gateway_id/nodes/:nodo_id/sensors", verificarToken, as
       WHERE gateway_id=? AND dispositivo_id=? AND activo=1 LIMIT 1`, [gatewayId,nodeId]);
     if (!assignment.length) return res.status(404).json({ error: "El nodo no tiene una asignación activa en ese gateway" });
     const [rows] = await pool.query(`SELECT ns.id AS asignacion_sensor_id,ns.sensor_id,s.nombre,
-      t.nombre AS tipo_sensor,ns.sensor_firmware_id,ns.canal,
+      t.nombre AS tipo_sensor,ns.sensor_firmware_id,
       CASE WHEN s.estado='ACTIVO' THEN 'OPERATIVO' ELSE s.estado END AS estado_administrativo,
       ns.instalado_en,ns.notas
       FROM nodo_sensor ns JOIN sensor s ON s.id=ns.sensor_id
       JOIN tipo_dispositivo t ON t.id=s.tipo_dispositivo_id
-      WHERE ns.dispositivo_id=? AND ns.activo=1 ORDER BY ns.canal,s.id`, [nodeId]);
+      WHERE ns.dispositivo_id=? AND ns.activo=1 ORDER BY ns.sensor_firmware_id,s.id`, [nodeId]);
     return res.json({ schema_version: 1,gateway_id: gatewayId,nodo_id: nodeId,sensores: rows });
   } catch (error) {
     console.error("No fue posible consultar mapeos de sensores:", error.message);
@@ -506,25 +520,24 @@ router.get("/v1/manifest", verificarGateway, async (req, res) => {
     }
     for (const node of nodes) {
       if (!isAllowedSampleInterval(Number(node.intervalo_lectura_segundos))) {
-        return res.status(409).json({ error: `El nodo tiene una cadencia de muestreo no compatible; configure uno de estos valores: ${ALLOWED_SAMPLE_INTERVAL_SECONDS.join(", ")} segundos`, nodo_id: Number(node.nodo_id), sample_interval_s: node.intervalo_lectura_segundos });
+        return res.status(409).json({ error: `El intervalo del nodo debe estar entre ${describeSampleIntervalRange()}`, nodo_id: Number(node.nodo_id), sample_interval_s: node.intervalo_lectura_segundos });
       }
       node.sample_interval_s = Number(node.intervalo_lectura_segundos);
-      const [sensors] = await pool.query(`SELECT s.id AS sensor_id, ns.sensor_firmware_id, ns.canal,
+      const [sensors] = await pool.query(`SELECT s.id AS sensor_id, ns.sensor_firmware_id,
         CASE WHEN s.estado='ACTIVO' THEN 'OPERATIVO' ELSE s.estado END AS estado_administrativo,
         s.tipo_dispositivo_id
         FROM nodo_sensor ns JOIN sensor s ON s.id=ns.sensor_id
-        WHERE ns.dispositivo_id=? AND ns.activo=1 ORDER BY ns.canal, s.id`, [node.nodo_id]);
+        WHERE ns.dispositivo_id=? AND ns.activo=1 ORDER BY ns.sensor_firmware_id, s.id`, [node.nodo_id]);
       node.sensores = [];
       const slotKeys = new Set();
       const sensorIds = new Set();
       for (const sensor of sensors) {
-        if (typeof sensor.sensor_firmware_id !== "string" || !/^[A-Za-z0-9._:-]{1,100}$/.test(sensor.sensor_firmware_id) ||
-            typeof sensor.canal !== "string" || !/^[A-Za-z0-9._:-]{1,100}$/.test(sensor.canal)) {
-          return res.status(409).json({ error: "El manifiesto contiene un sensor activo sin slot/canal de firmware válido; corrija su mapeo antes de sincronizar", nodo_id: node.nodo_id, sensor_id: sensor.sensor_id });
+        if (typeof sensor.sensor_firmware_id !== "string" || !/^[A-Za-z0-9._:-]{1,100}$/.test(sensor.sensor_firmware_id)) {
+          return res.status(409).json({ error: "El manifiesto contiene un sensor activo sin ID lógico de firmware válido; corrija su mapeo antes de sincronizar", nodo_id: node.nodo_id, sensor_id: sensor.sensor_id });
         }
-        const slotKey = JSON.stringify([sensor.sensor_firmware_id, sensor.canal]);
+        const slotKey = sensor.sensor_firmware_id;
         if (slotKeys.has(slotKey) || sensorIds.has(Number(sensor.sensor_id))) {
-          return res.status(409).json({ error: "El manifiesto contiene mapeos de sensores activos ambiguos; cada sensor y pareja slot/canal debe aparecer una sola vez por nodo", nodo_id: node.nodo_id, sensor_id: sensor.sensor_id });
+          return res.status(409).json({ error: "El manifiesto contiene mapeos ambiguos; cada sensor físico y cada ID lógico deben aparecer una sola vez por nodo", nodo_id: node.nodo_id, sensor_id: sensor.sensor_id });
         }
         slotKeys.add(slotKey);
         sensorIds.add(Number(sensor.sensor_id));
@@ -538,7 +551,6 @@ router.get("/v1/manifest", verificarGateway, async (req, res) => {
         node.sensores.push({
           sensor_id: sensor.sensor_id,
           sensor_firmware_id: sensor.sensor_firmware_id,
-          canal: sensor.canal,
           estado_administrativo: sensor.estado_administrativo,
           estado: sensor.estado_administrativo,
           tipo_dato_ids: measurements.map((measurement) => Number(measurement.tipo_dato_id)),
@@ -571,7 +583,6 @@ router.get("/v1/manifest", verificarGateway, async (req, res) => {
       sensores: node.sensores.map((sensor) => ({
         sensor_id: sensor.sensor_id,
         sensor_firmware_id: sensor.sensor_firmware_id,
-        canal: sensor.canal,
       })),
     }));
     const assignmentRevision = createHash("sha256").update(JSON.stringify(assignmentSnapshot)).digest("hex");
@@ -598,6 +609,9 @@ router.get("/v1/manifest", verificarGateway, async (req, res) => {
 });
 
 router.post("/v1/heartbeat", verificarGateway, async (req, res) => {
+  const reportsGatewayMac = Object.prototype.hasOwnProperty.call(req.body, "gateway_mac");
+  const reportedGatewayMac = reportsGatewayMac ? leerMac(req.body.gateway_mac) : null;
+  if (reportsGatewayMac && !reportedGatewayMac) return res.status(400).json({ error: "gateway_mac debe ser una MAC unicast válida (formato 24:6F:28:AB:CD:EF)" });
   const rawNodes = Array.isArray(req.body.nodes) ? req.body.nodes : [];
   const revisionAliasConflict = rawNodes.some((node) => Object.prototype.hasOwnProperty.call(node, "command_config_revision_applied") &&
     Object.prototype.hasOwnProperty.call(node, "config_revision_applied") && node.command_config_revision_applied !== node.config_revision_applied);
@@ -605,6 +619,18 @@ router.post("/v1/heartbeat", verificarGateway, async (req, res) => {
     config_revision_applied: Object.prototype.hasOwnProperty.call(node, "command_config_revision_applied")
       ? node.command_config_revision_applied : node.config_revision_applied,
   }));
+  const batteryFieldsAreValid = (node) => {
+    const hasMillivolts = Object.prototype.hasOwnProperty.call(node, "battery_millivolts");
+    const hasPercent = Object.prototype.hasOwnProperty.call(node, "battery_percent");
+    if (hasMillivolts !== hasPercent) return false;
+    if (!hasMillivolts) return true;
+    const millivoltsValid = node.battery_millivolts === null ||
+      (Number.isInteger(node.battery_millivolts) && node.battery_millivolts >= 0 && node.battery_millivolts < 65535);
+    const percentValid = node.battery_percent === null ||
+      (Number.isInteger(node.battery_percent) && node.battery_percent >= 0 && node.battery_percent <= 100);
+    return millivoltsValid && percentValid &&
+      (node.battery_millivolts !== null || node.battery_percent === null);
+  };
   const appliedRevisionPairIsValid = (node) => {
     const hasManifestRevision = Object.prototype.hasOwnProperty.call(node, "manifest_revision_applied");
     const hasAssignmentRevision = Object.prototype.hasOwnProperty.call(node, "assignment_revision_applied");
@@ -620,9 +646,10 @@ router.post("/v1/heartbeat", verificarGateway, async (req, res) => {
       !Number.isInteger(node.config_revision_applied) || node.config_revision_applied < 0 || node.config_revision_applied > 4294967295 ||
       !["OPERATIVO", "INACTIVO", "EN MANTENIMIENTO"].includes(node.effective_mode) ||
       !appliedRevisionPairIsValid(node) ||
+      !batteryFieldsAreValid(node) ||
       (node.last_applied_command_id !== undefined && !UUID_PATTERN.test(String(node.last_applied_command_id))) ||
       (node.firmware_version !== undefined && (typeof node.firmware_version !== "string" || node.firmware_version.length > 64)))) {
-    return res.status(400).json({ error: "nodes requiere firmware_node_id uint32, boot_id UUID, seq uint32, command_config_revision_applied uint32 (o el alias legacy config_revision_applied) y effective_mode válidos; firmware_version es opcional; los aliases deben coincidir" });
+    return res.status(400).json({ error: "nodes requiere firmware_node_id uint32, boot_id UUID, seq uint32, command_config_revision_applied uint32 (o el alias legacy config_revision_applied) y effective_mode válidos; firmware_version es opcional; batería requiere battery_millivolts y battery_percent juntos, y pueden ser null si no hay lectura válida" });
   }
   try {
     const [assignments] = await pool.query(`SELECT dispositivo_id, firmware_node_id FROM gateway_node_assignment WHERE gateway_id=? AND activo=1`, [req.gateway.id]);
@@ -631,6 +658,17 @@ router.post("/v1/heartbeat", verificarGateway, async (req, res) => {
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
+      if (reportsGatewayMac) {
+        const [[gateway]] = await connection.query("SELECT mac_address FROM gateway WHERE id=? FOR UPDATE", [req.gateway.id]);
+        if (!gateway) { await connection.rollback(); return res.status(404).json({ error: "El gateway autenticado ya no existe." }); }
+        if (gateway.mac_address && gateway.mac_address !== reportedGatewayMac) {
+          await connection.rollback();
+          return res.status(409).json({ error: "La MAC reportada no coincide con la registrada. Revise la identidad física del gateway." });
+        }
+        const [duplicates] = await connection.query("SELECT id FROM gateway WHERE mac_address=? AND id<>? LIMIT 1", [reportedGatewayMac, req.gateway.id]);
+        if (duplicates.length) { await connection.rollback(); return res.status(409).json({ error: "La MAC reportada ya está registrada en otro gateway." }); }
+        await connection.query("UPDATE gateway SET mac_address=? WHERE id=?", [reportedGatewayMac, req.gateway.id]);
+      }
       for (const node of nodes) {
         const firmwareNodeId = Number(node.firmware_node_id);
         const deviceId = assigned.get(firmwareNodeId);
@@ -639,7 +677,16 @@ router.post("/v1/heartbeat", verificarGateway, async (req, res) => {
           await connection.rollback();
           return res.status(409).json({ error: "Heartbeat repetido o atrasado para este boot_id/seq; no se actualizó last_seen" });
         }
-        await connection.query("UPDATE dispositivo SET ultimo_heartbeat_at=NOW(), ultima_comunicacion=NOW() WHERE id=?", [deviceId]);
+        if (Object.prototype.hasOwnProperty.call(node, "battery_millivolts")) {
+          await connection.query(`UPDATE dispositivo
+            SET ultimo_heartbeat_at=NOW(), ultima_comunicacion=NOW(), bateria_millivolts=?,
+                bateria_porcentaje=?, bateria_actualizada_at=CASE
+                  WHEN ? IS NULL AND ? IS NULL THEN NULL ELSE NOW() END
+            WHERE id=?`, [node.battery_millivolts, node.battery_percent,
+            node.battery_millivolts, node.battery_percent, deviceId]);
+        } else {
+          await connection.query("UPDATE dispositivo SET ultimo_heartbeat_at=NOW(), ultima_comunicacion=NOW() WHERE id=?", [deviceId]);
+        }
         const hasAppliedRevisions = Object.prototype.hasOwnProperty.call(node, "manifest_revision_applied");
         const manifestRevisionApplied = typeof node.manifest_revision_applied === "string" ? node.manifest_revision_applied.toLowerCase() : null;
         const assignmentRevisionApplied = typeof node.assignment_revision_applied === "string" ? node.assignment_revision_applied.toLowerCase() : null;
@@ -654,11 +701,6 @@ router.post("/v1/heartbeat", verificarGateway, async (req, res) => {
         [req.gateway.id, firmwareNodeId, deviceId, node.boot_id, Number(node.seq), node.firmware_version || null,
           node.config_revision_applied, node.effective_mode, node.last_applied_command_id || null,
           manifestRevisionApplied, assignmentRevisionApplied, hasAppliedRevisions ? 1 : 0, hasAppliedRevisions ? 1 : 0]);
-        if (node.last_applied_command_id) await connection.query(`UPDATE gateway_command SET estado='APLICADO_NODO', ack_stage='APPLIED',
-          applied_config_revision_u32=?, node_received_at=COALESCE(node_received_at,NOW()), node_completed_at=NOW(), respondido_at=NOW(), last_boot_id=?, last_seq=?
-          WHERE id=? AND gateway_id=? AND firmware_node_id=? AND config_revision_target_u32=? AND estado IN ('EN_COLA','ENTREGADO','RECIBIDO_GATEWAY','RECIBIDO_NODO','SIN_CONFIRMACION')
-            AND (estado<>'SIN_CONFIRMACION' OR late_ack_expires_at>NOW())`,
-        [node.config_revision_applied, node.boot_id, Number(node.seq), node.last_applied_command_id, req.gateway.id, firmwareNodeId, node.config_revision_applied]);
       }
       await connection.query(`INSERT INTO gateway_heartbeat (gateway_id, recibido_at) VALUES (?, NOW())
         ON DUPLICATE KEY UPDATE recibido_at=VALUES(recibido_at)`, [req.gateway.id]);
@@ -667,98 +709,20 @@ router.post("/v1/heartbeat", verificarGateway, async (req, res) => {
     finally { connection.release(); }
     return res.json({ schema_version: 1, accepted: true, received_at: new Date().toISOString() });
   } catch (error) {
+    if (error.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "La MAC reportada ya está registrada en otro gateway." });
     console.error("No fue posible registrar heartbeat:", error.message);
     return res.status(500).json({ error: "No fue posible registrar heartbeat" });
   }
 });
 
-// El panel crea una orden. Guardarla en la cola no significa que el equipo la recibió.
+// El intervalo se administra desde la interfaz de la red, fuera de Monitorin.
 router.post(["/commands", "/v1/commands"], verificarToken, async (req, res) => {
-  const { nodo_id, tipo, payload, idempotency_key } = req.body;
-  let timeoutSeconds = Number(req.body.timeout_seconds ?? 15);
-  const solicitudId = typeof idempotency_key === "string" ? idempotency_key : "";
-  if (!Number.isInteger(Number(nodo_id)) || Number(nodo_id) < 1 || !tiposComandoValidos.has(tipo)) {
-    return res.status(400).json({ error: "Indique un nodo y un tipo de comando válido" });
+  if (req.body.tipo === "CONFIGURAR_NODO") {
+    return res.status(410).json({ error: "El intervalo de lectura se configura desde la interfaz de la red; Monitorin solo registra el valor reportado por el nodo." });
   }
-  if (!payload || typeof payload !== "object" || Array.isArray(payload) || Buffer.byteLength(JSON.stringify(payload)) > 8192) {
-    return res.status(400).json({ error: "El contenido del comando debe ser un objeto de hasta 8 KB" });
-  }
-  if (tipo === "CONFIGURAR_NODO" && !isAllowedSampleInterval(payload.sample_interval_s)) {
-    return res.status(400).json({ error: `payload.sample_interval_s debe ser uno de: ${ALLOWED_SAMPLE_INTERVAL_SECONDS.join(", ")} segundos` });
-  }
-  if (!UUID_PATTERN.test(solicitudId)) {
-    return res.status(400).json({ error: "idempotency_key debe ser un UUID" });
-  }
-  if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 5 || timeoutSeconds > 86400) {
-    return res.status(400).json({ error: "El tiempo de espera debe estar entre 5 segundos y 24 horas" });
-  }
-
-  const id = randomUUID();
-  const connection = await pool.getConnection();
-  let transactionOpen = false;
-  try {
-    await connection.beginTransaction();
-    transactionOpen = true;
-    await connection.query("SELECT id FROM gateway_command_mutex WHERE id=1 FOR UPDATE");
-    await connection.query(`UPDATE gateway_command SET estado='SIN_CONFIRMACION', expired_at=NOW(), late_ack_expires_at=COALESCE(late_ack_expires_at,DATE_ADD(vence_at,INTERVAL ${COMMAND_LATE_ACK_WINDOW_SECONDS} SECOND))
-      WHERE estado IN ('EN_COLA','ENTREGADO','RECIBIDO_GATEWAY','RECIBIDO_NODO') AND vence_at <= NOW()`);
-    const [asignacion] = await connection.query(`SELECT a.gateway_id, a.firmware_node_id, d.management_poll_interval_seconds,
-        d.config_revision AS desired_config_revision, COALESCE(p.config_revision_applied_u32,0) AS applied_config_revision_u32
-      FROM gateway_node_assignment a JOIN dispositivo d ON d.id=a.dispositivo_id
-      LEFT JOIN gateway_node_presence p ON p.gateway_id=a.gateway_id AND p.firmware_node_id=a.firmware_node_id
-      WHERE a.dispositivo_id=? AND a.activo=1 FOR UPDATE`, [nodo_id]);
-    if (!asignacion.length) {
-      await connection.rollback();
-      transactionOpen = false;
-      return res.status(409).json({ error: "Asigne el nodo a un gateway antes de crear comandos" });
-    }
-    const [duplicado] = await connection.query("SELECT * FROM gateway_command WHERE idempotency_key=?", [solicitudId]);
-    if (duplicado.length) {
-      if (Number(duplicado[0].dispositivo_id) !== Number(nodo_id) || Number(duplicado[0].gateway_id) !== Number(asignacion[0].gateway_id)) {
-        await connection.rollback(); transactionOpen = false;
-        return res.status(409).json({ error: "idempotency_key ya se usó para otro nodo o gateway" });
-      }
-      await connection.commit();
-      transactionOpen = false;
-      return res.status(202).json(comandoPublico(duplicado[0]));
-    }
-    const [pendientes] = await connection.query(`SELECT id FROM gateway_command
-      WHERE gateway_id=? AND estado IN ('EN_COLA','ENTREGADO','RECIBIDO_GATEWAY','RECIBIDO_NODO') AND vence_at > NOW()
-        AND config_revision_target_u32 IS NOT NULL
-        AND EXISTS (SELECT 1 FROM gateway_node_assignment a WHERE a.gateway_id=gateway_command.gateway_id
-          AND a.dispositivo_id=gateway_command.dispositivo_id AND a.firmware_node_id=gateway_command.firmware_node_id AND a.activo=1)
-      LIMIT 1`, [asignacion[0].gateway_id]);
-    if (pendientes.length) {
-      await connection.rollback();
-      transactionOpen = false;
-      return res.status(409).json({ error: "Hay otro cambio esperando confirmación del gateway. Espere su respuesta antes de enviar otro." });
-    }
-    const pollInterval = Math.max(60, Number(asignacion[0].management_poll_interval_seconds) || 600);
-    timeoutSeconds = Math.max(timeoutSeconds, pollInterval + COMMAND_DELIVERY_MARGIN_SECONDS);
-    if (timeoutSeconds > 86400) { await connection.rollback(); transactionOpen = false; return res.status(400).json({ error: "El intervalo de sueño y margen superan el TTL máximo de 24 horas" }); }
-    const revisionEsperada = Number(asignacion[0].applied_config_revision_u32);
-    const revisionObjetivo = Math.max(Number(asignacion[0].desired_config_revision), revisionEsperada) + 1;
-    if (revisionObjetivo > 4294967295) { await connection.rollback(); transactionOpen = false; return res.status(409).json({ error: "Se agotó config_revision uint32; requiere enrolamiento/versionado nuevo antes de emitir más cambios" }); }
-    await connection.query("UPDATE dispositivo SET config_revision=? WHERE id=?", [revisionObjetivo, Number(nodo_id)]);
-    await connection.query(`
-      INSERT INTO gateway_command (id, idempotency_key, dispositivo_id, gateway_id, firmware_node_id, config_revision_expected_u32, config_revision_target_u32, tipo, payload, vence_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND))
-      ON DUPLICATE KEY UPDATE id = id
-    `, [id, solicitudId, Number(nodo_id), asignacion[0].gateway_id, asignacion[0].firmware_node_id, revisionEsperada, revisionObjetivo, tipo, JSON.stringify(payload), timeoutSeconds]);
-    const [rows] = await connection.query("SELECT * FROM gateway_command WHERE idempotency_key = ?", [solicitudId]);
-    await connection.commit();
-    transactionOpen = false;
-    res.status(202).json(comandoPublico(rows[0]));
-  } catch (error) {
-    if (transactionOpen) await connection.rollback();
-    console.error("No fue posible encolar el comando del gateway:", error.message);
-    res.status(500).json({ error: "No fue posible crear el comando" });
-  } finally {
-    connection.release();
-  }
+  return res.status(400).json({ error: "Monitorin no admite comandos de configuración." });
 });
-
-// El panel consulta el resultado hasta obtener confirmación o vencimiento.
+// Consulta de compatibilidad para órdenes históricas.
 router.get(["/commands/:id([0-9a-f-]{36})", "/v1/commands/:id([0-9a-f-]{36})"], verificarToken, async (req, res) => {
   try {
     await pool.query(`UPDATE gateway_command SET estado = 'SIN_CONFIRMACION', expired_at=NOW(), late_ack_expires_at=COALESCE(late_ack_expires_at,DATE_ADD(vence_at,INTERVAL ${COMMAND_LATE_ACK_WINDOW_SECONDS} SECOND))
@@ -772,7 +736,7 @@ router.get(["/commands/:id([0-9a-f-]{36})", "/v1/commands/:id([0-9a-f-]{36})"], 
   }
 });
 
-// El gateway revalida una orden retenida antes de una retransmisión después de un reboot.
+// Consulta de compatibilidad para órdenes históricas.
 router.get("/v1/commands/:id([0-9a-f-]{36})/status", verificarGateway, async (req, res) => {
   try {
     await pool.query(`UPDATE gateway_command SET estado='SIN_CONFIRMACION', expired_at=COALESCE(expired_at,NOW()), late_ack_expires_at=COALESCE(late_ack_expires_at,DATE_ADD(vence_at,INTERVAL ${COMMAND_LATE_ACK_WINDOW_SECONDS} SECOND))
@@ -869,6 +833,9 @@ router.get(["/queue/pending", "/v1/commands/pending"], verificarGateway, async (
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
+    await connection.query(`UPDATE gateway_command SET estado='CANCELADO', respondido_at=NOW(),
+      respuesta='Cancelado: el intervalo se administra desde la interfaz de la red.'
+      WHERE gateway_id=? AND tipo='CONFIGURAR_NODO' AND estado IN ('EN_COLA','ENTREGADO','RECIBIDO_GATEWAY','RECIBIDO_NODO')`, [req.gateway.id]);
     await connection.query(`UPDATE gateway_command SET estado='SIN_CONFIRMACION', expired_at=NOW(), late_ack_expires_at=COALESCE(late_ack_expires_at,DATE_ADD(vence_at,INTERVAL ${COMMAND_LATE_ACK_WINDOW_SECONDS} SECOND)) WHERE estado IN ('EN_COLA','ENTREGADO','RECIBIDO_GATEWAY','RECIBIDO_NODO') AND vence_at <= NOW()`);
     const [rows] = await connection.query(`SELECT c.*, GREATEST(0,TIMESTAMPDIFF(SECOND,NOW(),c.vence_at)) AS ttl_remaining_seconds FROM gateway_command c
       JOIN gateway_node_assignment a ON a.gateway_id=c.gateway_id AND a.dispositivo_id=c.dispositivo_id

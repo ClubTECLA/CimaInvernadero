@@ -11,7 +11,7 @@ import {
 } from "../utils/validation.js";
 import { calculateGatewayAssignmentRevision, calculateGatewayManifestRevision } from "../utils/gatewayRevisions.js";
 import { validateSensorMeasurement } from "../utils/sensorMeasurementValidation.js";
-import { ALLOWED_SAMPLE_INTERVAL_SECONDS, isAllowedSampleInterval } from "../utils/sampleInterval.js";
+import { describeSampleIntervalRange, isAllowedSampleInterval } from "../utils/sampleInterval.js";
 
 const router = Router();
 
@@ -43,9 +43,19 @@ function agregarFiltroMultiple(condiciones, valores, columna, valor) {
 }
 
 function nombreSensorParaExportacion(lectura) {
-  return lectura.nombre_personalizado?.trim()
-    || lectura.sensor?.trim()
-    || (lectura.sensor_id ? `Sensor ${lectura.sensor_id}` : "Origen no registrado");
+  const esOrigenGenerico = (valor) => ["origen no registrado", "sensor sin identificar", "sin sensor identificado"]
+    .includes(String(valor || "").trim().toLocaleLowerCase("es-MX"));
+  const nombrePersonalizado = lectura.nombre_personalizado?.trim();
+  if (nombrePersonalizado && !esOrigenGenerico(nombrePersonalizado)) return nombrePersonalizado;
+
+  const modelo = [lectura.sensor_modelo, lectura.sensor]
+    .map((valor) => String(valor || "").trim())
+    .find((valor) => valor && !esOrigenGenerico(valor));
+  const idRegistrado = lectura.sensor_catalog_id ?? lectura.sensor_id;
+  const idSensor = idRegistrado === null || idRegistrado === undefined ? "" : String(idRegistrado).trim();
+  if (modelo && idSensor) return `${modelo} ${idSensor}`;
+  if (modelo) return modelo;
+  return idSensor ? `Sensor ${idSensor}` : "Sensor sin identificar";
 }
 
 function valoresDeFiltro(valor) {
@@ -73,6 +83,23 @@ function fechaFiltroExcel(valor) {
   return valor ? new Date(valor) : "Sin límite";
 }
 
+const JOIN_SENSOR_LECTURA = `
+  LEFT JOIN (
+    SELECT sensor_candidato.dispositivo_id, compatibilidad.tipo_dato_id,
+           MIN(sensor_candidato.id) AS sensor_id
+    FROM sensor sensor_candidato
+    JOIN tipo_dispositivo_tipo_dato compatibilidad
+      ON compatibilidad.tipo_dispositivo_id = sensor_candidato.tipo_dispositivo_id
+    GROUP BY sensor_candidato.dispositivo_id, compatibilidad.tipo_dato_id
+    HAVING COUNT(DISTINCT sensor_candidato.id) = 1
+  ) sensor_inferido
+    ON l.sensor_id IS NULL
+    AND sensor_inferido.dispositivo_id = l.dispositivo_id
+    AND sensor_inferido.tipo_dato_id = l.tipo_dato_id
+  LEFT JOIN sensor s ON s.id = COALESCE(l.sensor_id, sensor_inferido.sensor_id)
+  LEFT JOIN tipo_dispositivo sensor_tipo ON sensor_tipo.id = s.tipo_dispositivo_id
+`;
+
 // GET /api/lecturas -> todas las lecturas, con filtros opcionales
 router.get("/", async (req, res) => {
   const {
@@ -89,7 +116,7 @@ router.get("/", async (req, res) => {
   const limit = parsePositiveInteger(req.query.limit, 20, 100);
   const columnasOrden = {
     nodo: "d.nombre",
-    nombre: "COALESCE(NULLIF(s.nombre_personalizado, ''), NULLIF(s.nombre, ''), CONCAT('Sensor ', l.sensor_id))",
+    nombre: "COALESCE(NULLIF(NULLIF(TRIM(s.nombre_personalizado), ''), 'Origen no registrado'), CONCAT(sensor_tipo.nombre, ' ', s.id), NULLIF(NULLIF(TRIM(s.nombre), ''), 'Origen no registrado'), CONCAT('Sensor ', COALESCE(l.sensor_id, sensor_inferido.sensor_id)), 'Sensor sin identificar')",
     tipo_dato: "td.nombre",
     valor: "l.dato",
     zona: "z.zona",
@@ -124,7 +151,7 @@ router.get("/", async (req, res) => {
   agregarFiltroMultiple(condiciones, valores, "l.tipo_dato_id", tipo_dato_id);
   agregarFiltroMultiple(condiciones, valores, "d.zona_id", zona_id);
   if (ubicacion_id !== undefined) {
-    condiciones.push("z.ubicacion_id = ?");
+    condiciones.push("COALESCE(d.ubicacion_id,z.ubicacion_id) = ?");
     valores.push(ubicacion_id);
   }
   if (tipo_dispositivo_id !== undefined) {
@@ -153,10 +180,13 @@ router.get("/", async (req, res) => {
         l.sensor_id,
         l.created_at,
         td.nombre  AS tipo_dato,
+        td.icono AS tipo_dato_icono,
         td.unidad,
         d.nombre   AS dispositivo,
+        COALESCE(l.sensor_id, sensor_inferido.sensor_id) AS sensor_catalog_id,
         s.nombre   AS sensor,
         s.nombre_personalizado,
+        sensor_tipo.nombre AS sensor_modelo,
         s.identificador_fisico AS sensor_identificador,
         s.numero_serie AS sensor_serie,
         z.zona     AS zona,
@@ -164,7 +194,7 @@ router.get("/", async (req, res) => {
       FROM lecturas l
       JOIN tipo_dato        td ON l.tipo_dato_id   = td.id
       JOIN dispositivo      d  ON l.dispositivo_id = d.id
-      LEFT JOIN sensor      s  ON l.sensor_id      = s.id
+      ${JOIN_SENSOR_LECTURA}
       LEFT JOIN zona        z  ON d.zona_id        = z.id
       LEFT JOIN tipo_dispositivo t  ON d.tipo_id        = t.id
       ${where}
@@ -291,7 +321,7 @@ router.get("/exportar", async (req, res) => {
   agregarFiltroMultiple(condiciones, valores, "l.tipo_dato_id", tipo_dato_id);
   agregarFiltroMultiple(condiciones, valores, "d.zona_id", zona_id);
   if (ubicacion_id) {
-    condiciones.push("z.ubicacion_id = ?");
+    condiciones.push("COALESCE(d.ubicacion_id,z.ubicacion_id) = ?");
     valores.push(ubicacion_id);
   }
   if (tipo_dispositivo_id) {
@@ -320,15 +350,19 @@ router.get("/exportar", async (req, res) => {
         l.sensor_id,
         l.created_at,
         td.nombre AS tipo_dato,
+        td.icono AS icono,
+        td.icono AS tipo_dato_icono,
         td.unidad,
         d.id AS dispositivo_id,
         d.nombre  AS dispositivo,
+        COALESCE(l.sensor_id, sensor_inferido.sensor_id) AS sensor_catalog_id,
         s.nombre_personalizado,
         s.nombre AS sensor,
+        sensor_tipo.nombre AS sensor_modelo,
         d.tipo_alimentacion,
         d.bateria_porcentaje AS bateria_actual,
         z.id AS zona_id,
-        z.ubicacion_id,
+        COALESCE(d.ubicacion_id,z.ubicacion_id) AS ubicacion_id,
         CASE WHEN d.specs_id IS NOT NULL AND d.specs_id <> 1 THEN e.largo END AS ubicacion_largo,
         CASE WHEN d.specs_id IS NOT NULL AND d.specs_id <> 1 THEN e.ancho END AS ubicacion_ancho,
         CASE WHEN d.specs_id IS NOT NULL AND d.specs_id <> 1 THEN e.altura END AS ubicacion_altura,
@@ -337,10 +371,10 @@ router.get("/exportar", async (req, res) => {
       FROM lecturas l
       JOIN tipo_dato        td ON l.tipo_dato_id   = td.id
       JOIN dispositivo      d  ON l.dispositivo_id = d.id
-      LEFT JOIN sensor      s  ON l.sensor_id      = s.id
+      ${JOIN_SENSOR_LECTURA}
       LEFT JOIN especificaciones e ON e.id = d.specs_id
       LEFT JOIN zona        z  ON d.zona_id        = z.id
-      LEFT JOIN ubicacion   u  ON z.ubicacion_id   = u.id
+      LEFT JOIN ubicacion   u  ON COALESCE(d.ubicacion_id,z.ubicacion_id) = u.id
       LEFT JOIN tipo_dispositivo t  ON d.tipo_id        = t.id
       ${where}
       ORDER BY l.created_at DESC
@@ -373,7 +407,7 @@ router.get("/exportar", async (req, res) => {
     const ubicacionesIncluidas = new Set(rows.map((lectura) => lectura.ubicacion_id).filter((id) => id !== null && id !== undefined));
     const zonasIncluidas = new Set(rows.map((lectura) => lectura.zona_id).filter((id) => id !== null && id !== undefined));
     const nodosIncluidos = new Set(rows.map((lectura) => lectura.dispositivo_id));
-    const sensoresIncluidos = new Set(rows.map((lectura) => lectura.sensor_id).filter((id) => id !== null && id !== undefined));
+    const sensoresIncluidos = new Set(rows.map((lectura) => lectura.sensor_catalog_id ?? lectura.sensor_id).filter((id) => id !== null && id !== undefined));
     const tiposIncluidos = new Set(rows.map((lectura) => lectura.tipo_dato_id));
     const filtrosAplicados = [
       ["Ubicación", ubicacionFiltro],
@@ -540,15 +574,22 @@ router.get("/ultimas", async (req, res) => {
         FROM lecturas l WHERE l.dispositivo_id=?
       )
       SELECT l.id, l.dato, l.created_at AS received_at, l.captured_at, l.sensor_id,
-             COALESCE(NULLIF(TRIM(s.nombre_personalizado), ''), NULLIF(TRIM(s.nombre), '')) AS sensor,
-             s.nombre AS sensor_modelo, td.nombre AS tipo_dato, td.unidad,
+             COALESCE(l.sensor_id, sensor_inferido.sensor_id) AS sensor_catalog_id,
+             COALESCE(
+               NULLIF(NULLIF(TRIM(s.nombre_personalizado), ''), 'Origen no registrado'),
+               CASE WHEN s.id IS NOT NULL THEN CONCAT(COALESCE(NULLIF(TRIM(sensor_tipo.nombre), ''), NULLIF(TRIM(s.nombre), ''), 'Sensor'), ' ', s.id) END,
+               CASE WHEN l.sensor_id IS NOT NULL THEN CONCAT('Sensor ', l.sensor_id) END,
+               'Sensor sin identificar'
+             ) AS sensor,
+             sensor_tipo.nombre AS sensor_modelo, td.nombre AS tipo_dato, td.icono AS icono,
+             td.icono AS tipo_dato_icono, td.unidad,
              d.id AS dispositivo_id, d.nombre AS dispositivo,
              z.zona AS zona,
              t.nombre AS tipo_dispositivo
       FROM lecturas_ordenadas l
       JOIN tipo_dato        td ON l.tipo_dato_id   = td.id
       JOIN dispositivo      d  ON l.dispositivo_id = d.id
-      LEFT JOIN sensor s ON s.id=l.sensor_id
+      ${JOIN_SENSOR_LECTURA}
       LEFT JOIN zona        z  ON d.zona_id        = z.id
       LEFT JOIN tipo_dispositivo t  ON d.tipo_id        = t.id
       WHERE l.orden=1
@@ -580,7 +621,7 @@ router.get("/promedio", async (req, res) => {
     return res.status(400).json({ error: "La ubicación seleccionada no es válida" });
   }
   if (tieneFiltroUbicacion) {
-    condiciones.push("EXISTS (SELECT 1 FROM zona z_filtro WHERE z_filtro.id = d.zona_id AND z_filtro.ubicacion_id = ?)");
+    condiciones.push("COALESCE(d.ubicacion_id,(SELECT z_filtro.ubicacion_id FROM zona z_filtro WHERE z_filtro.id=d.zona_id)) = ?");
     valores.push(ubicacionId);
   }
 
@@ -667,10 +708,10 @@ router.post("/", verificarGateway, async (req, res) => {
   const hasCanonicalSampleInterval = Object.hasOwn(req.body, "sample_interval_s");
   const hasLegacySampleInterval = intervaloRecibido !== undefined && intervaloRecibido !== null && intervaloRecibido !== "";
   if (hasCanonicalSampleInterval && !isAllowedSampleInterval(sampleIntervalReceived)) {
-    return res.status(400).json({ error: `sample_interval_s debe ser uno de: ${ALLOWED_SAMPLE_INTERVAL_SECONDS.join(", ")} segundos` });
+    return res.status(400).json({ error: `sample_interval_s debe estar entre ${describeSampleIntervalRange()}` });
   }
   if (hasLegacySampleInterval && (!Number.isInteger(Number(intervaloRecibido)) || !isAllowedSampleInterval(Number(intervaloRecibido)))) {
-    return res.status(400).json({ error: `intervalo_lectura_segundos debe ser uno de: ${ALLOWED_SAMPLE_INTERVAL_SECONDS.join(", ")} segundos` });
+    return res.status(400).json({ error: `intervalo_lectura_segundos debe estar entre ${describeSampleIntervalRange()}` });
   }
   if (hasCanonicalSampleInterval && hasLegacySampleInterval && sampleIntervalReceived !== Number(intervaloRecibido)) {
     return res.status(400).json({ error: "sample_interval_s e intervalo_lectura_segundos no pueden tener valores distintos" });
@@ -759,7 +800,7 @@ router.post("/", verificarGateway, async (req, res) => {
       });
     }
 
-    const [sensors] = await connection.query(`SELECT s.id, s.estado, ns.sensor_firmware_id, ns.canal, s.tipo_dispositivo_id
+    const [sensors] = await connection.query(`SELECT s.id, s.estado, ns.sensor_firmware_id, s.tipo_dispositivo_id
       FROM nodo_sensor ns JOIN sensor s ON s.id=ns.sensor_id
       WHERE ns.dispositivo_id=? AND ns.activo=1`, [dispositivo_id]);
     const prepared = [];
@@ -792,7 +833,7 @@ router.post("/", verificarGateway, async (req, res) => {
       }
       const sensor = sensors.find((candidate) => Number(candidate.id) === Number(reading.sensor_id));
       if (!sensor) { itemResults.push({ sensor_id: Number(reading.sensor_id), tipo_dato_id: reading.tipo_dato_id, status: "rejected", reason: "sensor_not_assigned", action: "resync_manifest_no_retry" }); continue; }
-      if (typeof reading.sensor_firmware_id !== "string" || reading.sensor_firmware_id !== sensor.sensor_firmware_id || typeof reading.canal !== "string" || reading.canal !== sensor.canal) {
+      if (typeof reading.sensor_firmware_id !== "string" || reading.sensor_firmware_id !== sensor.sensor_firmware_id) {
         itemResults.push({ sensor_id: Number(sensor.id), tipo_dato_id: reading.tipo_dato_id, status: "rejected", reason: "stale_or_unknown_sensor_mapping", action: "quarantine_resync_manifest_no_retry" });
         continue;
       }
@@ -848,9 +889,9 @@ router.post("/", verificarGateway, async (req, res) => {
     for (const rejected of itemResults.filter((item) => item.status === "rejected")) {
       const original = lecturas.find((reading) => Number(reading.sensor_id || 0) === Number(rejected.sensor_id || 0) && Number(reading.tipo_dato_id) === Number(rejected.tipo_dato_id));
       await connection.query(`INSERT INTO gateway_telemetry_rejection
-        (gateway_id,dispositivo_id,firmware_node_id,boot_id,seq,sensor_id,sensor_firmware_id,canal,tipo_dato_id,received_value,received_unit,validation_details,reason,manifest_revision,assignment_revision)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [req.gateway.id, Number(dispositivo_id), Number(firmware_node_id), boot_id, Number(seq),
-        rejected.sensor_id || null, original?.sensor_firmware_id || null, original?.canal || null,
+        (gateway_id,dispositivo_id,firmware_node_id,boot_id,seq,sensor_id,sensor_firmware_id,tipo_dato_id,received_value,received_unit,validation_details,reason,manifest_revision,assignment_revision)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [req.gateway.id, Number(dispositivo_id), Number(firmware_node_id), boot_id, Number(seq),
+        rejected.sensor_id || null, original?.sensor_firmware_id || null,
         rejected.tipo_dato_id || null, original?.dato === undefined ? rejected.received_value ?? null : Number(original.dato),
         original?.unidad ?? rejected.received_unit ?? null, rejected.validation_details ? JSON.stringify(rejected.validation_details) : null,
         rejected.reason, manifest_revision, assignment_revision]);

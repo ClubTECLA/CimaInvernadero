@@ -1,6 +1,8 @@
 # Contrato API Gateway v1
 
-Estado: contrato provisional implementado en web/API para revisión conjunta con firmware. La aplicación activa de nodo/gateway todavía no consume este contrato; esto no acredita integración física.
+Estado: contrato provisional objetivo para revisión conjunta. El backend, la pantalla Gateway y el firmware solo implementan partes compatibles; el contrato completo descrito aquí todavía no está implementado de extremo a extremo ni verificado en un despliegue físico.
+
+**Brecha conocida entre contrato y código local (revisión 07-12-2026):** este contrato requiere `canal` en la asignación y el manifiesto. En cambio, `frontend/src/components/Configuracion/GatewayAdmin.js` envía solo `sensor_id` y `sensor_firmware_id`; `backend/src/routes/gatewayCommands.js` no lee ni persiste `canal`, y el handler de manifiesto no lo devuelve. Además, el puente del firmware usa una tabla fija de ranura→`sensor_firmware_id` y serializa lecturas sin `canal`. Por ello, ni la pantalla ni el firmware actuales cumplen el contrato completo aunque el formulario muestre “Mapeo guardado”. No declares completo el mapeo ni la ingesta hasta alinear UI, handler, esquema, manifiesto y payload del gateway, y verificar la respuesta por lectura en API/BD.
 
 ## Identidades y revisiones
 
@@ -28,7 +30,7 @@ El siguiente modelo refleja el esquema y el código local revisado en la rama `t
 
 - Estado administrativo del nodo: `OPERATIVO`, `INACTIVO`, `EN MANTENIMIENTO`. Se guarda en `dispositivo.estado` y no lo reemplaza la conectividad.
 - La API proyecta `FALLANDO` en `estado` solo si el estado administrativo es operativo y la presencia esperada está atrasada. También devuelve `estado_administrativo`, `estado_comunicacion` (`SIN_COMUNICACION`, `RECIBIENDO`, `ATRASADO`) y `estado_comunicacion_fuente`.
-- El umbral de presencia es `management_poll_interval_seconds + HEARTBEAT_GRACE_SECONDS`; margen predeterminado 120 s, ajustable entre 30 y 3600 s. La cadencia de muestreo es distinta.
+- La presencia del nodo se marca sin respuesta al completar dos intervalos de lectura (`2 × intervalo_lectura_segundos`); si falta un intervalo válido se usan 600 s. El primer reporte usa el tiempo desde el registro. `management_poll_interval_seconds` solo programa las consultas de gestión y no determina la presencia.
 - Estado administrativo de sensor en este esquema: `OPERATIVO`, `INACTIVO`, `EN MANTENIMIENTO`, `RETIRADO`; `ACTIVO` solo se acepta como alias legado. Filas antiguas `FALLANDO` quedan preservadas como valor legacy sin interpretación de salud. El manifiesto devuelve `estado_administrativo` y mantiene `estado` como alias compatible. La salud (`FUNCIONANDO`, `SIN_LECTURA`, `LECTURA_INVALIDA`, `DESCONECTADO`, `ERROR`) es un dato diferente; el API/heartbeat actual todavía no recibe ni persiste ese enum, así que no lo inventa ni lo deriva de mantenimiento. Queda pendiente de contrato de estado por sensor desde gateway/firmware.
 
 ## Autenticación
@@ -42,12 +44,12 @@ Las rutas de gateway usan `X-Gateway-Id: <gateway_id>` y `X-Gateway-Key: <secret
 `POST /api/gateway/v1/gateways` (Bearer usuario)
 
 ```json
-{"nombre":"Gateway norte","ubicacion_id":3,"referencia_fisica":"Cuarto de control, pared norte"}
+{"nombre":"Gateway norte","mac_address":"24:6F:28:AA:BB:CC","ubicacion_id":3,"referencia_fisica":"Cuarto de control, pared norte"}
 ```
 
-`ubicacion_id` y `referencia_fisica` son opcionales; una unidad móvil/de banco puede quedar sin ubicación física. Antes de crear el registro, la API exige `GATEWAY_API_BASE_URL` válida (`http` o `https`, sin credenciales, query ni fragmento). `201`: `{ "schema_version": 1, "gateway_id": 12, "api_key": "<secreto de una sola lectura>", "api_base_url":"https://<host-configurado>/api" }`. `503` si falta o no es válida la URL; el registro no se crea y no se genera una clave. No hay URL de localhost/IP por defecto. `400` nombre inválido; `404` ubicación inexistente; `500` error de persistencia. La pantalla web no configura el gateway físico: en el firmware actual, `gateway_id` y la clave se leen de `TECLA_GATEWAY_SQL_ID` y `TECLA_GATEWAY_API_KEY` en `gateway_config.local.h`/configuración compilada; la página local del ESP32 permite modificar Wi-Fi y `api_base_url`, pero no ese ID ni la clave. La clave solo se devuelve en esta respuesta y no puede recuperarse después. Un vínculo web no demuestra que el equipo haya recibido o aplicado la configuración.
+`mac_address`, `ubicacion_id` y `referencia_fisica` son opcionales; la MAC se valida como unicast y solo puede pertenecer a un gateway. Si se omite al registrar, puede añadirse después desde la ficha del gateway. El heartbeat autenticado también puede registrar la MAC la primera vez si el firmware la incluye; rechaza una MAC distinta de la ya guardada. Antes de crear el registro, la API exige `GATEWAY_API_BASE_URL` válida (`http` o `https`, sin credenciales, query ni fragmento). `201`: `{ "schema_version": 1, "gateway_id": 12, "mac_address":"24:6F:28:AA:BB:CC", "api_key": "<secreto de una sola lectura>", "api_base_url":"https://<host-configurado>/api" }`. `503` si falta o no es válida la URL; el registro no se crea y no se genera una clave. No hay URL de localhost/IP por defecto. `400` nombre o MAC inválidos; `404` ubicación inexistente; `409` MAC ya registrada; `500` error de persistencia. La pantalla web no configura el gateway físico: en el firmware actual, `gateway_id` y la clave se leen de `TECLA_GATEWAY_SQL_ID` y `TECLA_GATEWAY_API_KEY` en `gateway_config.local.h`/configuración compilada; la página local del ESP32 permite modificar Wi-Fi y `api_base_url`, pero no ese ID ni la clave. La clave solo se devuelve en esta respuesta y no puede recuperarse después. Un vínculo web no demuestra que el equipo haya recibido o aplicado la configuración.
 
-Administración/listas: `GET /api/gateway/v1/gateways` (Bearer) devuelve inventario sin credenciales e incluye `ubicacion_id`, `ubicacion_nombre` y `referencia_fisica`; `PATCH /api/gateway/v1/gateways/{gateway_id}` actualiza el nombre y la ubicación física. Esa ubicación pertenece al montaje del gateway, no a la zona agronómica de sus nodos. No restringe ni decide las asignaciones radio: un gateway puede cubrir nodos de varias zonas y el vínculo nodo↔gateway sigue siendo explícito. `GET /api/gateway/v1/gateways/{gateway_id}/nodes` devuelve asignaciones vigentes e históricas, hashes `manifest_revision_applied`/`assignment_revision_applied` reportados y `manifest_sync_status` (`UNKNOWN`, `CURRENT`, `OUT_OF_DATE`, `REVOKED`). En la respuesta, `manifest_revision_desired` y `assignment_revision_desired` son hashes actuales del gateway y se comparan con la presencia por nodo. El modelo de autenticación actual usa un bearer global y no incorpora claims de propietario/tenant, por lo que estas rutas aún no aíslan administradores por propietario.
+Administración/listas: `GET /api/gateway/v1/gateways` (Bearer) devuelve inventario sin credenciales e incluye `mac_address`, `ubicacion_id`, `ubicacion_nombre` y `referencia_fisica`; `PATCH /api/gateway/v1/gateways/{gateway_id}` actualiza el nombre, la MAC y la ubicación física. Se puede enviar `mac_address: null` para quitar la MAC registrada. Esa ubicación pertenece al montaje del gateway, no a la zona agronómica de sus nodos. No restringe ni decide las asignaciones radio: un gateway puede cubrir nodos de varias zonas y el vínculo nodo↔gateway sigue siendo explícito. `GET /api/gateway/v1/gateways/{gateway_id}/nodes` devuelve asignaciones vigentes e históricas, hashes `manifest_revision_applied`/`assignment_revision_applied` reportados y `manifest_sync_status` (`UNKNOWN`, `CURRENT`, `OUT_OF_DATE`, `REVOKED`). En la respuesta, `manifest_revision_desired` y `assignment_revision_desired` son hashes actuales del gateway y se comparan con la presencia por nodo. El modelo de autenticación actual usa un bearer global y no incorpora claims de propietario/tenant, por lo que estas rutas aún no aíslan administradores por propietario.
 
 `DELETE /api/gateway/v1/gateways/{gateway_id}` (Bearer usuario) elimina completamente un gateway solo si no tiene asignaciones, observaciones, actividad ni historial vinculado. Responde `200` con `deleted:true`; `404` si no existe, `409` si tiene registros asociados (se conservan), `400` para un ID inválido y `500` ante un fallo interno. La eliminación de nodos (`DELETE /api/dispositivos/{id}`) también se permite solo si no existen lecturas ni otros registros asociados; en caso contrario devuelve `409` y preserva el historial.
 
@@ -156,7 +158,7 @@ Hasta el primer heartbeat nuevo, se acepta `ultima_comunicacion` heredada como c
 }
 ```
 
-En `POST /api/lecturas`, `sample_interval_s` es el nombre canónico opcional para la cadencia reportada; se conserva `intervalo_lectura_segundos` como alias anterior. Si se envía, debe ser un entero JSON de exactamente 30, 600, 1200, 2400 o 3600 segundos. Los 30 s son la cadencia explícita de prueba; no se admiten otros valores cortos ni se redondea. Ambos nombres pueden coexistir solo si los valores coinciden. Otros valores reciben `400`. El manifiesto incluye `sample_interval_s` canónico y `intervalo_lectura_segundos` como campo anterior; si una fila existente tiene una cadencia distinta o nula, `GET /api/gateway/v1/manifest` responde `409` hasta que se corrija explícitamente. `management_poll_interval_seconds` conserva su rango independiente de 60..86400 segundos.
+En `POST /api/lecturas`, `sample_interval_s` es el nombre canónico opcional para la cadencia reportada; se conserva `intervalo_lectura_segundos` como alias anterior. Si se envía, debe ser un entero JSON de 30 a 65 535 segundos. El piso de 30 s aplica a cada nodo por separado; no es un límite compartido entre nodos. Ambos nombres pueden coexistir solo si los valores coinciden. Los valores fuera del rango reciben `400`. El manifiesto incluye `sample_interval_s` canónico y `intervalo_lectura_segundos` como campo anterior; si una fila existente tiene una cadencia fuera del rango, `GET /api/gateway/v1/manifest` responde `409` hasta que se corrija explícitamente. `management_poll_interval_seconds` conserva su rango independiente de 60..86400 segundos. La API valida el intervalo declarado; no mide por sí sola la separación real entre paquetes ni impone un presupuesto agregado de frecuencia por gateway.
 
 Para `SYNCED`, `captured_at` UTC es obligatorio y se conserva; para `UNSYNCED`, `captured_at` queda `NULL`. `sample_uptime_ms` es tiempo monotónico relativo a boot; `created_at` es recepción en backend (`gateway_received_at` se devuelve en la respuesta). Cada lote debe incluir `manifest_revision` y `assignment_revision`, ambas SHA-256 hex de 64 caracteres, ligadas al mapping usado cuando se capturó/encoló la muestra.
 
@@ -176,137 +178,10 @@ Cada item puede ser `accepted`, `duplicate` o `rejected`. Cada item aceptado se 
 
 Un HTTP 2xx confirma commit central solamente. ACK local de gateway debe distinguir `LOCAL_VOLATILE_BUFFERED` de `CENTRAL_COMMITTED`; la caché, retención, overflow y comportamiento al reiniciar son responsabilidad embebida y están pendientes de definir/probar. La capacidad conocida del firmware actual es una cola volátil de ocho tramas, no una página local ni una garantía durable.
 
-### Crear/consultar comando
+### Configuración del intervalo y comandos
 
-`POST /api/gateway/v1/commands` (Bearer usuario)
+El intervalo de lectura se administra manualmente desde la interfaz de la red. Monitorin solo almacena y muestra el intervalo válido que reporta la telemetría, y lo usa para determinar la presencia del nodo.
 
-```json
-{"nodo_id":42,"tipo":"CONFIGURAR_NODO","payload":{
-  "effective_mode":"OPERATIVO","sample_interval_s":600,"management_poll_interval_s":600,
-  "manifest_revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-  "assignment_revision":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-  "slots":[{"slot_code":1,"estado_administrativo":"OPERATIVO","enabled":true}]
-},"idempotency_key":"b77be448-c1f2-4b06-8585-cd5661a6e5cd","timeout_seconds":60}
-```
+`POST /api/gateway/v1/commands` responde `410 Gone` al tipo `CONFIGURAR_NODO` con un mensaje que indica dónde configurar el intervalo. Otros tipos de comando responden `400`; el API no crea órdenes de configuración. Las órdenes `CONFIGURAR_NODO` pendientes de versiones anteriores se marcan `CANCELADO` durante la migración y antes de consultar la cola, por lo que no se devuelven al gateway.
 
-Contrato del `payload` para `CONFIGURAR_NODO` (snapshot completo; no se aceptan omisiones en el contrato): `effective_mode` es uno de `OPERATIVO`, `INACTIVO`, `EN MANTENIMIENTO`; `sample_interval_s` debe ser exactamente 30, 600, 1200, 2400 o 3600 segundos; los 30 s son para la prueba de banco y los demás son las cadencias normales; `management_poll_interval_s` es independiente y admite 60..86400 segundos; ambos `*_revision` son SHA-256 en hex minúscula de 64 caracteres; `slots` es una lista de 0 a 8 elementos con `slot_code` entero 1..254, `estado_administrativo` en los mismos tres estados administrativos permitidos para sensores, y `enabled` booleano. No repetir `slot_code`. No incluir FALLANDO: es un estado derivado de comunicación. El slot identifica una capability física compilada y no un sensor SQL. El backend valida que `sample_interval_s` sea uno de esos cinco valores y lo rechaza sin redondear.
-
-Este snapshot debe coincidir con el manifiesto vigente para el mismo nodo: modo administrativo y cadencia provienen del nodo; estados/slots de sensor provienen de sus asignaciones instaladas. El comando no es una vía alternativa para mutar estado administrativo ni para reasignar sensores. Si difiere de las revisiones o valores del manifiesto, el gateway/nodo debe rechazarlo como configuración obsoleta/inconsistente; para cambios administrativos o de asignación se actualiza el manifiesto y su revisión correspondiente. El ACK de COMMAND_CONFIG nunca sustituye el MANIFEST_ACK ni modifica sus hashes.
-
-**Límite de implementación actual:** el endpoint valida que `payload` sea un objeto JSON plano menor o igual a 8 KB y exige `sample_interval_s` permitido para `CONFIGURAR_NODO`; no valida el resto del esquema anidado ni compara sus campos con el manifiesto. El esquema restante sigue siendo contrato documentado, no enforcement completo del backend.
-
-`202` significa **solo encolado** (`EN_COLA`), no recibido por gateway/nodo. El backend fija gateway/firmware ID, `command_config_revision_expected` (última aplicada conocida; `0` si todavía no hay heartbeat de configuración) y `command_config_revision_target = max(desired, applied) + 1`, persistido como desired en `dispositivo.config_revision`; por eso siempre es mayor que expected, pero puede saltar valores si desired y applied ya divergían. El contador no retrocede ni envuelve uint32; agotarlo da `409`. El cliente usa exactamente el expected de la orden y `APPLIED` debe reportar exactamente target. Solo emitir un `COMMAND_CONFIG` incrementa el contador. Las asignaciones/revocaciones cambian `assignment_revision`; estado administrativo, cadencia y metadatos de sensor cambian `manifest_revision`; no alteran el contador de comandos. TTL es `max(timeout_seconds, management_poll_interval_seconds + COMMAND_DELIVERY_MARGIN_SECONDS)`; el margen configurado debe cubrir como mínimo arranque máximo + ventana de escucha + backoff/poll del gateway + retries de radio + margen de red/reloj. Configuración `COMMAND_DELIVERY_MARGIN_SECONDS` acepta 60–7200 s (predeterminado 180, aún no validado en campo); TTL máximo 86400 s. Si el rendezvous más margen supera el máximo, el API rechaza la orden, no reduce silenciosamente el TTL. `400` formato/rango/TTL; `409` asignación ausente, contador agotado u otro pending por gateway; `500` base de datos. Los aliases `config_revision_expected/target` siguen en respuesta para clientes v1 existentes.
-
-`GET /api/gateway/v1/commands/{command_id}` (Bearer usuario) devuelve el estado durable luego de recargar/pollear:
-
-```json
-{"id":"<uuid>","command_id":"<uuid>","idempotency_key":"<uuid>","nodo_id":42,"gateway_id":12,
- "firmware_node_id":70001,"command_config_revision":2,"command_config_revision_expected":1,"command_config_revision_target":2,"tipo":"CONFIGURAR_NODO",
- "estado":"RECIBIDO_GATEWAY","ack_stage":"NONE","vence_at":"...",
- "gateway_received_at":"...","node_received_at":null,"node_completed_at":null,
- "attempts_gateway":1,"attempts_radio":0,"expired_at":null}
-```
-
-Estados: `EN_COLA` guardado; `RECIBIDO_GATEWAY` autenticado/polled (no terminal); `RECIBIDO_NODO` ACK de aplicación del nodo (no terminal); `APLICADO_NODO` terminal tras aplicar/persistir; `RECHAZADO_NODO` terminal; `SIN_CONFIRMACION` vencido sin resultado (desconocido, nunca inferir falla física). Valores legacy `ENTREGADO`, `CONFIRMADO`, `FALLIDO`, `VENCIDO` se conservan para filas antiguas y lectores anteriores. Cancelación no está expuesta.
-
-### Entregar comando al gateway
-
-`GET /api/gateway/v1/commands/pending?limit=10` (auth gateway) devuelve un **array JSON**, sin envelope, de DTOs de comando pertenecientes a ese gateway y nodos aún asignados. Ejemplo abreviado del objeto:
-
-```json
-[{"id":"7d15fbb7-a6b3-4b1a-b45a-20c92cb3ef01","command_id":"7d15fbb7-a6b3-4b1a-b45a-20c92cb3ef01",
-  "idempotency_key":"b77be448-c1f2-4b06-8585-cd5661a6e5cd","nodo_id":42,"gateway_id":12,"firmware_node_id":70001,
-  "command_config_revision_expected":1,"command_config_revision_target":2,"tipo":"CONFIGURAR_NODO","payload":{"effective_mode":"OPERATIVO"},
-  "estado":"RECIBIDO_GATEWAY","ack_stage":"NONE","vence_at":"2026-11-30T22:00:00.000Z",
-  "gateway_received_at":"2026-11-30T21:51:00.000Z","node_received_at":null,"node_completed_at":null,
-  "expired_at":null,"attempts_gateway":1,"attempts_radio":0,"last_attempt_at":"2026-11-30T21:51:00.000Z",
-  "delivery_lease_id":null,"delivery_lease_expires_at":null,"delivery_lease_consumed_at":null,"delivery_attempts":0}]
-```
-
-Las claves del DTO (además de `id`) son `command_id`, `idempotency_key`, `nodo_id`, `gateway_id`, `firmware_node_id`, `config_revision`, `command_config_revision`, `command_config_revision_expected`, `command_config_revision_target`, aliases `config_revision_expected/target`, `config_revision_legacy`, `tipo`, `payload`, `estado`, `ack_stage`, `vence_at`, `gateway_received_at`, `node_received_at`, `node_completed_at`, `expired_at`, `attempts_gateway`, `attempts_radio`, `last_attempt_at`, `last_boot_id`, `last_seq`, `applied_config_revision`, `command_config_revision_applied`, `applied_config_revision_legacy`, `gateway_unknown_ack_at`, `late_ack_expires_at`, `result_unknown_final`, `delivery_lease_id`, `delivery_lease_expires_at`, `delivery_lease_consumed_at` y `delivery_attempts`; `assignment_active`, TTL/remaining-seconds y campos de correlación opcionales se omiten cuando la consulta no los aporta. El DTO también conserva aliases `config_revision_expected/target` por compatibilidad; los nombres canónicos son `command_config_revision_expected/target`. Los campos de lease nulos aparecen en la respuesta normal de pending. La implementación actual no incluye `ttl_remaining_seconds` en esta respuesta: aunque se calcula en la primera consulta, el re-fetch que forma los DTOs no lo selecciona. El gateway obtiene TTL vigente de `/status` antes de crear cada lease. Solo la primera transición `EN_COLA → RECIBIDO_GATEWAY` incrementa `attempts_gateway` y fija `gateway_received_at`; ese contador registra el primer handoff HTTP/pickup del comando al gateway, no un intento de transmisión ni confirmación de recepción por radio. El GET sí registra esa transición de estado; los re-polls mantienen el comando en pending sin incrementar el contador. `last_attempt_at` representa el poll más reciente. La autorización/intento lógico de despacho se consume en `POST /dispatch`: en ese punto se incrementan `delivery_attempts` y `attempts_radio`. Cuentan autorizaciones de despacho, no acreditan que el paquete físico haya salido o llegado; el lease solo autoriza un intento lógico. El servidor es autoridad de expiración; comandos vencidos se marcan `SIN_CONFIRMACION` y quedan excluidos de pending. Gateway debe re-pollar antes de cada nueva ventana/retransmisión tras reboot y nunca repetir offline una orden con TTL vencido. El nodo dormido no requiere reloj UTC: gateway transmite solo una orden que el último poll central confirmó vigente y aplica TTL monotónico local si puede. Pending vuelve a aparecer hasta estado terminal o expiración; el gateway retransmite con el mismo command/idempotency ID. Si el servidor no es alcanzable, no se puede confirmar que la orden siga vigente; no retransmitir en ese caso.
-
-`GET /api/gateway/v1/commands/{command_id}/status` (auth gateway) revalida una orden retenida después de reboot/retry y devuelve estado/TTL actual. `ttl_remaining_seconds` por sí solo no autoriza una transmisión. Para cada intento lógico, el gateway solicita `POST /api/gateway/v1/commands/{command_id}/lease`, que responde un `delivery_lease_id` UUID con expiración `min(30 s, ttl_remaining_seconds)`. Luego llama `POST /api/gateway/v1/commands/{command_id}/dispatch` con ese lease. HTTP 200 autoriza un solo intento lógico de despacho (`radio_send_budget:1`); el backend consume el lease antes de responder e incluye el mismo ID, `delivery_lease_expires_at` y `lease_seconds_remaining`. Esto no garantiza entrega física exactamente una vez: un lease nuevo puede retransmitir, así que el transporte radio es at-least-once y el nodo debe deduplicar/idempotentemente aplicar por `command_id` y correlacionar el ACK con ese ID. Gateway debe marcar/persistir ese ID como consumido antes de iniciar la transmisión y convertir `lease_seconds_remaining` a deadline monotónica local al recibir la respuesta. No reutilizar la autorización después de fallo, timeout o reboot; si pierde la respuesta de dispatch, debe revalidar y obtener un lease nuevo antes de cualquier envío. Se repite status→lease→dispatch para cada retransmisión. El token no reemplaza el ACK del nodo. `404` identifica comando fuera de ese gateway; `409` lease vencido/consumido o comando terminal/expirado. El backend persiste `delivery_lease_id`, expiración, consumo e intentos.
-
-Ejemplos de lease/dispatch (auth gateway en todos):
-
-```http
-GET /api/gateway/v1/commands/7d15fbb7-a6b3-4b1a-b45a-20c92cb3ef01/status
-```
-
-```json
-{"command_id":"7d15fbb7-a6b3-4b1a-b45a-20c92cb3ef01","estado":"RECIBIDO_GATEWAY","ttl_remaining_seconds":540,"delivery_authorized":null}
-```
-
-```http
-POST /api/gateway/v1/commands/7d15fbb7-a6b3-4b1a-b45a-20c92cb3ef01/lease
-Content-Type: application/json
-
-{}
-```
-
-```json
-{"command_id":"7d15fbb7-a6b3-4b1a-b45a-20c92cb3ef01","delivery_lease_id":"a8710a5c-e6d9-49f7-8d5f-3397e3260064","delivery_authorized":false,"lease_seconds_remaining":30,"ttl_remaining_seconds":540}
-```
-
-```http
-POST /api/gateway/v1/commands/7d15fbb7-a6b3-4b1a-b45a-20c92cb3ef01/dispatch
-Content-Type: application/json
-
-{"delivery_lease_id":"a8710a5c-e6d9-49f7-8d5f-3397e3260064"}
-```
-
-```json
-{"command_id":"7d15fbb7-a6b3-4b1a-b45a-20c92cb3ef01","delivery_lease_id":"a8710a5c-e6d9-49f7-8d5f-3397e3260064","delivery_lease_expires_at":"2026-11-25T12:00:30.000Z","lease_seconds_remaining":29,"delivery_authorized":true,"radio_send_budget":1,"delivery_attempts":1}
-```
-
-Status/lease/dispatch: `200` current status, lease, or consumed one-send authorization; `400` invalid lease envelope; `401` credential; `404` unknown command or wrong gateway; `409` command no longer active, lease expired/consumed, or command expired; `500` persistence/query failure. A lost dispatch response does not authorize reuse: revalidate status and request another lease.
-
-### ACK de aplicación del nodo
-
-`POST /api/gateway/v1/commands/{command_id}/ack` (auth gateway)
-
-```json
-{"firmware_node_id":70001,"command_config_revision_expected":1,
- "stage":"RECEIVED","boot_id":"4d8b49e4-3fc4-423c-912a-58ac68219eaf","seq":22}
-```
-
-`RECEIVED` solo acredita ACK de aplicación del nodo, no callback de radio; deja comando pending en `RECIBIDO_NODO`. Resultado terminal:
-
-```json
-{"firmware_node_id":70001,"command_config_revision_expected":1,"stage":"APPLIED",
- "command_config_revision_applied":2,"boot_id":"4d8b49e4-3fc4-423c-912a-58ac68219eaf","seq":23}
-```
-
-La ruta incluye `command_id`; `command_config_revision_expected` y `command_config_revision_applied` son enteros JSON uint32, no timestamps. `config_revision_expected/applied` se aceptan como aliases legacy solo si no contradicen los campos canónicos. APPLIED/REJECTED y RECEIVED correlacionan `firmware_node_id`, `command_config_revision_expected`, `boot_id` UUID y seq uint32 del flujo `COMMAND_ACK`; estos campos son obligatorios porque existe respuesta de aplicación del nodo. `REJECTED` acepta `message` opcional de hasta 500 caracteres (el backend no acepta `reason_code` separado); gateway v3 debe codificar la razón estable como `wire-v3 reason=<NAME> code=<NN>`. Al aceptar REJECTED, la API responde HTTP 200 con `estado:"RECHAZADO_NODO"` y `ack_stage:"REJECTED"`; es terminal, queda en auditoría y deja de aparecer en `/pending`. Una repetición REJECTED compatible se confirma idempotentemente; un cambio de resultado o correlación incompatible recibe `409`. `APPLIED` incluye `command_config_revision_applied`, que debe coincidir con `command_config_revision_target` de la orden. El cliente debe enviarlo después de persistir/aplicar en NVS. Para `RECEIVED`, el backend persiste dedupe por `(command_id, firmware_node_id, boot_id, seq)`: repetir la tupla responde 200 idempotente incluso después de un ACK posterior, sin cambiar estado/timestamps ni `attempts_radio`; las identidades aceptadas se conservan en `gateway_command_ack_dedupe`. `attempts_radio` cuenta despachos autorizados, no reenvíos HTTP del ACK. ACK repetido del mismo comando/etapa terminal es idempotente; target/revisión distintos reciben `409`. Tras vencimiento, gateway consulta `/status` y POST con `stage:"NO_CONFIRMATION_UNKNOWN"`; `command_id` va en la ruta y `firmware_node_id`/`command_config_revision_expected` siguen siendo obligatorios. Como ningún ACK del nodo pudo recibirse, `boot_id` y `seq` se omiten o se envían explícitamente como `null`; no se inventan valores. El backend prueba elegibilidad usando su `vence_at` y solo confirma UNKNOWN una vez vencido en servidor; responde `estado:"SIN_CONFIRMACION", result_status:"UNKNOWN", ack_stage:"UNKNOWN_CONFIRMED", gateway_queue_terminal:true, remove_reported:true`. Si el gateway tuvo evidencia parcial de un intento/nodo, puede incluir el par boot_id+seq válido; nunca se acepta solo uno de los dos. UNKNOWN es resultado desconocido, nunca éxito/rechazo. La confirmación UNKNOWN permite retirar el comando de la FIFO activa, pero el gateway conserva un tombstone/deadletter para reconciliar ACK tardíos. El tombstone solo puede purgarse cuando el servidor autorice el cierre definitivo: `GET /status` devuelve `result_unknown_final:true` y `remove_reported:true`, o un POST ACK tardío obtiene HTTP `410 Gone` con `late_ack_window_expired:true`, `result_status:"UNKNOWN"` y `remove_reported:true`. HTTP 410 solo se emite después de consultar el estado persistido; la auditoría central permanece. La ventana tardía empieza en `vence_at`; por defecto dura 30 días y `COMMAND_LATE_ACK_WINDOW_SECONDS` permite configurarla entre 86400 y 31536000 segundos. Dentro de la ventana, APPLIED/REJECTED tardíos por el mismo command_id se aceptan idempotentemente si nodo/revisión coinciden y se conserva `expired_at`/`gateway_unknown_ack_at`. Tras la ventana, se conserva `SIN_CONFIRMACION` en auditoría; `GET /status` indica `result_unknown_final:true`, `gateway_queue_terminal:true` y `remove_reported:true`; un APPLIED/REJECTED tardío recibe HTTP `410 Gone` con `late_ack_window_expired:true`, resultado UNKNOWN y autorización para retirar el tombstone local. ACK de desconocido no cancela ni borra el comando. La respuesta HTTP se envía después de que la actualización durable del backend termina. `200` devuelve estado nuevo/idempotente; `400` envelope inválido; `401` credencial; `404` comando fuera del gateway; `409` expiry/revisión/etapa incorrecta o ACK RECEIVED tardío; `410` ACK terminal fuera de ventana. El heartbeat solo ofrece `last_applied_command_id` (un resultado reciente), no sustituye los POST ACK individuales: gateway debe retener/reintentar cada resultado no confirmado con el mismo command_id hasta confirmación central. Esa cola durable de ACKs aún no existe en firmware.
-
-Un ACK terminal `APPLIED` o `REJECTED` puede llegar sin `RECEIVED` intermedio. Se acepta desde `RECIBIDO_NODO` mientras la orden esté vigente, o directamente desde `RECIBIDO_GATEWAY`/`ENTREGADO` solo si ya existe evidencia de dispatch (`delivery_attempts>0`, `attempts_radio>0` o un `delivery_lease_consumed_at`) y la orden sigue dentro del TTL. Para un comando vencido en `SIN_CONFIRMACION`, esa misma evidencia y una `late_ack_expires_at` vigente son obligatorias. En todos los casos se valida `command_id` (ruta), `firmware_node_id`, `command_config_revision_expected`, target exacto para APPLIED, `boot_id` UUID y `seq` uint32. Un GET/poll o lease no consumido no autoriza ACK terminal directo; sin dispatch la respuesta es `409` y no se persiste el ACK. El nodo no necesita sintetizar un ACK RECEIVED ni inventar una secuencia adicional.
-
-La identidad del ACK terminal `(command_id, firmware_node_id, boot_id, seq, stage)` se guarda en `gateway_command_ack_dedupe`; una repetición exacta responde `200` idempotente. Si el comando ya es terminal y llega otro stage, otra secuencia/boot o un resultado/mensaje distinto, se responde `409`. La tabla enumera `RECEIVED`, `APPLIED` y `REJECTED`; esto también conserva la correlación si `last_boot_id/last_seq` luego se actualizan por otros eventos.
-
-ACK de desconocido:
-
-```json
-{"firmware_node_id":70001,"command_config_revision_expected":1,"stage":"NO_CONFIRMATION_UNKNOWN","boot_id":null,"seq":null}
-```
-
-```json
-{"command_id":"7d15fbb7-a6b3-4b1a-b45a-20c92cb3ef01","estado":"SIN_CONFIRMACION","result_status":"UNKNOWN","ack_stage":"UNKNOWN_CONFIRMED","gateway_queue_terminal":true,"remove_reported":true,"expired_at":"2026-11-25T12:11:00.000Z","gateway_unknown_ack_at":"2026-11-25T12:11:05.000Z"}
-```
-
-## ACK, sueño, privacidad y alcance
-
-- El gateway separa recepción de radio, almacenamiento local y commit central. Una muestra de mantenimiento se muestra localmente y no se reenvía; la web central no puede mostrarla.
-- Muestreo y `management_poll_interval_seconds` son relojes distintos. En cada ventana de gestión el nodo/gateway puede recibir config/comandos y enviar heartbeat, aun si el nodo no toma medidas productivas.
-- La ingesta escribe `lecturas.created_at` como recepción del servidor y conserva `captured_at` como tiempo de captura solo si es confiable; no modifica `ultimo_heartbeat_at` ni `ultima_comunicacion`. El endpoint separado `/api/gateway/v1/heartbeat` es la fuente de presencia. Muestras atrasadas no prueban conectividad reciente.
-- `GET /api/lecturas/ultimas?dispositivo_id=...` devuelve la última lectura por nodo + sensor + tipo, con `received_at` y `captured_at`; `sensor_id:null` identifica legado no asociable. `/api/lecturas/promedio` conserva `datos` como alias del promedio global por tipo que usa Inicio, y añade `global.scope` y `por_sensor` (nodo/sensor/tipo). Ambos son consultas derivadas: no se persisten promedios ni se reemplazan las filas crudas. `global.datos` mezcla nodos y sensores del filtro seleccionado, promediando todas las filas individuales por tipo; cada fila tiene el mismo peso, de modo que fuentes con más muestras en la ventana contribuyen más. `por_sensor.datos` permite comparar sin esa mezcla silenciosa. La ventana de 60 minutos usa tiempo de captura con recepción como fallback cuando `captured_at` es NULL. Las rutas administrativas PATCH/DELETE existentes pueden corregir o borrar filas crudas por separado; el cálculo de promedios no lo hace.
-- Un nodo dormido no escucha comandos hasta el próximo rendezvous. UI debe mostrar “esperando próxima ventana” y expiración; HTTP 2xx de creación, poll del gateway y callback ESP-NOW no significan aplicación por el nodo.
-- API schema v1, protocolo radio v3 y esquema NVS son versiones independientes y requieren upgrades compatibles; una actualización no debe borrar identidad, credenciales, manifiesto/configuración ni resultados de comando pendientes. Wire v3 debe partir de compatibilidad con ESP-NOW v1, con presupuesto app-frame de hasta 250 B para pares v1. Una trama mayor de ESP-NOW v2 requiere capability/version negotiation explícita; no asumir ese tamaño para pares v1 ni truncar silenciosamente. Presupuesto real, fragmentación, encoding compacto y ACK aún necesitan especificación/prueba en las versiones ESP-IDF objetivo. Cifrado/autenticación radio CCMP y OTA quedan fuera; no afirmar seguridad radio ni OTA disponible. Actuador virtual/control de iluminación quedan fuera y el nodo no depende de Internet de campo.
-
-## Estado del código y límites de base de datos
-
-- `backend/src/database/migrate.js` es la migración ejecutada por backend. Históricamente crea `sensor(dispositivo_id,tipo_dispositivo_id,estado)` y `lecturas` sin `sensor_id`; la migración nueva suma `nodo_sensor`, `sensor_id NULL`, `captured_at`, uptime, `sensor_measurement_config` por sensor+tipo de dato, y columnas de valor/unidad/JSON de validación para cuarentena; también suma gateway/asignaciones, candidatos de descubrimiento, hashes aplicados nullable en presencia, dedupe y una unicidad global activa de `firmware_node_id` de forma aditiva. Si preflight detecta firmware IDs duplicados activos detiene el cambio con mensaje; no reasigna ni borra historia. No hace backfill de `sensor_id`, hashes aplicados, límites ni calibración, ni borra/mapea `RETIRADO` o `ACTIVO`.
-- `database/basededatos.sql` es una definición independiente que ya modelaba `sensor` físico, `nodo_sensor`, `lecturas.sensor_id NULL`; no equivale a la variante simplificada del migrador. Se amplió para reflejar campos/tablas nuevas; instalar solo este SQL no ejecuta la lógica retrocompatible. Las revisiones textuales antiguas de command/presence se conservan en sus columnas existentes; los campos nuevos `*_u32` son aditivos y no convierten fechas ni pierden historial. Para nodos existentes `dispositivo.config_revision` inicializa a 1; `config_revision_applied_u32` permanece NULL hasta el primer heartbeat numérico. Comandos legacy sin target uint32 quedan con sus valores históricos intactos y se marcan SIN_CONFIRMACION durante la transición, sin despacharse como órdenes v1. `gateway_command` conserva lease/attempts, timestamps y ACK de unknown; late result actualiza estado sin borrar el registro.
-- ACK/estados de comando y heartbeat se almacenan; `gateway_node_presence` conserva último valor (no un log completo de heartbeats). `gateway_command` conserva tiempos/attempts terminales. Para telemetría, la lectura productiva se confirma una vez en transacción y el rechazo guarda metadatos; la caché local/mantenimiento no es visible central.
-- La migración se ejecutó en un contenedor MySQL desechable sin volumen: pasó desde schema vacío, en segunda ejecución y sobre una BD creada desde el SQL independiente. No se ejecutó contra datos de usuario/BD persistente. El contenedor de validación es temporal y se elimina al detenerlo.
-- La cola local actual confirmada en firmware es volátil (hasta ocho tramas); no existe página local ni garantía de persistencia/retención/overflow/reinicio. `LOCAL_VOLATILE_BUFFERED` no es un ACK central ni una garantía durable. Heartbeat fresco, dedupe, mapping retenido por muestra, retransmisión de comandos y contrato v1 aún requieren integración embebida; hoy el nodo activo no transmite este flujo y el gateway conserva validaciones estáticas. API/DB solas no prueban integración radio→backend.
-- La revisión estática embebida reporta que el deadletter/tombstone local de comandos también tiene capacidad fija de ocho entradas; al llenarse aplica fail-safe y bloquea nuevas órdenes. Esto exige monitoreo y política operativa para el prototipo y no permite asumir uso sostenido. El gateway debe purgar cada tombstone solo tras la autorización final `GET /status` (`result_unknown_final:true` y `remove_reported:true`) o el HTTP `410` definitivo descrito arriba; mientras la ventana de ACK tardío esté abierta, conserva el tombstone y reintenta el ACK tardío si aparece. La capacidad y la política no se han validado en uso de campo.
+Las rutas de consulta y ACK se conservan para consultar registros históricos y procesar identificadores antiguos, pero no habilitan la creación ni la entrega de nuevos cambios de intervalo. La telemetría, heartbeat, manifiesto, asignaciones y mapeos siguen funcionando.

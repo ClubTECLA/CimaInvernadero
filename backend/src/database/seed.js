@@ -211,8 +211,8 @@ export async function seed() {
         await connection.query("UPDATE dispositivo SET nombre = ?, tipo_id = NULL WHERE id = ?", [nodo.nombre, actual.id]);
       } else {
         const [result] = await connection.query(
-          "INSERT INTO dispositivo (specs_id, zona_id, tipo_id, estado, proposito_id, nombre) VALUES (NULL, NULL, NULL, 'OPERATIVO', ?, ?)",
-          [propositoId, nodo.nombre],
+          "INSERT INTO dispositivo (specs_id, zona_id, ubicacion_id, tipo_id, estado, proposito_id, nombre) VALUES (NULL, NULL, ?, NULL, 'OPERATIVO', ?, ?)",
+          [ubicacionDemo.id, propositoId, nodo.nombre],
         );
         nodoIds[nodo.nombre] = result.insertId;
       }

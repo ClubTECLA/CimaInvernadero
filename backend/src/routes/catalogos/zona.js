@@ -3,6 +3,7 @@ import { pool } from "../../db.js";
 
 import { verificarToken } from "../../middleware/auth.js";
 import { zonasSeTraslapan } from "../../utils/zonas.js";
+import { compactarNumerosZona, siguienteNumeroZona } from "../../utils/zoneNumbering.js";
 
 const router = Router();
 const camposLimite = [
@@ -43,7 +44,7 @@ function normalizarLimites(body, dimensiones) {
 }
 
 async function buscarTraslape(connection, valores, ubicacionId, idIgnorado = null) {
-  const sql = "SELECT id, zona, largo_inicio, largo_fin, ancho_inicio, ancho_fin, altura_inicio, altura_fin " +
+  const sql = "SELECT id, numero, zona, largo_inicio, largo_fin, ancho_inicio, ancho_fin, altura_inicio, altura_fin " +
     "FROM zona WHERE largo_inicio IS NOT NULL AND largo_fin IS NOT NULL " +
     "AND ancho_inicio IS NOT NULL AND ancho_fin IS NOT NULL " +
     "AND ubicacion_id = ? " + (idIgnorado === null ? "" : "AND id <> ?");
@@ -96,24 +97,42 @@ router.post("/", verificarToken, async (req, res) => {
   const { valores: limites, error } = normalizarLimites(req.body, ubicacion);
   if (error) return res.status(400).json({ error });
 
+  const connection = await pool.getConnection();
   try {
-    const traslapada = await buscarTraslape(pool, limites, ubicacion_id);
+    await connection.beginTransaction();
+    const [[ubicacionBloqueada]] = await connection.query("SELECT id FROM ubicacion WHERE id = ? FOR UPDATE", [ubicacion_id]);
+    if (!ubicacionBloqueada) {
+      await connection.rollback();
+      return res.status(404).json({ error: "Ubicación no encontrada" });
+    }
+    const [numeros] = await connection.query(
+      "SELECT numero FROM zona WHERE ubicacion_id = ? AND numero IS NOT NULL AND LOWER(TRIM(zona)) <> 'sin zona' ORDER BY numero",
+      [ubicacion_id],
+    );
+    const numeroZona = siguienteNumeroZona(numeros.map((row) => row.numero));
+    const traslapada = await buscarTraslape(connection, limites, ubicacion_id);
     if (traslapada) {
+      await connection.rollback();
       return res.status(409).json({
-        error: "Los límites se traslapan con \"" + traslapada.zona + "\". Ajuste los rangos para que las zonas no ocupen el mismo espacio.",
+        error: `Los límites se traslapan con zona ${traslapada.numero ? `${traslapada.numero} · ` : ""}${traslapada.zona}. Ajuste los rangos para que no ocupen el mismo espacio.`,
       });
     }
 
-    const [result] = await pool.query(
+    const [result] = await connection.query(
       `INSERT INTO zona
-       (ubicacion_id, zona, descripcion, image_path, largo_inicio, largo_fin, ancho_inicio, ancho_fin, altura_inicio, altura_fin)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
-      [ubicacion_id, zona, descripcion ?? null, image_path ?? null, ...limites, ubicacion.altura],
+       (ubicacion_id, numero, zona, descripcion, image_path, largo_inicio, largo_fin, ancho_inicio, ancho_fin, altura_inicio, altura_fin)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+      [ubicacion_id, numeroZona, zona, descripcion ?? null, image_path ?? null, ...limites, ubicacion.altura],
     );
-    res.status(201).json({ id: result.insertId, zona });
+    await connection.commit();
+    res.status(201).json({ id: result.insertId, numero: numeroZona, zona });
   } catch (error) {
+    await connection.rollback();
     console.error("Error al crear zona:", error.message);
+    if (error.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "No se pudo asignar el número automático. Intente de nuevo." });
     res.status(500).json({ error: "Error al crear la zona" });
+  } finally {
+    connection.release();
   }
 });
 
@@ -128,7 +147,7 @@ router.patch("/:id", verificarToken, async (req, res) => {
   if (String(zona).trim().toLowerCase() === "sin zona") {
     return res.status(409).json({ error: "'Sin zona' está reservada como opción predeterminada" });
   }
-  const [[zonaActual]] = await pool.query("SELECT zona FROM zona WHERE id = ?", [id]);
+  const [[zonaActual]] = await pool.query("SELECT zona, numero, ubicacion_id FROM zona WHERE id = ?", [id]);
   if (zonaActual && String(zonaActual.zona).trim().toLowerCase() === "sin zona") {
     return res.status(409).json({ error: "La opción predeterminada 'Sin zona' no se puede editar" });
   }
@@ -138,27 +157,36 @@ router.patch("/:id", verificarToken, async (req, res) => {
   if (error) return res.status(400).json({ error });
 
   try {
+    let numeroZona = zonaActual?.numero;
+    if (!Number.isSafeInteger(Number(numeroZona)) || Number(numeroZona) < 1 || Number(zonaActual?.ubicacion_id) !== Number(ubicacion_id)) {
+      const [numeros] = await pool.query(
+        "SELECT numero FROM zona WHERE ubicacion_id = ? AND numero IS NOT NULL AND LOWER(TRIM(zona)) <> 'sin zona' AND id <> ? ORDER BY numero",
+        [ubicacion_id, id],
+      );
+      numeroZona = siguienteNumeroZona(numeros.map((row) => row.numero));
+    }
     const traslapada = await buscarTraslape(pool, limites, ubicacion_id, id);
     if (traslapada) {
       return res.status(409).json({
-        error: "Los límites se traslapan con \"" + traslapada.zona + "\". Ajuste los rangos para que las zonas no ocupen el mismo espacio.",
+        error: `Los límites se traslapan con zona ${traslapada.numero ? `${traslapada.numero} · ` : ""}${traslapada.zona}. Ajuste los rangos para que no ocupen el mismo espacio.`,
       });
     }
 
     const [result] = await pool.query(
       `UPDATE zona
-       SET ubicacion_id = ?, zona = ?, descripcion = ?, image_path = ?,
+       SET ubicacion_id = ?, numero = ?, zona = ?, descripcion = ?, image_path = ?,
            largo_inicio = ?, largo_fin = ?, ancho_inicio = ?,
            ancho_fin = ?, altura_inicio = 0, altura_fin = ?
        WHERE id = ?`,
-      [ubicacion_id, zona, descripcion ?? null, image_path ?? null, ...limites, ubicacion.altura, id],
+      [ubicacion_id, numeroZona, zona, descripcion ?? null, image_path ?? null, ...limites, ubicacion.altura, id],
     );
     if (result.affectedRows === 0) {
       return res.status(404).json({ error: `Zona ${id} no encontrada` });
     }
-    res.json({ id: Number(id), zona });
+    res.json({ id: Number(id), numero: numeroZona, zona });
   } catch (error) {
     console.error("Error al actualizar zona:", error.message);
+    if (error.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "Ese número ya se usa en esta ubicación" });
     res.status(500).json({ error: "Error al actualizar la zona" });
   }
 });
@@ -169,7 +197,13 @@ router.delete("/:id", verificarToken, async (req, res) => {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    const [existente] = await connection.query("SELECT id, zona FROM zona WHERE id = ? FOR UPDATE", [id]);
+    const [[ubicacionZona]] = await connection.query("SELECT ubicacion_id FROM zona WHERE id = ?", [id]);
+    if (!ubicacionZona) {
+      await connection.rollback();
+      return res.status(404).json({ error: `Zona ${id} no encontrada` });
+    }
+    await connection.query("SELECT id FROM ubicacion WHERE id = ? FOR UPDATE", [ubicacionZona.ubicacion_id]);
+    const [existente] = await connection.query("SELECT id, zona, numero, ubicacion_id FROM zona WHERE id = ? FOR UPDATE", [id]);
     if (existente.length === 0) {
       await connection.rollback();
       return res.status(404).json({ error: `Zona ${id} no encontrada` });
@@ -184,6 +218,7 @@ router.delete("/:id", verificarToken, async (req, res) => {
       [id],
     );
     await connection.query("DELETE FROM zona WHERE id = ?", [id]);
+    await compactarNumerosZona(connection, existente[0].ubicacion_id, existente[0].numero);
     await connection.commit();
     res.json({
       message: "Zona eliminada correctamente",

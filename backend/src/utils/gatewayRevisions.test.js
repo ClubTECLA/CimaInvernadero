@@ -14,14 +14,14 @@ test("assignment revision hashes the active node and sensor mapping in manifest 
       if (sql.includes("FROM gateway_node_assignment")) {
         return [[{ nodo_id: 42, firmware_node_id: 70001, mac_address: "24:6F:28:AA:BB:CC" }]];
       }
-      return [[{ sensor_id: 81, sensor_firmware_id: "dht22-1", canal: "gpio4" }]];
+      return [[{ sensor_id: 81, sensor_firmware_id: "dht22-1" }]];
     },
   };
   const snapshot = [{
     nodo_id: 42,
     firmware_node_id: 70001,
     mac_address: "24:6F:28:AA:BB:CC",
-    sensores: [{ sensor_id: 81, sensor_firmware_id: "dht22-1", canal: "gpio4" }],
+    sensores: [{ sensor_id: 81, sensor_firmware_id: "dht22-1" }],
   }];
   const expected = createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
 
@@ -49,7 +49,6 @@ test("manifest revision matches the hash published by GET /v1/manifest", async (
   const sensor = {
     sensor_id: 81,
     sensor_firmware_id: "dht22-1",
-    canal: "gpio4",
     estado_administrativo: "OPERATIVO",
     tipo_dispositivo_id: 9,
   };
@@ -77,7 +76,6 @@ test("manifest revision matches the hash published by GET /v1/manifest", async (
   const manifestSensor = {
     sensor_id: sensor.sensor_id,
     sensor_firmware_id: sensor.sensor_firmware_id,
-    canal: sensor.canal,
     estado_administrativo: sensor.estado_administrativo,
     estado: sensor.estado_administrativo,
     tipo_dato_ids: [measurement.tipo_dato_id],

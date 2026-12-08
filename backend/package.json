@@ -8,7 +8,8 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test": "node --test",
-    "seed": "node -e \"import('./src/database/seed.js').then(m => m.seed()).then(() => process.exit(0)).catch(() => process.exit(1))\""
+    "seed": "node -e \"import('./src/database/seed.js').then(m => m.seed()).then(() => process.exit(0)).catch(() => process.exit(1))\"",
+    "seed:local-scale": "node -e \"import('./src/database/seedLocalScale.js').then(m => m.seedLocalScale()).then(() => process.exit(0)).catch(() => process.exit(1))\""
   },
   "dependencies": {
     "cors": "^2.8.5",

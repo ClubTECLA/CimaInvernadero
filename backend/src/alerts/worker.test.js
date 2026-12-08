@@ -48,6 +48,7 @@ test("limpia los correos de incidencias resueltas aunque SMTP aún no esté conf
   assert.equal(connection.queries.length, 1);
   assert.match(connection.queries[0], /i\.status='RESOLVED'/);
   assert.match(connection.queries[0], /alert_subscription_recipient/);
+  assert.match(connection.queries[0], /r\.enabled=1/);
   assert.equal(sends, 0);
 });
 
@@ -88,5 +89,6 @@ test("excluye de la entrega los correos a destinatarios retirados", async () => 
   assert.equal(sends, 0);
   assert.match(connection.queries[0], /RECIPIENT_REMOVED_BEFORE_DELIVERY/);
   assert.match(connection.queries[1], /JOIN alert_subscription_recipient/);
+  assert.match(connection.queries[1], /r\.enabled=1/);
   assert.match(connection.queries[1], /JOIN alert_subscription_node/);
 });

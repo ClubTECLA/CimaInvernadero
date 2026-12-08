@@ -1,7 +1,6 @@
 import { pool } from "../db.js";
 import { enviarCorreo, correoConfigurado } from "./mailer.js";
 import { ALERT_EVENT_TYPES, evaluateNodeAlerts } from "./rules.js";
-import { parseHeartbeatGraceSeconds } from "../utils/heartbeat.js";
 
 const ALERT_LOCK_NAME = "monitorin_alerts_cycle_v1";
 const MAX_DELIVERY_ATTEMPTS = 8;
@@ -19,9 +18,9 @@ function pollIntervalMs(value) {
   return Number.isFinite(parsed) ? Math.max(15000, Math.min(300000, parsed)) : 60000;
 }
 
-function smtpErrorCode(error) {
-  const code = String(error?.code || "SMTP_ERROR").replace(/[^A-Z0-9_-]/gi, "").slice(0, 40);
-  return code || "SMTP_ERROR";
+function emailErrorCode(error) {
+  const code = String(error?.code || "EMAIL_SEND_ERROR").replace(/[^A-Z0-9_-]/gi, "").slice(0, 40);
+  return code || "EMAIL_SEND_ERROR";
 }
 
 export async function sendPending(connection, {
@@ -36,19 +35,19 @@ export async function sendPending(connection, {
       WHEN i.status='RESOLVED' THEN 'INCIDENT_RESOLVED_BEFORE_DELIVERY'
       WHEN s.enabled=0 THEN 'SUBSCRIPTION_CHANGED_BEFORE_DELIVERY'
       WHEN NOT EXISTS (SELECT 1 FROM alert_subscription_recipient r
-        WHERE r.ubicacion_id=s.ubicacion_id AND r.email=o.recipient_email)
+        WHERE r.ubicacion_id=s.ubicacion_id AND r.email=o.recipient_email AND r.enabled=1)
         THEN 'RECIPIENT_REMOVED_BEFORE_DELIVERY'
       ELSE 'SUBSCRIPTION_CHANGED_BEFORE_DELIVERY' END
     WHERE o.status IN ('PENDING','FAILED') AND (i.status='RESOLVED' OR s.enabled=0
       OR NOT EXISTS (SELECT 1 FROM alert_subscription_recipient r
-        WHERE r.ubicacion_id=s.ubicacion_id AND r.email=o.recipient_email)
+        WHERE r.ubicacion_id=s.ubicacion_id AND r.email=o.recipient_email AND r.enabled=1)
       OR NOT EXISTS (SELECT 1 FROM alert_subscription_node n
         WHERE n.subscription_id=s.id AND n.dispositivo_id=i.dispositivo_id))`);
   if (!correoListo()) return;
   const [pending] = await connection.query(`SELECT o.id, o.incident_id, o.recipient_email, o.attempts
     FROM alert_email_outbox o JOIN alert_incident i ON i.id=o.incident_id
     JOIN alert_subscription s ON s.id=i.subscription_id
-    JOIN alert_subscription_recipient r ON r.ubicacion_id=s.ubicacion_id AND r.email=o.recipient_email
+    JOIN alert_subscription_recipient r ON r.ubicacion_id=s.ubicacion_id AND r.email=o.recipient_email AND r.enabled=1
     JOIN alert_subscription_node n ON n.subscription_id=s.id AND n.dispositivo_id=i.dispositivo_id
     WHERE o.status='PENDING' AND i.status='OPEN' AND s.enabled=1 AND o.next_attempt_at<=NOW()
     ORDER BY o.created_at,o.id LIMIT 20`);
@@ -75,8 +74,8 @@ export async function sendPending(connection, {
       const delay = Math.min(3600, 30 * (2 ** Math.min(attempts - 1, 7)));
       await connection.query(`UPDATE alert_email_outbox SET status=?,attempts=?,
         next_attempt_at=DATE_ADD(NOW(),INTERVAL ? SECOND),last_error=? WHERE id=?`,
-      [state, attempts, delay, smtpErrorCode(error), message.id]);
-      console.error("No se pudo entregar un correo de alerta:", smtpErrorCode(error));
+      [state, attempts, delay, emailErrorCode(error), message.id]);
+      console.error("No se pudo entregar un correo de alerta:", emailErrorCode(error));
     }
   }
 }
@@ -93,12 +92,12 @@ export async function runAlertCycle() {
     await connection.beginTransaction();
     transactionStarted = true;
     const [settingsRows] = await connection.query(`SELECT s.id,s.ubicacion_id,s.event_type,s.enabled,s.battery_threshold,
-        n.dispositivo_id,r.email FROM alert_subscription s
+        n.dispositivo_id,r.email,r.enabled AS recipient_enabled FROM alert_subscription s
       LEFT JOIN alert_subscription_node n ON n.subscription_id=s.id
       LEFT JOIN alert_subscription_recipient r ON r.ubicacion_id=s.ubicacion_id
       ORDER BY s.id,n.dispositivo_id,r.email`);
     const [nodes] = await connection.query(`SELECT d.id,d.nombre,d.estado,d.tipo_alimentacion,d.bateria_porcentaje,
-        d.intervalo_lectura_segundos,d.management_poll_interval_seconds,d.created_at,z.ubicacion_id,
+        d.intervalo_lectura_segundos,d.created_at,COALESCE(d.ubicacion_id,z.ubicacion_id) AS ubicacion_id,
         CASE WHEN contact.last_at IS NULL THEN TIMESTAMPDIFF(SECOND,d.created_at,NOW())
           ELSE TIMESTAMPDIFF(SECOND,CAST(contact.last_at AS DATETIME),NOW()) END AS seconds_since_contact,
         CASE WHEN d.bateria_actualizada_at IS NULL THEN NULL
@@ -122,7 +121,7 @@ export async function runAlertCycle() {
       if (!settings.has(id)) settings.set(id, { ...row, nodeIds: new Set(), recipients: new Set() });
       const setting = settings.get(id);
       if (row.dispositivo_id !== null) setting.nodeIds.add(Number(row.dispositivo_id));
-      if (row.email) setting.recipients.add(String(row.email));
+      if (row.email && Number(row.recipient_enabled)) setting.recipients.add(String(row.email));
     }
     const nodeMap = new Map(nodes.map((node) => [Number(node.id), node]));
     const expectedActive = new Set();
@@ -133,7 +132,6 @@ export async function runAlertCycle() {
         if (!node || Number(node.ubicacion_id) !== Number(setting.ubicacion_id)) continue;
         const match = evaluateNodeAlerts(node, {
           batteryThreshold: setting.battery_threshold,
-          graceSeconds: parseHeartbeatGraceSeconds(process.env.HEARTBEAT_GRACE_SECONDS),
         })
           .find((alert) => alert.event_type === setting.event_type);
         if (!match) continue;
