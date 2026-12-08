@@ -77,13 +77,13 @@
   max-width: 52rem;
   margin: .5rem 0 0;
   color: var(--tasks-muted);
-  font: 400 .98rem/1.55 Arial, sans-serif;
+  font: 400 .98rem/1.55 var(--monitorin-font-ui);
 }
 
 .control-page .control-inline-error,
 .control-page > .control-shell > .alert {
   border-radius: .8rem 1.1rem .85rem 1rem;
-  font-family: Arial, sans-serif;
+  font-family: var(--monitorin-font-ui);
 }
 
 .control-page .actuator-management-list {
@@ -126,7 +126,7 @@
   border: 1px solid var(--tasks-line);
   color: var(--tasks-green);
   background: color-mix(in srgb, var(--tasks-leaf) 12%, var(--tasks-paper));
-  font: 700 .82rem/1 Arial, sans-serif;
+  font: 700 .82rem/1 var(--monitorin-font-ui);
 }
 
 .control-page .actuator-node-group {
@@ -157,7 +157,7 @@
   border-radius: 999px;
   color: var(--tasks-muted);
   background: color-mix(in srgb, var(--tasks-leaf) 9%, var(--tasks-paper));
-  font: 600 .73rem/1.3 Arial, sans-serif;
+  font: 600 .73rem/1.3 var(--monitorin-font-ui);
 }
 
 .control-page .actuator-management-row {
@@ -185,7 +185,7 @@
 .control-page .actuator-management-info {
   gap: .2rem;
   color: var(--tasks-ink);
-  font: 700 .98rem/1.3 Arial, sans-serif;
+  font: 700 .98rem/1.3 var(--monitorin-font-ui);
 }
 
 .control-page .actuator-management-data {
@@ -195,7 +195,7 @@
   border-radius: 999px;
   color: var(--tasks-green);
   background: color-mix(in srgb, var(--tasks-leaf) 11%, var(--tasks-paper));
-  font: 700 .74rem/1.25 Arial, sans-serif;
+  font: 700 .74rem/1.25 var(--monitorin-font-ui);
 }
 
 .control-page .actuator-row-actions {
@@ -203,7 +203,7 @@
 }
 
 .control-page .node-communication-indicator {
-  font: 700 .73rem/1.3 Arial, sans-serif;
+  font: 700 .73rem/1.3 var(--monitorin-font-ui);
 }
 
 .control-page .node-communication-help summary {
@@ -214,7 +214,7 @@
 .control-page .actuator-output-indicator {
   margin: -.1rem 0 0;
   color: var(--tasks-muted);
-  font: 600 .73rem/1.35 Arial, sans-serif;
+  font: 600 .73rem/1.35 var(--monitorin-font-ui);
 }
 
 .control-page .actuator-output-indicator.is-on {
@@ -258,7 +258,7 @@
   border-radius: .65rem .9rem .65rem .85rem;
   color: #674d1e;
   background: #f7edcf;
-  font: .82rem/1.5 Arial, sans-serif;
+  font: .82rem/1.5 var(--monitorin-font-ui);
 }
 
 :root[data-theme="dark"] .control-page .actuator-rule-blocked {
@@ -273,7 +273,7 @@
   background: color-mix(in srgb, var(--tasks-raised) 76%, var(--tasks-paper));
 }
 
-.control-page .actuator-rule-input label { color: var(--tasks-muted); font: 700 .76rem/1.35 Arial, sans-serif; }
+.control-page .actuator-rule-input label { color: var(--tasks-muted); font: 700 .76rem/1.35 var(--monitorin-font-ui); }
 .control-page .actuator-rule-summary { gap: .5rem; }
 .control-page .actuator-rule-summary li {
   align-items: center;
@@ -282,12 +282,12 @@
   border-radius: .65rem .9rem .65rem .85rem;
   color: var(--tasks-muted);
   background: color-mix(in srgb, var(--tasks-raised) 76%, var(--tasks-paper));
-  font: .78rem/1.45 Arial, sans-serif;
+  font: .78rem/1.45 var(--monitorin-font-ui);
 }
 .control-page .actuator-rule-summary strong { color: var(--tasks-green); }
 .control-page .actuator-rule-summary li > small { color: var(--tasks-muted); }
 .control-page .actuator-rule-summary-guidance,
-.control-page .actuator-rule-empty { color: var(--tasks-muted); font: .82rem/1.5 Arial, sans-serif; }
+.control-page .actuator-rule-empty { color: var(--tasks-muted); font: .82rem/1.5 var(--monitorin-font-ui); }
 .control-page .actuator-rule-success { color: var(--tasks-green); }
 
 .control-page .actuator-empty {
@@ -298,7 +298,7 @@
   background:
     radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--tasks-leaf) 12%, transparent), transparent 60%),
     color-mix(in srgb, var(--tasks-raised) 42%, var(--tasks-paper));
-  font-family: Arial, sans-serif;
+  font-family: var(--monitorin-font-ui);
 }
 
 .control-page .actuator-empty svg { color: var(--tasks-green); }
@@ -333,6 +333,42 @@
 }
 
 @media (max-width: 430px) {
+  .control-page .actuator-management-row,
+  .control-page .actuator-rules,
+  .control-page .actuator-rules-heading,
+  .control-page .actuator-rules-heading > div,
+  .control-page .actuator-rule-blocked,
+  .control-page .actuator-rule-blocked > div { min-width: 0; }
+
+  .control-page .actuator-rules { padding: .7rem; }
+  .control-page .actuator-rules-heading { gap: .55rem; }
+  .control-page .actuator-rules-heading small { overflow-wrap: anywhere; }
+  .control-page .actuator-rules-controls {
+    width: 100%;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-direction: column;
+    gap: .4rem;
+  }
+  .control-page .actuator-task-control {
+    width: 100%;
+    min-height: 2.5rem;
+    justify-content: space-between;
+    margin: 0;
+    padding: .4rem .55rem;
+    border-radius: .7rem .9rem .7rem .85rem;
+    white-space: normal;
+  }
+  .control-page .actuator-rules-controls > .btn { align-self: flex-start; }
+  .control-page .actuator-rule-blocked {
+    align-items: flex-start;
+    gap: .45rem;
+    padding: .55rem .6rem;
+    overflow-wrap: anywhere;
+  }
+  .control-page .actuator-rule-blocked > div { flex: 1 1 0; }
+  .control-page .actuator-rule-blocked strong,
+  .control-page .actuator-rule-blocked span { overflow-wrap: anywhere; }
   .control-page .actuator-rule-form,
   .control-page .actuator-rule-form--multiple-sources { grid-template-columns: minmax(0, 1fr); }
   .control-page .actuator-rule-mode { grid-column: auto; }

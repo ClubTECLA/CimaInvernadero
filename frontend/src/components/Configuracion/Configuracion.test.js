@@ -2,10 +2,11 @@ import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 let mockIsAuthenticated = true;
+let mockUbicaciones = [{ id: 1, nombre: "Invernadero", largo: 10, ancho: 6, altura: 3 }];
 jest.mock("../../context/AuthContext", () => ({ useAuth: () => ({ isAuthenticated: mockIsAuthenticated }) }));
 jest.mock("../../context/LocationContext", () => ({
   useLocation: () => ({
-    ubicaciones: [{ id: 1, nombre: "Invernadero", largo: 10, ancho: 6, altura: 3 }],
+    ubicaciones: mockUbicaciones,
     ubicacionId: 1,
     recargarUbicaciones: jest.fn(),
   }),
@@ -48,8 +49,27 @@ async function renderConfiguracion() {
 describe("acciones de catálogos en Configuración", () => {
   beforeEach(() => {
     mockIsAuthenticated = true;
+    mockUbicaciones = [{ id: 1, nombre: "Invernadero", largo: 10, ancho: 6, altura: 3 }];
     fetchJson.mockResolvedValue([]);
     fetchAuth.mockReset();
+  });
+
+  test("muestra una guía clara cuando el sitio todavía no tiene imagen", async () => {
+    await renderConfiguracion();
+
+    expect(screen.getByRole("img", { name: "Aún no hay imagen del sitio Invernadero" })).toBeInTheDocument();
+    expect(screen.getByText("Cuando agregue una fotografía, aparecerá aquí.")).toBeInTheDocument();
+  });
+
+  test("reemplaza la imagen rota por el placeholder del sitio", async () => {
+    mockUbicaciones = [{ id: 1, nombre: "Invernadero", largo: 10, ancho: 6, altura: 3, image_path: "/uploads/site.webp" }];
+    await renderConfiguracion();
+    const image = screen.getByRole("img", { name: "Imagen de Invernadero" });
+
+    fireEvent.error(image);
+
+    expect(screen.getByRole("img", { name: "Aún no hay imagen del sitio Invernadero" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Imagen de Invernadero" })).not.toBeInTheDocument();
   });
 
   afterEach(() => {
@@ -81,6 +101,22 @@ describe("acciones de catálogos en Configuración", () => {
     expect(screen.getByRole("status")).toHaveTextContent("No hay tipos de dato registrados");
     expect(screen.getByRole("status")).toHaveTextContent("Use el botón + para agregar el primero.");
     expect(screen.getByRole("button", { name: "Agregar tipo de dato" })).toBeEnabled();
+  });
+
+  test("conserva etiquetas de columna por registro para la tabla adaptable de dispositivos", async () => {
+    fetchJson.mockImplementation((url) => Promise.resolve(
+      url.includes("tipos-dispositivo")
+        ? [{ id: 7, nombre: "SEN0193", categoria: "SENSOR", tipo_dato_ids: [] }]
+        : [],
+    ));
+    await renderConfiguracion();
+    fireEvent.click(screen.getByRole("button", { name: "Tipos de dispositivo" }));
+
+    const row = screen.getByRole("row", { name: /SEN0193/ });
+    expect(row.querySelector('[data-label="ID"]')).toHaveTextContent("7");
+    expect(row.querySelector('[data-label="Categoría"]')).toHaveTextContent("Sensor");
+    expect(row.querySelector('[data-label="Datos asociados"]')).toHaveTextContent("Sin datos asociados");
+    expect(row.querySelector('[data-label="Acciones"]')).toBeInTheDocument();
   });
 
   test("Gateways aparece solo para la sesión administrativa", async () => {

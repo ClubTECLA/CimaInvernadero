@@ -48,13 +48,18 @@ function leerSesionInicial() {
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(leerSesionInicial);
   const [tokenVerificado, setTokenVerificado] = useState(null);
+  const [isCheckingSession, setIsCheckingSession] = useState(() =>
+    tokenValido(localStorage.getItem(TOKEN_KEY)),
+  );
 
   useEffect(() => {
     if (!token || !tokenValido(token)) {
       setTokenVerificado(null);
+      setIsCheckingSession(false);
       return undefined;
     }
 
+    setIsCheckingSession(true);
     const controller = new AbortController();
     fetch(`${API_URL}/api/auth/verify`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -64,12 +69,16 @@ export function AuthProvider({ children }) {
         if (!respuesta.ok) throw new Error("Sesión inválida");
         return respuesta.json();
       })
-      .then(() => setTokenVerificado(token))
+      .then(() => {
+        setTokenVerificado(token);
+        setIsCheckingSession(false);
+      })
       .catch((error) => {
         if (error.name !== "AbortError") {
           limpiarSesionAlmacenada();
           setToken(null);
           setTokenVerificado(null);
+          setIsCheckingSession(false);
         }
       });
 
@@ -86,6 +95,7 @@ export function AuthProvider({ children }) {
       limpiarSesionAlmacenada();
       setTokenVerificado(null);
       setToken(null);
+      setIsCheckingSession(false);
     }
 
     function programarRevision() {
@@ -121,10 +131,15 @@ export function AuthProvider({ children }) {
       if (event.key === TOKEN_KEY && !event.newValue) {
         setTokenVerificado(null);
         setToken(null);
+        setIsCheckingSession(false);
         return;
       }
       if (event.key === TOKEN_KEY && event.newValue && event.newValue !== token) {
-        if (tokenValido(event.newValue)) setToken(event.newValue);
+        if (tokenValido(event.newValue)) {
+          setTokenVerificado(null);
+          setIsCheckingSession(true);
+          setToken(event.newValue);
+        }
         else cerrarSesion();
         return;
       }
@@ -156,18 +171,20 @@ export function AuthProvider({ children }) {
     }
     localStorage.setItem(TOKEN_KEY, nuevoToken);
     localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
-    setTokenVerificado(nuevoToken);
+    setTokenVerificado(null);
+    setIsCheckingSession(true);
     setToken(nuevoToken);
   }
 
   function logout() {
     limpiarSesionAlmacenada();
     setTokenVerificado(null);
+    setIsCheckingSession(false);
     setToken(null);
   }
 
   return (
-    <AuthContext.Provider value={{ token, isAuthenticated, login, logout }}>
+    <AuthContext.Provider value={{ token, isAuthenticated, isCheckingSession, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

@@ -73,11 +73,11 @@ function capabilitiesText(value) {
 
 function manifestStatusText(value) {
   return ({
-    CURRENT: "Configuración al día (según el gateway)",
-    OUT_OF_DATE: "Configuración pendiente de actualizar",
-    UNKNOWN: "Sin confirmación del gateway",
+    CURRENT: "El nodo reporta las revisiones actuales",
+    OUT_OF_DATE: "El nodo reporta revisiones anteriores",
+    UNKNOWN: "El nodo aún no reporta sus revisiones",
     REVOKED: "Vínculo revocado",
-  })[value] || "Sin confirmación del gateway";
+  })[value] || "El nodo aún no reporta sus revisiones";
 }
 
 export default function GatewayAdmin() {
@@ -94,11 +94,13 @@ export default function GatewayAdmin() {
   const [selectedCandidateKey, setSelectedCandidateKey] = useState("");
   const [sqlNodeId, setSqlNodeId] = useState("");
   const [gatewayName, setGatewayName] = useState("");
+  const [newGatewayMacAddress, setNewGatewayMacAddress] = useState("");
   const [registerOpen, setRegisterOpen] = useState(false);
   const [newGatewayLocationId, setNewGatewayLocationId] = useState("");
   const [newGatewayPhysicalReference, setNewGatewayPhysicalReference] = useState("");
   const [gatewayLocationId, setGatewayLocationId] = useState("");
   const [gatewayPhysicalReference, setGatewayPhysicalReference] = useState("");
+  const [gatewayMacAddress, setGatewayMacAddress] = useState("");
   const [manualSqlNodeId, setManualSqlNodeId] = useState("");
   const [registeredIdentity, setRegisteredIdentity] = useState(null);
   const [identityLoading, setIdentityLoading] = useState(false);
@@ -174,6 +176,7 @@ export default function GatewayAdmin() {
     if (!selectedGateway) return;
     setGatewayLocationId(selectedGateway.ubicacion_id ? String(selectedGateway.ubicacion_id) : "");
     setGatewayPhysicalReference(selectedGateway.referencia_fisica || "");
+    setGatewayMacAddress(selectedGateway.mac_address || "");
   }, [selectedGateway]);
 
   const refreshInventory = useCallback(async (preferredGateway = "") => {
@@ -189,7 +192,6 @@ export default function GatewayAdmin() {
       const nextGateways = gatewayResponse.gateways;
       const nextActiveGateways = nextGateways.filter((item) => Number(item.activo));
       setGateways(nextGateways);
-      setRegisterOpen(!nextGateways.some((item) => Number(item.activo)));
       setNodes(nodeResponse);
       const preferred = preferredGateway === "__select_first__" ? "" : preferredGateway || gatewayIdRef.current;
       const nextSelected = nextGateways.some((item) => String(item.gateway_id) === String(preferred) && Number(item.activo))
@@ -209,7 +211,6 @@ export default function GatewayAdmin() {
       setAssignments([]);
       setCandidates([]);
       setSelectedCandidateKey("");
-      setRegisterOpen(false);
       return "";
     } finally {
       setLoading(false);
@@ -264,13 +265,16 @@ export default function GatewayAdmin() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nombre: gatewayName.trim(),
+          mac_address: newGatewayMacAddress.trim() || null,
           ubicacion_id: newGatewayLocationId ? Number(newGatewayLocationId) : null,
           referencia_fisica: newGatewayPhysicalReference.trim() || null,
         }),
       });
       setOneTimeKey(created);
       setCredentialCopyStatus("");
+      setRegisterOpen(false);
       setGatewayName("");
+      setNewGatewayMacAddress("");
       setNewGatewayLocationId("");
       setNewGatewayPhysicalReference("");
       const selected = await refreshInventory(String(created.gateway_id));
@@ -304,11 +308,12 @@ export default function GatewayAdmin() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nombre: selectedGateway.nombre,
+          mac_address: gatewayMacAddress.trim().toUpperCase(),
           ubicacion_id: gatewayLocationId ? Number(gatewayLocationId) : null,
           referencia_fisica: gatewayPhysicalReference.trim() || null,
         }),
       });
-      setNotice("Ubicación física del gateway actualizada. No cambia las zonas de sus nodos ni sus asignaciones de radio.");
+      setNotice("Datos del gateway actualizados. No cambia las zonas de sus nodos ni sus asignaciones de radio.");
       await refreshInventory(gatewayId);
     } catch (err) {
       setError(err.message || "No fue posible guardar la ubicación del gateway.");
@@ -444,12 +449,55 @@ export default function GatewayAdmin() {
           </button>
         </Modal.Footer>
       </Modal>
+      <Modal
+        show={registerOpen}
+        onHide={() => !busy && setRegisterOpen(false)}
+        centered
+        dialogClassName="gateway-register-dialog"
+        aria-labelledby="gateway-register-title"
+      >
+        <Modal.Header closeButton={!busy}>
+          <Modal.Title id="gateway-register-title">Registrar gateway</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <p className="gateway-register-intro">Registre el equipo una sola vez. La clave se mostrará al terminar y solo podrá copiarse en ese momento.</p>
+          <form id="gateway-register-form" onSubmit={createGateway} className="gateway-inline-form gateway-register-form">
+            <label className="gateway-register-field">
+              <span>Nombre descriptivo</span>
+              <input id="gateway-new-name" value={gatewayName} maxLength={120} onChange={(event) => setGatewayName(event.target.value)} placeholder="Ej. Gateway principal" required autoFocus />
+            </label>
+            <label className="gateway-register-field">
+              <span>Dirección MAC del gateway <small>(opcional)</small></span>
+              <input id="gateway-new-mac" value={newGatewayMacAddress} maxLength={17} onChange={(event) => setNewGatewayMacAddress(event.target.value.toUpperCase())} placeholder="24:6F:28:AB:CD:EF" autoCapitalize="characters" autoComplete="off" />
+            </label>
+            <label className="gateway-register-field">
+              <span>Ubicación física <small>(opcional)</small></span>
+              <select id="gateway-new-location" value={newGatewayLocationId} onChange={(event) => setNewGatewayLocationId(event.target.value)}>
+                <option value="">Sin ubicación física asignada</option>
+                {ubicaciones.map((location) => <option key={location.id} value={location.id}>{location.nombre}</option>)}
+              </select>
+            </label>
+            <label className="gateway-register-field gateway-register-field--reference">
+              <span>Referencia de montaje <small>(opcional)</small></span>
+              <input id="gateway-new-reference" value={newGatewayPhysicalReference} maxLength={255} onChange={(event) => setNewGatewayPhysicalReference(event.target.value)} placeholder="Ej. pared norte, cerca de la entrada" />
+            </label>
+          </form>
+          <p className="gateway-help">La MAC puede registrarse aquí o aprenderse en un heartbeat autenticado; el firmware debe reportarla. La clave aparecerá una sola vez. Téngala lista para entregarla de forma segura a quien instalará el equipo.</p>
+        </Modal.Body>
+        <Modal.Footer>
+          <button type="button" className="gateway-register-cancel" onClick={() => setRegisterOpen(false)} disabled={busy}>Cancelar</button>
+          <button type="submit" form="gateway-register-form" disabled={busy || !gatewayName.trim()}>{busy ? "Registrando…" : "Registrar gateway"}</button>
+        </Modal.Footer>
+      </Modal>
       <header className="gateway-admin-heading">
         <div>
           <h2 id="gateway-admin-title">Gateways</h2>
           <p>Registre los equipos y revise qué nodos se comunican con cada uno.</p>
         </div>
-        {!inventoryUnavailable && <button type="button" className="gateway-refresh" onClick={refreshAll} disabled={loading || busy}>Actualizar</button>}
+        {!inventoryUnavailable && <div className="gateway-admin-actions">
+          <button type="button" className="gateway-register-trigger" onClick={() => { setError(""); setRegisterOpen(true); }} disabled={busy}>Registrar gateway</button>
+          <button type="button" className="gateway-refresh" onClick={refreshAll} disabled={loading || busy}>Actualizar</button>
+        </div>}
       </header>
 
       <details className="gateway-explanation">
@@ -477,29 +525,6 @@ export default function GatewayAdmin() {
           <button type="button" className="gateway-secret-dismiss" onClick={() => { setOneTimeKey(null); setCredentialCopyStatus(""); }}>Ya guardé la clave</button>
         </div>
       </div>}
-
-      {!inventoryUnavailable && <details className="gateway-admin-card gateway-register-card" open={registerOpen} onToggle={(event) => setRegisterOpen(event.currentTarget.open)}>
-        <summary className="gateway-details-summary"><span><strong>Registrar un gateway</strong><small>Solo necesita hacerlo una vez por equipo.</small></span></summary>
-        <form onSubmit={createGateway} className="gateway-inline-form gateway-register-form">
-          <label className="gateway-register-field">
-            <span>Nombre descriptivo</span>
-            <input id="gateway-new-name" value={gatewayName} maxLength={120} onChange={(event) => setGatewayName(event.target.value)} placeholder="Ej. Gateway principal" required />
-          </label>
-          <label className="gateway-register-field">
-            <span>Ubicación física <small>(opcional)</small></span>
-            <select id="gateway-new-location" value={newGatewayLocationId} onChange={(event) => setNewGatewayLocationId(event.target.value)}>
-              <option value="">Sin ubicación física asignada</option>
-              {ubicaciones.map((location) => <option key={location.id} value={location.id}>{location.nombre}</option>)}
-            </select>
-          </label>
-          <label className="gateway-register-field gateway-register-field--reference">
-            <span>Referencia de montaje <small>(opcional)</small></span>
-            <input id="gateway-new-reference" value={newGatewayPhysicalReference} maxLength={255} onChange={(event) => setNewGatewayPhysicalReference(event.target.value)} placeholder="Ej. pared norte, cerca de la entrada" />
-          </label>
-          <button type="submit" disabled={busy || !gatewayName.trim()}>Registrar gateway</button>
-        </form>
-        <p className="gateway-help">La clave aparecerá una sola vez. Téngala lista para entregarla de forma segura a quien instalará el equipo.</p>
-      </details>}
 
       {!inventoryUnavailable && <div className="gateway-management-layout">
         <aside className="gateway-directory" aria-labelledby="gateway-directory-title">
@@ -531,7 +556,11 @@ export default function GatewayAdmin() {
             <header className="gateway-selected-heading">
               <div>
                 <h3>{selectedGateway.nombre}</h3>
-                <p>{selectedGateway.ubicacion_nombre || "Sin ubicación física"}{selectedGateway.referencia_fisica ? ` · ${selectedGateway.referencia_fisica}` : ""}</p>
+                <div className="gateway-selected-context">
+                  <span><small>Ubicación física</small><strong>{selectedGateway.ubicacion_nombre || "Sin ubicación asignada"}</strong></span>
+                  <span><small>MAC del gateway</small><strong>{selectedGateway.mac_address || "Pendiente de registrar"}</strong></span>
+                  {selectedGateway.referencia_fisica && <span><small>Referencia de montaje</small><strong>{selectedGateway.referencia_fisica}</strong></span>}
+                </div>
               </div>
               <span className="gateway-status-pill">Activo</span>
             </header>
@@ -555,7 +584,15 @@ export default function GatewayAdmin() {
                     <div className="gateway-assignment-main">
                       <strong>{item.nombre || `Nodo ${item.nodo_id}`}</strong>
                       <span>{ubicaciones.find((location) => Number(location.id) === Number(nodes.find((node) => Number(node.id) === Number(item.nodo_id))?.ubicacion_id))?.nombre || "Ubicación pendiente"} · {nodes.find((node) => Number(node.id) === Number(item.nodo_id))?.zona || "Sin zona"}</span>
-                      <details className="gateway-technical-details"><summary>Datos de identificación</summary><span>Registro web #{item.nodo_id} · ID de placa {item.firmware_node_id}</span><code>{item.mac_address || "Dirección MAC no disponible"}</code><span>Consulta cada {item.management_poll_interval_seconds || 600} segundos</span></details>
+                      <details className="gateway-technical-details"><summary>Datos de identificación</summary>
+                        <dl className="gateway-technical-grid">
+                          <div><dt>Registro web</dt><dd>#{item.nodo_id}</dd></div>
+                          <div><dt>ID de placa</dt><dd>{item.firmware_node_id || "No reportado"}</dd></div>
+                          <div className="gateway-technical-grid-wide"><dt>MAC de radio</dt><dd><code>{item.mac_address || "Dirección MAC no disponible"}</code></dd></div>
+                          <div><dt>Último intervalo</dt><dd>{item.intervalo_lectura_segundos || "Sin dato"} s</dd></div>
+                          <div><dt>Consulta de gestión</dt><dd>{item.management_poll_interval_seconds || 600} s</dd></div>
+                        </dl>
+                      </details>
                     </div>
                     <div className="gateway-assignment-status"><span className="gateway-status-pill">{Number(item.activo) ? "Vínculo guardado" : "Vínculo revocado"}</span><span>Estado del nodo: {item.estado || "Sin dato"}</span><span>{manifestStatusText(item.manifest_sync_status)}</span></div>
                     {Number(item.activo) && <button type="button" className="gateway-revoke" disabled={busy} onClick={() => setPendingConfirmation({
@@ -644,17 +681,21 @@ export default function GatewayAdmin() {
               <details className="gateway-location-details" open>
                 <summary>Ubicación física del gateway</summary>
                 <form onSubmit={saveGatewayPhysicalLocation} className="gateway-inline-form gateway-physical-location-form">
-                  <label htmlFor="gateway-physical-location">Lugar donde está instalado</label>
+                  <label className="gateway-location-field" htmlFor="gateway-physical-location"><span>Lugar de instalación</span>
                   <select id="gateway-physical-location" value={gatewayLocationId} onChange={(event) => setGatewayLocationId(event.target.value)}>
                     <option value="">Sin ubicación física asignada</option>
                     {ubicaciones.map((location) => <option key={location.id} value={location.id}>{location.nombre}</option>)}
                   </select>
-                  <details className="gateway-optional-reference">
-                    <summary>Agregar referencia de montaje (opcional)</summary>
-                    <input id="gateway-physical-reference" aria-label="Referencia de montaje" value={gatewayPhysicalReference} maxLength={255} onChange={(event) => setGatewayPhysicalReference(event.target.value)} placeholder="Ej. cuarto de control, pared norte" />
-                  </details>
-                  <button type="submit" disabled={busy}>Guardar ubicación</button>
+                  </label>
+                  <label className="gateway-location-field" htmlFor="gateway-physical-reference"><span>Referencia de montaje <small>(opcional)</small></span>
+                    <input id="gateway-physical-reference" value={gatewayPhysicalReference} maxLength={255} onChange={(event) => setGatewayPhysicalReference(event.target.value)} placeholder="Ej. cuarto de control, pared norte" />
+                  </label>
+                  <label className="gateway-location-field" htmlFor="gateway-physical-mac"><span>Dirección MAC del gateway <small>(opcional)</small></span>
+                    <input id="gateway-physical-mac" value={gatewayMacAddress} maxLength={17} onChange={(event) => setGatewayMacAddress(event.target.value.toUpperCase())} placeholder="24:6F:28:AB:CD:EF" autoCapitalize="characters" autoComplete="off" />
+                  </label>
+                  <button type="submit" disabled={busy}>Guardar datos</button>
                 </form>
+                <p className="gateway-help">La MAC puede capturarse aquí o reportarse en el heartbeat autenticado, si el firmware lo implementa. Debe coincidir con la interfaz Wi‑Fi STA del C5.</p>
                 <details className="gateway-technical-details"><summary>Información técnica</summary><span>Identificador del gateway: {gatewayId}</span></details>
               </details>
               <details className="gateway-delete-details">
@@ -705,7 +746,6 @@ function GatewaySensorManager({ gatewayId, nodeId, onSaved }) {
   const [sensorId, setSensorId] = useState("");
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [firmwareSensorId, setFirmwareSensorId] = useState("");
-  const [channel, setChannel] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -735,16 +775,16 @@ function GatewaySensorManager({ gatewayId, nodeId, onSaved }) {
 
   async function assignSensor(event) {
     event.preventDefault();
-    if (!sensorId || !firmwareSensorId.trim() || !channel.trim()) return;
+    if (!sensorId || !firmwareSensorId.trim()) return;
     setSaving(true); setError(""); setNotice("");
     try {
       await gatewayJson(base, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sensor_id: Number(sensorId), sensor_firmware_id: firmwareSensorId.trim(), canal: channel.trim() }),
+        body: JSON.stringify({ sensor_id: Number(sensorId), sensor_firmware_id: firmwareSensorId.trim() }),
       });
       setNotice("Mapeo guardado; queda sujeto a la sincronización del manifiesto del gateway.");
-      setSensorId(""); setConfirmReplace(false); setFirmwareSensorId(""); setChannel("");
+      setSensorId(""); setConfirmReplace(false); setFirmwareSensorId("");
       await refresh();
       onSaved?.();
     } catch (err) { setError(err.message || "No fue posible guardar el mapeo."); }
@@ -753,17 +793,16 @@ function GatewaySensorManager({ gatewayId, nodeId, onSaved }) {
 
   return <div className="gateway-sensor-manager">
     <div className="gateway-sensor-heading"><strong>Sensores del nodo</strong><span>{loading ? "Consultando…" : error ? "No disponible" : `${mappings.length} mapeados`}</span></div>
-    <p className="gateway-help">Esto enlaza la ranura que reporta el nodo con su sensor registrado en la plataforma; no cambia pines ni firmware. ID y canal deben coincidir con el programa, por ejemplo: dht22-1 / gpio4, veml7700-1 / i2c0:0x10 o sen0193-1 / ads1115:a0. Si el cableado no cambió, no ajuste nada.</p>
+    <p className="gateway-help">Vincule el ID lógico que reporta el firmware con el sensor registrado. Los pines y canales físicos se configuran únicamente en el firmware del nodo.</p>
     {loading ? <p className="gateway-help">Consultando sensores…</p> : error ? <div className="gateway-sensor-unavailable" role="status">
       <span>No se pudieron cargar los sensores de este nodo.</span>
       <button type="button" onClick={refresh} disabled={loading || saving}>Reintentar</button>
     </div> : <>
       {notice && <p className="gateway-feedback gateway-feedback-success" role="status">{notice}</p>}
-      {mappings.length > 0 ? <ul className="gateway-sensor-list">{mappings.map((mapping) => <li key={mapping.asignacion_sensor_id}><strong>{mapping.nombre}</strong><span>{mapping.tipo_sensor} · Sensor SQL #{mapping.sensor_id}</span><code>ID firmware {mapping.sensor_firmware_id} · Canal {mapping.canal}</code></li>)}</ul> : <p className="gateway-help">No hay sensores mapeados actualmente.</p>}
+      {mappings.length > 0 ? <ul className="gateway-sensor-list">{mappings.map((mapping) => <li key={mapping.asignacion_sensor_id}><strong>{mapping.nombre}</strong><span>{mapping.tipo_sensor} · Sensor SQL #{mapping.sensor_id}</span><div className="gateway-sensor-firmware"><span className="gateway-sensor-firmware-label">ID lógico del firmware</span><code>{mapping.sensor_firmware_id}</code></div></li>)}</ul> : <p className="gateway-help">No hay sensores mapeados actualmente.</p>}
       {sensors.length ? <form className="gateway-sensor-form" onSubmit={assignSensor}>
         <div className="gateway-sensor-field"><label htmlFor={`gateway-sensor-${gatewayId}-${nodeId}`}>Sensor instalado</label><select id={`gateway-sensor-${gatewayId}-${nodeId}`} value={sensorId} onChange={(event) => { setSensorId(event.target.value); setConfirmReplace(false); }} required><option value="">Seleccione un sensor</option>{sensors.map((sensor) => <option key={sensor.id} value={sensor.id}>#{sensor.id} · {sensor.nombre || sensor.tipo}</option>)}</select></div>
-        <div className="gateway-sensor-field"><label htmlFor={`gateway-sensor-fw-${gatewayId}-${nodeId}`}>Ranura del sensor en el nodo</label><input id={`gateway-sensor-fw-${gatewayId}-${nodeId}`} value={firmwareSensorId} onChange={(event) => setFirmwareSensorId(event.target.value)} maxLength={100} pattern="[A-Za-z0-9._:-]+" placeholder="Ej.: dht22-1" required /></div>
-        <div className="gateway-sensor-field"><label htmlFor={`gateway-sensor-channel-${gatewayId}-${nodeId}`}>Canal configurado en el nodo</label><input id={`gateway-sensor-channel-${gatewayId}-${nodeId}`} value={channel} onChange={(event) => setChannel(event.target.value)} maxLength={100} pattern="[A-Za-z0-9._:-]+" placeholder="Ej.: gpio4" required /></div>
+        <div className="gateway-sensor-field"><label htmlFor={`gateway-sensor-fw-${gatewayId}-${nodeId}`}>ID lógico del sensor en el firmware</label><input id={`gateway-sensor-fw-${gatewayId}-${nodeId}`} value={firmwareSensorId} onChange={(event) => setFirmwareSensorId(event.target.value)} maxLength={100} pattern="[A-Za-z0-9._:-]+" placeholder="Ej.: dht22-1 o sen0193-1" required /></div>
         {existingMapping && <label className="gateway-confirm-check"><input type="checkbox" checked={confirmReplace} onChange={(event) => setConfirmReplace(event.target.checked)} required /> Confirmo que deseo sustituir el mapeo actual.</label>}
         <button type="submit" disabled={saving || Boolean(existingMapping && !confirmReplace)}>{saving ? "Guardando…" : "Guardar mapeo"}</button>
       </form> : <p className="gateway-help">Este nodo no tiene sensores activos para mapear.</p>}

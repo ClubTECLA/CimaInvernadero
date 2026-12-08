@@ -64,7 +64,7 @@
   max-width: 48rem;
   margin: .4rem 0 0;
   color: var(--nodes-muted);
-  font: 400 .98rem/1.5 Arial, sans-serif;
+  font: 400 .98rem/1.5 var(--monitorin-font-ui);
 }
 
 .monitorin-nodes .dispositivos-title .row { row-gap: .8rem; }
@@ -75,7 +75,7 @@
   border-radius: 1rem 1.25rem .95rem 1.15rem;
   background: var(--nodes-green);
   color: #fffdf5;
-  font: 700 .9rem/1.2 Arial, sans-serif;
+  font: 700 .9rem/1.2 var(--monitorin-font-ui);
 }
 .monitorin-nodes .dispositivos-title .add-button:hover { filter: brightness(1.06); }
 
@@ -86,7 +86,7 @@
   border-radius: .7rem 1rem .7rem .95rem;
   background: color-mix(in srgb, var(--nodes-leaf) 12%, var(--nodes-paper));
   color: var(--nodes-ink);
-  font: .86rem/1.5 Arial, sans-serif;
+  font: .86rem/1.5 var(--monitorin-font-ui);
 }
 
 .monitorin-nodes > .dispositivos-page > .node-filters-panel {
@@ -106,12 +106,12 @@
 .monitorin-nodes .node-filter-field > label {
   margin: 0;
   color: var(--nodes-muted);
-  font: 700 .78rem/1.2 Arial, sans-serif;
+  font: 700 .78rem/1.2 var(--monitorin-font-ui);
 }
 .monitorin-nodes .node-filter-field > .location-select-control > label {
   margin: 0;
   color: var(--nodes-muted);
-  font: 700 .78rem/1.2 Arial, sans-serif;
+  font: 700 .78rem/1.2 var(--monitorin-font-ui);
 }
 .monitorin-nodes .node-filter-field .form-select {
   width: 100%;
@@ -121,7 +121,7 @@
   border-radius: .8rem 1rem .8rem 1rem;
   background-color: var(--nodes-paper);
   color: var(--ui-text);
-  font: 400 .92rem/1.3 Arial, sans-serif;
+  font: 400 .92rem/1.3 var(--monitorin-font-ui);
 }
 
 .monitorin-nodes .nodes-user-layout {
@@ -154,9 +154,9 @@
   display: inline-block;
   margin-top: .2rem;
   color: var(--nodes-muted);
-  font: .8rem/1.3 Arial, sans-serif;
+  font: .8rem/1.3 var(--monitorin-font-ui);
 }
-.monitorin-nodes .node-list-pagination { color: var(--nodes-muted); font: .78rem/1 Arial, sans-serif; }
+.monitorin-nodes .node-list-pagination { color: var(--nodes-muted); font: .78rem/1 var(--monitorin-font-ui); }
 .monitorin-nodes .node-carousel-button {
   width: 1.9rem;
   height: 1.9rem;
@@ -206,14 +206,14 @@
   grid-column: 2;
   align-self: end;
   color: var(--nodes-ink);
-  font: 700 .92rem/1.25 Arial, sans-serif;
+  font: 700 .92rem/1.25 var(--monitorin-font-ui);
 }
 .monitorin-nodes .node-list-track .estado-badge {
   grid-column: 2;
   align-self: start;
   justify-self: start;
   margin: 0;
-  font: 700 .7rem/1.2 Arial, sans-serif;
+  font: 700 .7rem/1.2 var(--monitorin-font-ui);
 }
 .monitorin-nodes .node-list-track .node-card-battery,
 .monitorin-nodes .node-list-track .node-card-direct-power { grid-column: 3; grid-row: 1 / span 2; align-self: center; justify-self: end; }
@@ -252,7 +252,7 @@
   color: var(--nodes-ink);
   display: grid;
   place-items: center;
-  font: 750 .68rem/1 Arial, sans-serif;
+  font: 750 .68rem/1 var(--monitorin-font-ui);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -274,7 +274,7 @@
   border-radius: 999px 999px 999px .65rem;
   background: color-mix(in srgb, var(--nodes-leaf) 18%, var(--nodes-paper));
   color: var(--nodes-green);
-  font: 700 .67rem/1 Arial, sans-serif;
+  font: 700 .67rem/1 var(--monitorin-font-ui);
   white-space: nowrap;
 }
 .monitorin-nodes .node-card-direct-power-icon { position: relative; display: inline-grid; width: 1rem; height: 1rem; flex: 0 0 auto; place-items: center; }
@@ -298,15 +298,15 @@
 .monitorin-nodes .node-detail-photo .fallback-image,
 .monitorin-nodes .node-detail-photo .dispositivo-img { background: transparent; }
 .monitorin-nodes .node-detail-title { gap: .25rem; }
-.monitorin-nodes .node-detail-title .estado-badge { margin: 0; font: 700 .75rem/1.25 Arial, sans-serif; }
+.monitorin-nodes .node-detail-title .estado-badge { margin: 0; font: 700 .75rem/1.25 var(--monitorin-font-ui); }
 .monitorin-nodes .actual-display-info h2 {
   margin: 0;
   color: var(--nodes-ink);
   font: 700 clamp(1.55rem, 2.35vw, 2rem)/1.12 Georgia, "Times New Roman", serif;
   letter-spacing: -.025em;
 }
-.monitorin-nodes .actual-display-info h6 { margin: .05rem 0 0; color: var(--nodes-muted); font: 400 .88rem/1.35 Arial, sans-serif; }
-.monitorin-nodes .node-detail-title .admin-record-id { color: var(--nodes-muted); font: .76rem/1.3 Arial, sans-serif; }
+.monitorin-nodes .actual-display-info h6 { margin: .05rem 0 0; color: var(--nodes-muted); font: 400 .88rem/1.35 var(--monitorin-font-ui); }
+.monitorin-nodes .node-detail-title .admin-record-id { color: var(--nodes-muted); font: .76rem/1.3 var(--monitorin-font-ui); }
 .monitorin-nodes .actual-display-config-buttons { gap: .45rem; }
 .monitorin-nodes .actual-display-config-buttons .dispositivo-button {
   min-height: 2.35rem;
@@ -316,7 +316,7 @@
   border-radius: .7rem 1rem .7rem .9rem;
   background: color-mix(in srgb, var(--nodes-paper-raised) 72%, var(--nodes-paper));
   color: var(--nodes-green);
-  font: 700 .8rem/1.2 Arial, sans-serif;
+  font: 700 .8rem/1.2 var(--monitorin-font-ui);
 }
 .monitorin-nodes .actual-display-config-buttons .eliminar-button {
   border-color: color-mix(in srgb, var(--ui-danger) 43%, var(--ui-border));
@@ -327,7 +327,7 @@
   gap: .4rem 1.15rem;
   padding-bottom: .2rem;
   color: var(--nodes-ink);
-  font: .87rem/1.45 Arial, sans-serif;
+  font: .87rem/1.45 var(--monitorin-font-ui);
 }
 .monitorin-nodes .node-detail-location strong { color: var(--nodes-green); }
 .monitorin-nodes .node-detail-location .dispositivo-ubicacion-detalle { color: var(--nodes-muted); }
@@ -342,7 +342,7 @@
   padding: .5rem .1rem;
   border-bottom-color: var(--nodes-line);
   color: var(--nodes-muted);
-  font: .83rem/1.4 Arial, sans-serif;
+  font: .83rem/1.4 var(--monitorin-font-ui);
 }
 .monitorin-nodes .nodo-telemetria strong { color: var(--nodes-ink); font-size: .79rem; }
 
@@ -353,12 +353,12 @@
   color: var(--nodes-ink);
   font: 700 1.2rem/1.25 Georgia, "Times New Roman", serif;
 }
-.monitorin-nodes .node-readings-heading p { color: var(--nodes-muted); font: .79rem/1.4 Arial, sans-serif; }
+.monitorin-nodes .node-readings-heading p { color: var(--nodes-muted); font: .79rem/1.4 var(--monitorin-font-ui); }
 .monitorin-nodes .node-readings-count {
   border-color: color-mix(in srgb, var(--nodes-green) 25%, var(--ui-border));
   background: color-mix(in srgb, var(--nodes-leaf) 12%, var(--nodes-paper));
   color: var(--nodes-green);
-  font: 700 .75rem/1 Arial, sans-serif;
+  font: 700 .75rem/1 var(--monitorin-font-ui);
 }
 .monitorin-nodes .node-readings-list { gap: .55rem; }
 .monitorin-nodes .node-reading-row {
@@ -374,19 +374,19 @@
   background: color-mix(in srgb, var(--nodes-leaf) 14%, var(--nodes-paper));
   color: var(--nodes-green);
 }
-.monitorin-nodes .node-reading-copy strong { color: var(--nodes-ink); font: 700 .88rem/1.3 Arial, sans-serif; }
-.monitorin-nodes .node-reading-copy span:not(.node-reading-icon) { color: var(--nodes-muted); font: .76rem/1.35 Arial, sans-serif; }
+.monitorin-nodes .node-reading-copy strong { color: var(--nodes-ink); font: 700 .88rem/1.3 var(--monitorin-font-ui); }
+.monitorin-nodes .node-reading-copy span:not(.node-reading-icon) { color: var(--nodes-muted); font: .76rem/1.35 var(--monitorin-font-ui); }
 .monitorin-nodes .node-reading-measure { align-items: center; }
-.monitorin-nodes .node-reading-measure b { color: var(--nodes-ink); font: 700 1.08rem/1.25 Arial, sans-serif; }
+.monitorin-nodes .node-reading-measure b { color: var(--nodes-ink); font: 700 1.08rem/1.25 var(--monitorin-font-ui); }
 .monitorin-nodes .node-reading-measure b small { color: var(--nodes-muted); font-size: .76rem; }
-.monitorin-nodes .node-reading-measure time { color: var(--nodes-muted); font: .72rem/1.3 Arial, sans-serif; }
+.monitorin-nodes .node-reading-measure time { color: var(--nodes-muted); font: .72rem/1.3 var(--monitorin-font-ui); }
 .monitorin-nodes .node-detail-status,
 .monitorin-nodes .node-detail-partial-note {
   padding: .7rem .8rem;
   border: 1px dashed color-mix(in srgb, var(--nodes-green) 30%, var(--ui-border));
   border-radius: .75rem 1rem .7rem .95rem;
   color: var(--nodes-muted);
-  font: .83rem/1.45 Arial, sans-serif;
+  font: .83rem/1.45 var(--monitorin-font-ui);
 }
 .monitorin-nodes .node-actuators-list { gap: .5rem; }
 .monitorin-nodes .node-actuator-row {
@@ -394,7 +394,7 @@
   border-color: color-mix(in srgb, var(--nodes-green) 18%, var(--ui-border));
   border-radius: .75rem 1rem .7rem .95rem;
   background: color-mix(in srgb, var(--nodes-leaf) 10%, var(--nodes-paper));
-  font-family: Arial, sans-serif;
+  font-family: var(--monitorin-font-ui);
 }
 .monitorin-nodes .node-actuator-row > span { color: var(--nodes-ink); font-size: .83rem; }
 .monitorin-nodes .node-actuator-row svg { color: var(--nodes-green); }

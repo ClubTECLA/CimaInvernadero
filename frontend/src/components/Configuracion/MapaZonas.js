@@ -68,9 +68,9 @@ function MapaZonas({ zonas, seleccionadaId, onSeleccionar, imagenPlano, dimensio
                 style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}
                 onClick={() => onSeleccionar(zona.id)}
                 aria-pressed={seleccionada}
-                aria-label={`${zona.zona}: largo ${x0} a ${x1} metros, ancho ${y0} a ${y1} metros`}
+                aria-label={`Zona ${zona.numero || index + 1}, ${zona.zona}: largo ${x0} a ${x1} metros, ancho ${y0} a ${y1} metros`}
               >
-                <span>{zona.zona}</span>
+                <span className="zone-map-number" aria-hidden="true">{zona.numero || index + 1}</span>
               </button>
             );
           })}

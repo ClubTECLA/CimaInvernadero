@@ -9,7 +9,8 @@ import { useLocation } from "../../context/LocationContext";
 import { API_URL, fetchJson, getAssetUrl } from "../../utils/api";
 
 import { AiFillEdit, AiFillDelete } from "react-icons/ai";
-import { FiDatabase } from "react-icons/fi";
+import { FiDatabase, FiHelpCircle } from "react-icons/fi";
+import { iconoTipoDato } from "../../utils/tipoDatoIconos";
 
 import ZonasForm from "./ZonasForm";
 import UbicacionesForm from "./UbicacionesForm";
@@ -22,11 +23,37 @@ import GatewayAdmin from "./GatewayAdmin";
 import AlertSubscriptions from "./AlertSubscriptions";
 import { obtenerPaginaZonas, paginasDeZonas, ZONAS_POR_PAGINA } from "./zonePagination";
 import { DEMO_HOME } from "../../demo/monitorinHomeFixture";
+import { etiquetaZona } from "../../utils/zonas";
 
 const DISPOSITIVOS_POR_PAGINA = 8;
 
 function normalizarTextoFiltro(valor) {
   return String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
+}
+
+function ImagenUbicacion({ ubicacion }) {
+  const imagen = ubicacion?.image_path ? getAssetUrl(ubicacion.image_path) : null;
+  const [imagenFallida, setImagenFallida] = useState(null);
+  const mostrarPlaceholder = !imagen || imagenFallida === imagen;
+
+  if (mostrarPlaceholder) {
+    return (
+      <div className="catalogos-location-image catalogos-location-image-placeholder" role="img" aria-label={`Aún no hay imagen del sitio ${ubicacion.nombre}`}>
+        <FiHelpCircle aria-hidden="true" />
+        <strong>Aún no hay imagen del sitio</strong>
+        <span>Cuando agregue una fotografía, aparecerá aquí.</span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      className="catalogos-location-image"
+      src={imagen}
+      alt={`Imagen de ${ubicacion.nombre}`}
+      onError={() => setImagenFallida(imagen)}
+    />
+  );
 }
 
 function Configuracion() {
@@ -245,7 +272,7 @@ function Configuracion() {
           <Col className="catalogos-display">
             {seccionConfiguracion === "ubicaciones" && <>
             <Container className="single-display card-component" id="ubicaciones">
-              <div className="single-display-title"><h2>Ubicaciones</h2>{isAuthenticated && <button type="button" className="single-display-add location-add-action" onClick={() => { setEditarUbicacion(null); setMostrarUbicacion(true); }}><span aria-hidden="true">+</span>Agregar ubicación</button>}</div>
+              <div className="single-display-title"><h2>Ubicaciones</h2>{isAuthenticated && <button type="button" className="single-display-add" aria-label="Agregar ubicación" title="Agregar ubicación" onClick={() => { setEditarUbicacion(null); setMostrarUbicacion(true); }}><span aria-hidden="true">+</span></button>}</div>
               <div className="catalogos-location-toolbar">
                 <LocationSelect
                   id="configuracion-ubicacion"
@@ -255,7 +282,7 @@ function Configuracion() {
                 />
                 {ubicacionSeleccionada && isAuthenticated && <div className="single-display-buttons"><button className="single-display-edit location-edit-action" aria-label={`Editar ${ubicacionSeleccionada.nombre}`} onClick={() => { setEditarUbicacion(ubicacionSeleccionada); setMostrarUbicacion(true); }}><AiFillEdit /><span>Editar</span></button>{!DEMO_HOME && <button className="single-display-delete" aria-label={`Eliminar ${ubicacionSeleccionada.nombre}`} onClick={() => handleEliminar(ubicacionSeleccionada.id, ubicacionSeleccionada.nombre, "ubicaciones")}><AiFillDelete /></button>}</div>}
               </div>
-              {ubicacionSeleccionada && <div className="catalogos-location-content"><div className="catalogos-location-details"><span className="catalogos-location-id">ID {ubicacionSeleccionada.id}</span><p className="catalogos-location-description">{ubicacionSeleccionada.descripcion || "Sin descripción"}</p><div className="catalogos-location-measures"><span><strong>Largo</strong>{Number(ubicacionSeleccionada.largo).toFixed(2)} m</span><span><strong>Ancho</strong>{Number(ubicacionSeleccionada.ancho).toFixed(2)} m</span><span><strong>Altura</strong>{Number(ubicacionSeleccionada.altura).toFixed(2)} m</span></div></div><div className="catalogos-location-image-wrap">{ubicacionSeleccionada.image_path ? <img className="catalogos-location-image" src={getAssetUrl(ubicacionSeleccionada.image_path)} alt={`Imagen de ${ubicacionSeleccionada.nombre}`} /> : <div className="catalogos-location-image catalogos-location-image-placeholder" role="img" aria-label={`Sin imagen de ${ubicacionSeleccionada.nombre}`}><span>Sin imagen registrada</span></div>}{!ubicacionSeleccionada.image_path && <small>Agregue una imagen desde editar ubicación.</small>}</div></div>}
+              {ubicacionSeleccionada && <div className="catalogos-location-content"><div className="catalogos-location-details"><span className="catalogos-location-id">ID {ubicacionSeleccionada.id}</span><p className="catalogos-location-description">{ubicacionSeleccionada.descripcion || "Sin descripción"}</p><div className="catalogos-location-measures"><span><strong>Largo</strong>{Number(ubicacionSeleccionada.largo).toFixed(2)} m</span><span><strong>Ancho</strong>{Number(ubicacionSeleccionada.ancho).toFixed(2)} m</span><span><strong>Altura</strong>{Number(ubicacionSeleccionada.altura).toFixed(2)} m</span></div></div><div className="catalogos-location-image-wrap"><ImagenUbicacion ubicacion={ubicacionSeleccionada} /></div></div>}
             </Container>
             <Container className="single-display card-component" id="zonas">
               <div className="single-display-title">
@@ -298,7 +325,7 @@ function Configuracion() {
                           <div key={z.id} className={`zone-list-row${tieneLimites ? ` zone-list-color-${mapIndex % 5}` : ""}${seleccionada ? " selected" : ""}`}>
                             <button type="button" className="zone-list-select" onClick={() => tieneLimites && alternarZona(z.id)} disabled={!tieneLimites} aria-pressed={seleccionada}>
                               <span className={`zone-list-swatch${tieneLimites ? ` zone-color-${mapIndex % 5}` : " unbounded"}`} />
-                              <span className="zone-list-copy"><strong>{z.zona}</strong>
+                              <span className="zone-list-copy"><strong>{etiquetaZona(z, mapIndex + 1)}</strong>
                                 {tieneLimites ? <small>{Number(z.largo_inicio).toFixed(2)}–{Number(z.largo_fin).toFixed(2)} × {Number(z.ancho_inicio).toFixed(2)}–{Number(z.ancho_fin).toFixed(2)} m</small> : <small>Sin límites configurados</small>}
                               </span>
                             </button>
@@ -386,19 +413,19 @@ function Configuracion() {
                           : [];
                         return (
                           <tr key={t.id}>
-                            {isAuthenticated && <td><span className="admin-record-id">{t.id}</span></td>}
+                            {isAuthenticated && <td className="catalogo-device-id-cell" data-label="ID"><span className="admin-record-id">{t.id}</span></td>}
                             <th scope="row" className="catalogo-device-name">{t.nombre}</th>
-                            <td>
+                            <td className="catalogo-device-category-cell" data-label="Categoría">
                               <span className={`catalogo-category catalogo-category-${String(categoria).toLowerCase()}`}>
                                 {categoria === "ACTUADOR" ? "Actuador" : "Sensor"}
                               </span>
                             </td>
-                            <td className="catalogo-device-data">
+                            <td className="catalogo-device-data catalogo-device-data-cell" data-label="Datos asociados">
                               {categoria === "SENSOR"
                                 ? datosAsociados.length ? datosAsociados.join(" · ") : "Sin datos asociados"
                                 : "—"}
                             </td>
-                            {isAuthenticated && <td>
+                            {isAuthenticated && <td className="catalogo-device-actions-cell" data-label="Acciones">
                               <div className="single-display-buttons catalogo-device-actions">
                                 <button className="single-display-edit" aria-label={`Editar ${t.nombre}`} onClick={() => { setMostrarTipo(true); setEditarTipo(t); }}>
                                   <AiFillEdit />
@@ -449,43 +476,45 @@ function Configuracion() {
                     <p>{isAuthenticated ? "Use el botón + para agregar el primero." : "Cuando se registren, aparecerán aquí."}</p>
                   </div>
                 </div>}
-                {dato.map((d) => (
-                  <div key={d.id} className="single-display-config catalogo-dato-row">
-                    <div className="single-display-info catalogo-dato-info">
-                      <span className="catalogo-dato-name" title={d.nombre} aria-label={d.nombre}>{d.nombre}</span>
-                      <span className="catalogo-dato-meta">
-                        {isAuthenticated && <small className="admin-record-id">ID {d.id}</small>}
-                        <span className="catalogo-dato-unidad">{d.unidad || "Sin unidad"}</span>
-                      </span>
-                    </div>
-                    <div className="single-display-buttons">
-                      {isAuthenticated && (
-                        <button
-                          className="single-display-edit"
-                          aria-label={`Editar ${d.nombre}`}
-                          onClick={() => {
-                            setMostrarUnidad(true);
-                            setEditarUnidad(d);
-                          }}
-                        >
-                          <AiFillEdit />
-                        </button>
-                      )}
+                {dato.map((d) => {
+                  const Icono = iconoTipoDato(d.icono, d.nombre);
+                  return (
+                    <div key={d.id} className="single-display-config catalogo-dato-row">
+                      <span className="catalogo-dato-icon" aria-hidden="true"><Icono /></span>
+                      <div className="single-display-info catalogo-dato-info">
+                        <span className="catalogo-dato-name" title={d.nombre} aria-label={d.nombre}>{d.nombre}</span>
+                        <span className="catalogo-dato-meta">
+                          {isAuthenticated && <small className="admin-record-id">ID {d.id}</small>}
+                          <span className="catalogo-dato-unidad">{d.unidad || "Sin unidad"}</span>
+                        </span>
+                      </div>
+                      <div className="single-display-buttons">
+                        {isAuthenticated && (
+                          <button
+                            className="single-display-edit"
+                            aria-label={`Editar ${d.nombre}`}
+                            onClick={() => {
+                              setMostrarUnidad(true);
+                              setEditarUnidad(d);
+                            }}
+                          >
+                            <AiFillEdit />
+                          </button>
+                        )}
 
-                      {isAuthenticated && (
-                        <button
-                          className="single-display-delete"
-                          aria-label={`Eliminar ${d.nombre}`}
-                          onClick={() =>
-                            handleEliminar(d.id, d.nombre, "tipos-dato")
-                          }
-                        >
-                          <AiFillDelete />
-                        </button>
-                      )}
+                        {isAuthenticated && (
+                          <button
+                            className="single-display-delete"
+                            aria-label={`Eliminar ${d.nombre}`}
+                            onClick={() => handleEliminar(d.id, d.nombre, "tipos-dato")}
+                          >
+                            <AiFillDelete />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </Container>
             </>}

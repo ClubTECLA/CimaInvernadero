@@ -36,6 +36,23 @@ body {
   flex: 1;
 }
 
+.app-route-main { flex: 1; }
+
+.skip-to-content {
+  position: fixed;
+  z-index: 2000;
+  inset: 0 auto auto 1rem;
+  padding: 0.65rem 1rem;
+  transform: translateY(-150%);
+  border-radius: 0 0 0.5rem 0.5rem;
+  background: var(--verde-secundario);
+  color: #fff;
+}
+
+.skip-to-content:focus {
+  transform: translateY(0);
+}
+
 .card-component {
   background-color: var(--blanco);
   border-radius: 1rem;

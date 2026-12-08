@@ -226,7 +226,7 @@
   color: var(--home-green);
 }
 .monitorin-home--integrated .monitorin-home__site-size-heading svg { flex: 0 0 auto; width: 1rem; height: 1rem; }
-.monitorin-home--integrated .monitorin-home__site-size-heading strong { color: var(--home-muted); font: 700 .76rem/1.3 Arial, sans-serif; }
+.monitorin-home--integrated .monitorin-home__site-size-heading strong { color: var(--home-muted); font: 700 .76rem/1.3 var(--monitorin-font-ui); }
 .monitorin-home--integrated .monitorin-home__site-dimensions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -240,9 +240,9 @@
   border-radius: .65rem .85rem .65rem .8rem;
   background: color-mix(in srgb, var(--ui-surface) 76%, var(--home-leaf) 14%);
 }
-.monitorin-home--integrated .monitorin-home__site-dimension > span { color: var(--home-muted); font: 600 .7rem/1.25 Arial, sans-serif; }
+.monitorin-home--integrated .monitorin-home__site-dimension > span { color: var(--home-muted); font: 600 .7rem/1.25 var(--monitorin-font-ui); }
 .monitorin-home--integrated .monitorin-home__site-dimension b { color: var(--home-ink); font: 700 .95rem/1.3 Georgia, "Times New Roman", serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.monitorin-home--integrated .monitorin-home__site-dimension small { color: var(--home-muted); font: 600 .72rem/1 Arial, sans-serif; }
+.monitorin-home--integrated .monitorin-home__site-dimension small { color: var(--home-muted); font: 600 .72rem/1 var(--monitorin-font-ui); }
 .monitorin-home--integrated .monitorin-home__site-dimensions-empty { margin: 0; color: var(--home-muted); font-size: .82rem; }
 .monitorin-home--integrated .home-location-reference {
   min-height: 0;
@@ -547,6 +547,24 @@
 .monitorin-home--integrated .monitorin-home__main-grid--empty .home-node-details-empty h2 {
   margin: 0;
   font-size: clamp(1.2rem, 1.7vw, 1.55rem);
+}
+
+@media (max-width: 359px) {
+  .monitorin-home--integrated .home-plan-heading .home-location-selector {
+    width: calc(100vw - 5.5rem);
+    max-width: calc(100vw - 5.5rem);
+    min-width: 0;
+    flex-basis: auto;
+  }
+  .monitorin-home--integrated .home-plan-heading .home-location-select-row,
+  .monitorin-home--integrated .home-plan-heading .home-location-select-row .location-select-control,
+  .monitorin-home--integrated .home-plan-heading .home-location-select-row .location-select-input,
+  .monitorin-home--integrated .home-plan-heading .home-location-select-row .location-select-input > select {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 .monitorin-home--integrated .monitorin-home__main-grid--empty .home-node-details-empty p {
   max-width: 28rem;

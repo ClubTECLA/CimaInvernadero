@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import Home from "./Home";
 import { useLocation } from "../../context/LocationContext";
 import { useSiteDimensions } from "../../context/SiteDimensionsContext";
@@ -8,7 +8,7 @@ jest.mock("../../context/LocationContext", () => ({ useLocation: jest.fn() }));
 jest.mock("../../context/SiteDimensionsContext", () => ({ useSiteDimensions: jest.fn() }));
 
 const emptyAverageText = "No hay lecturas suficientes de esta ubicación durante los últimos 60 minutos para calcular promedios.";
-const nodeErrorText = "Los nodos no están disponibles en este momento. Compruebe su conexión e inténtelo de nuevo.";
+const nodeErrorText = "No se pudo actualizar el estado de los nodos. Compruebe la conexión; los datos visibles podrían estar desactualizados.";
 const averageErrorText = "No fue posible cargar las lecturas de esta ubicación. Compruebe su conexión e inténtelo de nuevo.";
 
 function respuestaJson(datos) {
@@ -41,6 +41,7 @@ describe("respuesta de Inicio ante fallas y datos ausentes", () => {
   });
 
   afterEach(() => {
+    jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
@@ -101,6 +102,57 @@ describe("respuesta de Inicio ante fallas y datos ausentes", () => {
     expect(document.querySelector(".monitorin-home__map").style.backgroundImage).toContain("default-soil-illustration-v4.png");
   });
 
+  test("actualiza el estado y el detalle del nodo cuando vence el plazo de comunicación", async () => {
+    jest.useFakeTimers();
+    let consultasNodos = 0;
+    jest.spyOn(global, "fetch").mockImplementation((url) => {
+      if (String(url).includes("/api/dispositivos/actuadores")) return Promise.resolve(respuestaJson([]));
+      if (String(url).includes("/api/dispositivos")) {
+        consultasNodos += 1;
+        return Promise.resolve(respuestaJson([{
+          id: 7,
+          nombre: "Nodo norte",
+          ubicacion_id: 1,
+          largo: 2,
+          ancho: 3,
+          altura: 1,
+          estado: consultasNodos === 1 ? "OPERATIVO" : "FALLANDO",
+          ultima_comunicacion: consultasNodos === 1 ? "2026-12-07T01:00:00Z" : "2026-12-07T05:00:00Z",
+        }]));
+      }
+      if (String(url).includes("/api/lecturas/promedio")) return Promise.resolve(respuestaJson({ global: { datos: [] } }));
+      if (String(url).includes("/api/lecturas/ultimas")) return Promise.resolve(respuestaJson({ datos: [] }));
+      return Promise.reject(new Error("Solicitud no esperada"));
+    });
+
+    render(<Home />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const marker = screen.getByRole("button", { name: /Nodo norte\. Operativo\./ });
+    fireEvent.click(marker);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getAllByText("Operativo").length).toBeGreaterThan(0);
+
+    await act(async () => {
+      jest.advanceTimersByTime(15000);
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(consultasNodos).toBe(2);
+    expect(screen.getByRole("button", { name: /Nodo norte\. Sin respuesta reciente\./ })).toBeInTheDocument();
+    expect(screen.getAllByText("Sin respuesta reciente").length).toBeGreaterThan(0);
+  });
+
   test("no cubre el plano con un aviso cuando los nodos aún no tienen posición válida", async () => {
     jest.spyOn(global, "fetch").mockImplementation((url) => (
       String(url).includes("/api/dispositivos")
@@ -110,6 +162,7 @@ describe("respuesta de Inicio ante fallas y datos ausentes", () => {
 
     const { container } = render(<Home />);
 
+    expect(await screen.findByRole("heading", { name: "Explore sus nodos" })).toBeInTheDocument();
     await waitFor(() => expect(container.querySelectorAll(".home-node-marker")).toHaveLength(0));
     expect(screen.queryByText("Hay nodos registrados, pero todavía no tienen una posición válida en el plano.")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Aún no hay nodos" })).not.toBeInTheDocument();
@@ -162,8 +215,8 @@ describe("respuesta de Inicio ante fallas y datos ausentes", () => {
 
     expect(await screen.findByText("SCD41 #31")).toBeInTheDocument();
     expect(screen.getByText("SCD41 #32")).toBeInTheDocument();
-    expect(screen.getByText("Punto 1")).toBeInTheDocument();
-    expect(screen.getByText("Punto 2")).toBeInTheDocument();
+    expect(screen.queryByText("Punto 1")).not.toBeInTheDocument();
+    expect(screen.queryByText("Punto 2")).not.toBeInTheDocument();
     expect(container.querySelectorAll(".monitorin-home__reading")).toHaveLength(3);
     expect(container.querySelector(".monitorin-home__pager-range").textContent.replace(/\s+/g, " ").trim()).toBe("1–3 de 4");
 

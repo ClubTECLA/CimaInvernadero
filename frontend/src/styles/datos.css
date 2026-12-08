@@ -422,28 +422,24 @@
     background: transparent;
     overflow-wrap: anywhere;
   }
-  .data-page .lecturas-table tbody td:nth-child(1) { grid-column: 1; grid-row: 1; font-weight: 700; }
-  .data-page .lecturas-table tbody td:nth-child(2) { grid-column: 2; grid-row: 1; }
-  .data-page .lecturas-table tbody td:nth-child(2)::before { content: "Nombre"; margin-bottom: 0.12rem; color: var(--theme-muted); font-size: 0.67rem; font-weight: 700; letter-spacing: 0.035em; text-transform: uppercase; }
-  .data-page .lecturas-table tbody td:nth-child(4) { grid-column: 1; grid-row: 2; font-weight: 700; }
-  .data-page .lecturas-table tbody td:nth-child(5) { grid-column: 1; grid-row: 3; }
-  .data-page .lecturas-table tbody td:nth-child(7) { grid-column: 2; grid-row: 3; align-items: flex-end; text-align: right; }
-  .data-page .lecturas-table tbody td:nth-child(4)::before,
-  .data-page .lecturas-table tbody td:nth-child(5)::before,
-  .data-page .lecturas-table tbody td:nth-child(7)::before {
+  .data-page .lecturas-table tbody td:nth-child(1) { grid-column: 1 / -1; grid-row: 1; font-weight: 700; }
+  .data-page .lecturas-table tbody td:nth-child(2) { grid-column: 1; grid-row: 2; }
+  .data-page .lecturas-table tbody td:nth-child(4) { grid-column: 2; grid-row: 2; font-weight: 700; }
+  .data-page .lecturas-table tbody td:nth-child(7) { grid-column: 1 / -1; grid-row: 3; }
+  .data-page .lecturas-table tbody td[data-label]::before {
     margin-bottom: 0.12rem;
     color: var(--theme-muted);
     font-size: 0.67rem;
     font-weight: 700;
     letter-spacing: 0.035em;
     text-transform: uppercase;
+    content: attr(data-label);
   }
-  .data-page .lecturas-table tbody td:nth-child(4)::before { content: "Valor"; }
-  .data-page .lecturas-table tbody td:nth-child(5)::before { content: "Zona"; }
-  .data-page .lecturas-table tbody td:nth-child(7)::before { content: "Fecha y hora"; }
+  .data-page .lecturas-table tbody td.reading-zone,
+  .data-page .lecturas-table tbody td.reading-time-full { display: none !important; }
+  .data-page .lecturas-table .reading-source-detail { display: none !important; }
   .data-page .lecturas-table .reading-type-mobile { display: block; margin-bottom: 0.12rem; color: var(--theme-muted); font-size: 0.76rem; font-weight: 600; }
-  .data-page .lecturas-table tbody td:nth-child(5),
-  .data-page .lecturas-table tbody td:nth-child(7) { border-top: 1px solid var(--theme-border); padding-top: 0.45rem; }
+  .data-page .lecturas-table tbody td:nth-child(7) { border-top: 1px solid var(--theme-border); padding-top: 0.4rem; }
 }
 
 .pagination-section {

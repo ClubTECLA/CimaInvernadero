@@ -7,6 +7,7 @@ import Table from "react-bootstrap/Table";
 import { API_URL, fetchJson } from "../../utils/api";
 import { parsearFechaHora } from "../../utils/fechaHora";
 import { useLocation } from "../../context/LocationContext";
+import { useAuth } from "../../context/AuthContext";
 import LocationSelect from "../ui/LocationSelect";
 import DateTime24Input from "./DateTime24Input";
 import GraficaLecturas from "./GraficasLecturas";
@@ -32,9 +33,22 @@ function agregarFiltrosMultiples(params, nombre, valores) {
   valores.forEach((valor) => params.append(nombre, valor));
 }
 
-function nombreSensorLectura(lectura) {
-  return lectura.nombre_personalizado || lectura.nombre_mostrar || lectura.sensor_nombre || lectura.sensor ||
-    (lectura.sensor_id ? `Sensor ${lectura.sensor_id}` : "Sensor sin identificar");
+function nombreSensorLectura(lectura, mostrarIds = true) {
+  const esOrigenGenerico = (valor) => ["origen no registrado", "sensor sin identificar", "sin sensor identificado"]
+    .includes(String(valor || "").trim().toLocaleLowerCase("es-MX"));
+  const nombre = [lectura.nombre_personalizado, lectura.nombre_mostrar, lectura.sensor_nombre]
+    .map((valor) => String(valor || "").trim())
+    .find((valor) => valor && !esOrigenGenerico(valor));
+  if (nombre) return nombre;
+
+  const modelo = [lectura.sensor_modelo, lectura.sensor]
+    .map((valor) => String(valor || "").trim())
+    .find((valor) => valor && !esOrigenGenerico(valor));
+  const idRegistrado = lectura.sensor_catalog_id ?? lectura.sensor_id;
+  const idSensor = idRegistrado === null || idRegistrado === undefined ? "" : String(idRegistrado).trim();
+  if (modelo && idSensor) return mostrarIds ? `${modelo} ${idSensor}` : modelo;
+  if (modelo) return modelo;
+  return idSensor && mostrarIds ? `Sensor ${idSensor}` : "Sensor sin identificar";
 }
 
 function detalleSensorLectura(lectura) {
@@ -50,6 +64,8 @@ function fechaHoraParaApi(valor, esFechaFinal = false) {
 
 function Datos() {
   const { ubicaciones, ubicacionId } = useLocation();
+  const sesion = useAuth();
+  const isAuthenticated = Boolean(sesion?.isAuthenticated);
   const [lecturas, setLecturas] = useState([]);
   const [dispositivos, setDispositivos] = useState([]);
   const [tiposDato, setTiposDato] = useState([]);
@@ -557,7 +573,7 @@ function Datos() {
                   {encabezadoOrdenable("Nombre", "nombre")}
                   {encabezadoOrdenable("Tipo de dato", "tipo_dato", "d-none d-md-table-cell")}
                   {encabezadoOrdenable("Valor", "valor")}
-                  {encabezadoOrdenable("Zona", "zona")}
+                  {encabezadoOrdenable("Zona", "zona", "reading-zone d-none d-md-table-cell")}
                   {encabezadoOrdenable("Fecha y hora", "created_at", "d-none d-md-table-cell")}
                 </tr>
               </thead>
@@ -588,18 +604,18 @@ function Datos() {
                 ) : (
                   lecturas.map((l) => (
                     <tr key={l.id}>
-                      <td>{l.dispositivo}</td>
-                      <td className="reading-source">
-                        <span>{nombreSensorLectura(l)}</span>
-                        {detalleSensorLectura(l) && <small>{detalleSensorLectura(l)}</small>}
+                      <td data-label="Nodo">{l.dispositivo}</td>
+                      <td className="reading-source" data-label="Sensor">
+                        <span>{nombreSensorLectura(l, isAuthenticated)}</span>
+                        {isAuthenticated && detalleSensorLectura(l) && <small className="reading-source-detail">{detalleSensorLectura(l)}</small>}
                       </td>
                       <td className="d-none d-md-table-cell">{l.tipo_dato}</td>
-                      <td>
+                      <td data-label="Medición">
                         <span className="reading-type-mobile">{l.tipo_dato}</span>
                         <span>{l.dato} {l.unidad}</span>
                       </td>
-                      <td>{l.zona}</td>
-                      <td className="d-none d-md-table-cell">
+                      <td className="reading-zone d-none d-md-table-cell">{l.zona}</td>
+                      <td className="reading-time-full d-none d-md-table-cell">
                         {parsearFechaHora(l.created_at)?.toLocaleString("es-MX", {
                           timeZone: "America/Tijuana",
                           day: "2-digit",
@@ -609,9 +625,12 @@ function Datos() {
                           minute: "2-digit",
                         }) || "Sin fecha"}
                       </td>
-                      <td className="d-md-none">
-                        {parsearFechaHora(l.created_at)?.toLocaleTimeString("es-MX", {
+                      <td className="reading-time-mobile d-md-none" data-label="Fecha y hora">
+                        {parsearFechaHora(l.created_at)?.toLocaleString("es-MX", {
                           timeZone: "America/Tijuana",
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
                           hour: "2-digit",
                           minute: "2-digit",
                         }) || "Sin fecha"}

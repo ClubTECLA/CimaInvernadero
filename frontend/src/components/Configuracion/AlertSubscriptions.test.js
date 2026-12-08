@@ -48,12 +48,97 @@ describe("configuración de alertas por ubicación", () => {
 
   test("carga nodos y destinatarios y excluye nodos de corriente directa de la alerta de batería", async () => {
     render(<AlertSubscriptions />);
-    expect(await screen.findAllByText("Nodo 7")).toHaveLength(2);
-    expect(screen.getByLabelText("Correos destinatarios")).toHaveValue("admin@example.com");
+    const communicationSection = await screen.findByRole("group", { name: "Nodo sin comunicación" });
     const batterySection = screen.getByRole("group", { name: "Nodo con batería baja" });
+    expect(within(communicationSection).getByLabelText(/Nodo 7/)).toBeChecked();
+    expect(screen.getByLabelText("Correo destinatario 1")).toHaveValue("admin@example.com");
+    expect(within(batterySection).getByLabelText(/Nodo 7/)).toBeChecked();
     const directNode = within(batterySection).getByLabelText(/Nodo 8/);
     expect(directNode).toBeDisabled();
-    expect(within(batterySection).getByText("Sin comunicación reciente")).toBeInTheDocument();
+    expect(within(batterySection).getByText("Sin respuesta reciente")).toBeInTheDocument();
+  });
+
+  test("muestra por destinatario los eventos y nodos compartidos y permite deshabilitar sus correos", async () => {
+    fetchAuth.mockResolvedValue(ok({
+      ...initialConfig,
+      destinatarios: [{ email: "admin@example.com", enabled: true }, { email: "pausa@example.com", enabled: false }],
+    }));
+    render(<AlertSubscriptions />);
+
+    expect(await screen.findByText("Destinatarios de Sitio norte")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Recibe estos avisos" })).toBeInTheDocument();
+    expect(screen.getAllByText("Nodo sin comunicación")).toHaveLength(3);
+    expect(screen.getAllByText("Nodo con batería baja")).toHaveLength(3);
+    expect(screen.getByLabelText("Habilitar alertas para el correo 2")).not.toBeChecked();
+
+    fireEvent.click(screen.getByLabelText("Habilitar alertas para el correo 1"));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar suscripciones" }));
+    await waitFor(() => expect(fetchAuth).toHaveBeenCalledWith("/api/alertas/configuracion/1", expect.objectContaining({ method: "PUT" })));
+    const payload = JSON.parse(fetchAuth.mock.calls.find(([, options]) => options?.method === "PUT")[1].body);
+    expect(payload.destinatarios).toEqual([
+      { email: "admin@example.com", enabled: false },
+      { email: "pausa@example.com", enabled: false },
+    ]);
+  });
+
+  test("pagina las listas de nodos de cada evento de forma independiente", async () => {
+    const manyNodes = Array.from({ length: 5 }, (_, index) => ({
+      id: index + 1,
+      nombre: `Nodo ${index + 1}`,
+      zona: `Zona ${index + 1}`,
+      estado: "OPERATIVO",
+      estado_administrativo: "OPERATIVO",
+      estado_comunicacion: "RECIBIENDO",
+      tipo_alimentacion: "BATERIA",
+    }));
+    fetchAuth.mockResolvedValue(ok({ ...initialConfig, nodos: manyNodes }));
+    render(<AlertSubscriptions />);
+
+    const communication = await screen.findByRole("group", { name: "Nodo sin comunicación" });
+    const battery = screen.getByRole("group", { name: "Nodo con batería baja" });
+    expect(await within(communication).findByText("Nodo 1")).toBeInTheDocument();
+    expect(within(communication).getByText("1–3 de 5")).toBeInTheDocument();
+    expect(within(communication).queryByText("Nodo 4")).not.toBeInTheDocument();
+
+    fireEvent.click(within(communication).getByRole("button", { name: "Página siguiente" }));
+
+    expect(within(communication).getByText("4–5 de 5")).toBeInTheDocument();
+    expect(within(communication).getByText("Nodo 4")).toBeInTheDocument();
+    expect(within(battery).getByText("1–3 de 5")).toBeInTheDocument();
+    expect(within(battery).queryByText("Nodo 4")).not.toBeInTheDocument();
+  });
+
+  test("selecciona o quita todos los nodos compatibles aunque estén en otras páginas", async () => {
+    const manyNodes = Array.from({ length: 5 }, (_, index) => ({
+      id: index + 1,
+      nombre: `Nodo ${index + 1}`,
+      zona: `Zona ${index + 1}`,
+      estado: "OPERATIVO",
+      estado_administrativo: "OPERATIVO",
+      estado_comunicacion: "RECIBIENDO",
+      tipo_alimentacion: index === 4 ? "CORRIENTE_DIRECTA" : "BATERIA",
+    }));
+    fetchAuth.mockResolvedValue(ok({ ...initialConfig, nodos: manyNodes }));
+    render(<AlertSubscriptions />);
+
+    const communication = await screen.findByRole("group", { name: "Nodo sin comunicación" });
+    fireEvent.click(within(communication).getByRole("button", { name: "Seleccionar todos" }));
+    expect(within(communication).getByRole("checkbox", { name: /Nodo 1/ })).toBeChecked();
+    fireEvent.click(within(communication).getByRole("button", { name: "Página siguiente" }));
+    expect(within(communication).getByRole("checkbox", { name: /Nodo 4/ })).toBeChecked();
+    expect(within(communication).getByRole("button", { name: "Quitar todos" })).toBeInTheDocument();
+
+    fireEvent.click(within(communication).getByRole("button", { name: "Quitar todos" }));
+    expect(within(communication).getByRole("checkbox", { name: /Nodo 4/ })).not.toBeChecked();
+    fireEvent.click(within(communication).getByRole("button", { name: "Página anterior" }));
+    expect(within(communication).getByRole("checkbox", { name: /Nodo 1/ })).not.toBeChecked();
+
+    const battery = screen.getByRole("group", { name: "Nodo con batería baja" });
+    fireEvent.click(within(battery).getByRole("button", { name: "Seleccionar todos" }));
+    fireEvent.click(within(battery).getByRole("button", { name: "Página siguiente" }));
+    expect(within(battery).getByRole("checkbox", { name: /Nodo 4/ })).toBeChecked();
+    expect(within(battery).getByRole("checkbox", { name: /Nodo 5/ })).toBeDisabled();
+    expect(within(battery).getByText("4 de 4")).toBeInTheDocument();
   });
 
   test("guarda destinatarios y selección de nodos de la ubicación elegida", async () => {
@@ -63,12 +148,25 @@ describe("configuración de alertas por ubicación", () => {
     });
     render(<AlertSubscriptions />);
     await screen.findAllByText("Nodo 7");
-    fireEvent.change(screen.getByLabelText("Correos destinatarios"), { target: { value: "operador@example.com" } });
+    fireEvent.change(screen.getByLabelText("Correo destinatario 1"), { target: { value: "operador@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar suscripciones" }));
     await waitFor(() => expect(fetchAuth).toHaveBeenCalledWith("/api/alertas/configuracion/1", expect.objectContaining({ method: "PUT" })));
     const saveCall = fetchAuth.mock.calls.find(([, options]) => options?.method === "PUT");
     expect(JSON.parse(saveCall[1].body).correos).toEqual(["operador@example.com"]);
     expect(await screen.findByRole("status")).toHaveTextContent("Suscripciones guardadas");
+  });
+
+  test("permite añadir y quitar correos destinatarios individualmente", async () => {
+    render(<AlertSubscriptions />);
+    await screen.findAllByText("Nodo 7");
+
+    fireEvent.click(screen.getByRole("button", { name: "Añadir correo" }));
+    expect(screen.getByLabelText("Correo destinatario 2")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Correo destinatario 2"), { target: { value: "operador@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Quitar correo destinatario 1" }));
+
+    expect(screen.queryByLabelText("Correo destinatario 2")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Correo destinatario 1")).toHaveValue("operador@example.com");
   });
 
   test("envía un correo de prueba al destinatario escrito", async () => {
@@ -111,6 +209,6 @@ describe("configuración de alertas por ubicación", () => {
     expect(await screen.findAllByText("Nodo 14")).toHaveLength(2);
     resolveFirst(ok(initialConfig));
     await waitFor(() => expect(screen.getAllByText("Nodo 14")).toHaveLength(2));
-    expect(screen.getByLabelText("Correos destinatarios")).toHaveValue("sur@example.com");
+    expect(screen.getByLabelText("Correo destinatario 1")).toHaveValue("sur@example.com");
   });
 });

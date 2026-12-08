@@ -3,13 +3,16 @@ import Modal from "react-bootstrap/Modal";
 
 import { fetchAuth } from "../../utils/fetchAuth";
 import { API_URL } from "../../utils/api";
+import { ICONOS_TIPO_DATO, iconoTipoDato } from "../../utils/tipoDatoIconos";
 
 function UnidadForm({ show, onHide, onGuardado, componente }) {
   const esEdicion = !!componente;
   const [nombre, setNombre] = useState("");
   const [unidad, setUnidad] = useState("");
+  const [icono, setIcono] = useState(null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
+  const IconoAutomatico = iconoTipoDato(null, nombre);
 
   useEffect(() => {
     if (!show) return;
@@ -17,6 +20,7 @@ function UnidadForm({ show, onHide, onGuardado, componente }) {
     if (componente) {
       setNombre(componente.nombre || "");
       setUnidad(componente.unidad || "");
+      setIcono(componente.icono || null);
     } else {
       limpiarForm();
     }
@@ -42,6 +46,7 @@ function UnidadForm({ show, onHide, onGuardado, componente }) {
           body: JSON.stringify({
             nombre,
             unidad,
+            icono,
           }),
         },
       );
@@ -65,6 +70,7 @@ function UnidadForm({ show, onHide, onGuardado, componente }) {
   function limpiarForm() {
     setNombre("");
     setUnidad("");
+    setIcono(null);
   }
 
   return (
@@ -97,6 +103,34 @@ function UnidadForm({ show, onHide, onGuardado, componente }) {
             placeholder="Ej: Cº"
           />
         </div>
+        <fieldset className="unit-icon-picker">
+          <legend>Icono para identificar el dato</legend>
+          <p>Elija el símbolo que aparecerá junto a las lecturas. “Automático” lo determina por el nombre.</p>
+          <div className="unit-icon-options" role="group" aria-label="Icono del tipo de dato">
+            <button
+              type="button"
+              className={`unit-icon-option${icono === null ? " selected" : ""}`}
+              aria-pressed={icono === null}
+              onClick={() => setIcono(null)}
+            >
+              <IconoAutomatico aria-hidden="true" />
+              <span>Automático</span>
+            </button>
+            {ICONOS_TIPO_DATO.map(({ id, nombre: etiqueta, Icono }) => (
+              <button
+                key={id}
+                type="button"
+                className={`unit-icon-option${icono === id ? " selected" : ""}`}
+                aria-label={etiqueta}
+                aria-pressed={icono === id}
+                onClick={() => setIcono(id)}
+              >
+                <Icono aria-hidden="true" />
+                <span>{etiqueta}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
       </Modal.Body>
 
       <Modal.Footer>

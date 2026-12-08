@@ -1,36 +1,100 @@
-<svg aria-label="Dibujo de una superficie de tierra vista desde arriba" role="img" preserveAspectRatio="xMidYMid slice" viewBox="0 0 1200 720" xmlns="http://www.w3.org/2000/svg" width="1200" height="720">
-  <rect fill="#76543b" height="720" width="1200"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1580 1077" width="1580" height="1077" role="img" aria-label="Suelo cálido de cultivo con hileras de pequeñas plantas">
+  <defs>
+    <linearGradient id="earth" x1="0" y1="0" x2=".85" y2="1">
+      <stop stop-color="#bd8957"/>
+      <stop offset=".48" stop-color="#ad774b"/>
+      <stop offset="1" stop-color="#9e6d45"/>
+    </linearGradient>
+    <pattern id="earth-grain" width="86" height="74" patternUnits="userSpaceOnUse">
+      <circle cx="13" cy="16" r="1.5" fill="#704a30" opacity=".2"/>
+      <circle cx="56" cy="50" r="1.4" fill="#f0c58d" opacity=".38"/>
+      <path d="m31 35 5-2m31-23 4-1m-52 56 4-1" fill="none" stroke="#704a30" stroke-width="1.6" stroke-linecap="round" opacity=".19"/>
+      <circle cx="77" cy="28" r="1.2" fill="#ead0a5" opacity=".34"/>
+    </pattern>
+    <g id="seedling" stroke="#416c37" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M0 47C0 32 1 18 0 2" fill="none" stroke-width="4"/>
+      <path d="M0 33C-23 37-39 25-42 8-24-2-8 10 0 28Z" fill="#a7cb62" stroke-width="3"/>
+      <path d="M0 26C10 5 27 1 41 10 38 29 21 39 2 37Z" fill="#77ae49" stroke-width="3"/>
+      <path d="M0 17C-6 0 0-17 13-21 27-10 20 7 3 20Z" fill="#b8d86c" stroke-width="2.8"/>
+      <path d="M-34 10-4 29m68-18L4 29M13-16 1 17" fill="none" stroke="#d9ec9a" stroke-width="2.4" opacity=".94"/>
+      <path d="M-4 48h8" fill="none" stroke="#68482e" stroke-width="3"/>
+    </g>
+  </defs>
 
-  <g stroke-linecap="round" fill="none">
-    <path opacity=".58" stroke-width="82" stroke="#966d4b" d="M-45 48c130-34 204 31 344 4s215-37 339-4 210 40 336 5 195-30 278 2"/>
-    <path opacity=".56" stroke-width="76" stroke="#5f442f" d="M-62 184c113 32 210-29 334-5s220 39 342 7 218-29 341 0 199 32 300-3"/>
-    <path opacity=".62" stroke-width="88" stroke="#906745" d="M-52 315c127-35 217 24 341-2s215-36 335-5 219 38 345 4 194-26 278 6"/>
-    <path opacity=".62" stroke-width="77" stroke="#634630" d="M-51 454c117 32 211-29 336-5s216 38 338 8 221-31 344 0 199 31 301-5"/>
-    <path opacity=".6" stroke-width="93" stroke="#956b49" d="M-57 585c128-33 216 28 342 0s214-37 338-4 220 38 344 4 193-28 280 4"/>
-    <path opacity=".54" stroke-width="82" stroke="#60442f" d="M-40 696c133-33 224 26 346 0s215-35 338-2 215 37 339 3 193-27 275 5"/>
-  </g>
+  <!-- Una sola capa de suelo llega hasta los cuatro bordes del plano. -->
+  <rect width="1580" height="1077" fill="url(#earth)"/>
+  <rect width="1580" height="1077" fill="url(#earth-grain)"/>
 
-  <g opacity=".8" stroke-linecap="round" fill="none">
-    <path stroke-width="7" stroke="#c19567" d="m74 98 27-9m42 21 18-6m214-52 24 8m66-1 17-5m210 36 25-8m112 2 16 7m122-24 21-8m100 29 24-7"/>
-    <path stroke-width="8" stroke="#4f3a2b" d="m24 229 20 7m96-19 27-8m202 25 18-6m89-33 22 7m188 26 26-8m100-18 18 6m169 23 25-8m80-24 22 8"/>
-    <path stroke-width="7" stroke="#c19567" d="m58 360 25-8m101 20 20 7m191-29 24-8m123 30 18-6m170-37 23 8m128 25 25-8m119-32 18 6m96 28 22-7"/>
-    <path stroke-width="8" stroke="#4f3a2b" d="m18 499 20 7m123-24 23-7m191 33 20-7m105-25 23 8m174 18 24-8m111-23 20 7m168 29 24-8m91-29 19 6"/>
-    <path stroke-width="7" stroke="#c19567" d="m65 631 24-8m99 19 19 7m183-25 25-8m120 32 20-7m174-34 25 8m121 24 24-8m123-34 19 7m99 24 20-7"/>
-  </g>
+  <!-- Hileras sueltas y regulares: dejan leer las zonas y mantienen vida en todo el plano. -->
+  <g opacity=".98">
+    <use href="#seedling" x="90" y="80" transform="rotate(-7 90 80)"/>
+    <use href="#seedling" x="265" y="102" transform="rotate(6 265 102)"/>
+    <use href="#seedling" x="440" y="75" transform="rotate(-4 440 75)"/>
+    <use href="#seedling" x="615" y="98" transform="rotate(8 615 98)"/>
+    <use href="#seedling" x="790" y="78" transform="rotate(-5 790 78)"/>
+    <use href="#seedling" x="965" y="101" transform="rotate(5 965 101)"/>
+    <use href="#seedling" x="1140" y="76" transform="rotate(-8 1140 76)"/>
+    <use href="#seedling" x="1315" y="99" transform="rotate(4 1315 99)"/>
+    <use href="#seedling" x="1490" y="78" transform="rotate(-5 1490 78)"/>
 
-  <g opacity=".85" fill="#d0ae7d">
-    <circle r="5" cy="147" cx="112"/><circle r="4" cy="75" cx="286"/><circle r="6" cy="150" cx="487"/><circle r="4" cy="112" cx="731"/><circle r="5" cy="145" cx="1036"/>
-    <circle r="5" cy="274" cx="205"/><circle r="4" cy="239" cx="395"/><circle r="6" cy="283" cx="664"/><circle r="4" cy="231" cx="916"/><circle r="5" cy="274" cx="1112"/>
-    <circle r="4" cy="402" cx="82"/><circle r="5" cy="393" cx="321"/><circle r="4" cy="423" cx="559"/><circle r="6" cy="374" cx="816"/><circle r="4" cy="414" cx="1062"/>
-    <circle r="5" cy="535" cx="177"/><circle r="4" cy="550" cx="446"/><circle r="5" cy="515" cx="702"/><circle r="4" cy="555" cx="965"/><circle r="5" cy="512" cx="1139"/>
-    <circle r="5" cy="663" cx="79"/><circle r="4" cy="669" cx="354"/><circle r="6" cy="640" cx="603"/><circle r="4" cy="675" cx="867"/><circle r="5" cy="644" cx="1094"/>
-  </g>
+    <use href="#seedling" x="150" y="230" transform="rotate(6 150 230)"/>
+    <use href="#seedling" x="325" y="211" transform="rotate(-5 325 211)"/>
+    <use href="#seedling" x="500" y="235" transform="rotate(7 500 235)"/>
+    <use href="#seedling" x="675" y="210" transform="rotate(-8 675 210)"/>
+    <use href="#seedling" x="850" y="234" transform="rotate(4 850 234)"/>
+    <use href="#seedling" x="1025" y="211" transform="rotate(-4 1025 211)"/>
+    <use href="#seedling" x="1200" y="232" transform="rotate(8 1200 232)"/>
+    <use href="#seedling" x="1375" y="209" transform="rotate(-6 1375 209)"/>
+    <use href="#seedling" x="1515" y="234" transform="rotate(5 1515 234)"/>
 
-  <g opacity=".76" fill="#493728">
-    <circle r="4" cy="121" cx="235"/><circle r="5" cy="72" cx="568"/><circle r="4" cy="163" cx="876"/><circle r="3" cy="83" cx="1090"/>
-    <circle r="4" cy="261" cx="67"/><circle r="3" cy="207" cx="524"/><circle r="4" cy="255" cx="779"/><circle r="5" cy="201" cx="1002"/>
-    <circle r="3" cy="343" cx="209"/><circle r="5" cy="344" cx="472"/><circle r="4" cy="326" cx="951"/><circle r="3" cy="356" cx="1157"/>
-    <circle r="4" cy="473" cx="278"/><circle r="3" cy="489" cx="608"/><circle r="5" cy="462" cx="856"/><circle r="4" cy="486" cx="1080"/>
-    <circle r="3" cy="583" cx="123"/><circle r="5" cy="605" cx="530"/><circle r="4" cy="580" cx="772"/><circle r="3" cy="606" cx="1018"/>
+    <use href="#seedling" x="90" y="382" transform="rotate(-5 90 382)"/>
+    <use href="#seedling" x="265" y="359" transform="rotate(7 265 359)"/>
+    <use href="#seedling" x="440" y="384" transform="rotate(-8 440 384)"/>
+    <use href="#seedling" x="615" y="360" transform="rotate(5 615 360)"/>
+    <use href="#seedling" x="790" y="383" transform="rotate(-4 790 383)"/>
+    <use href="#seedling" x="965" y="361" transform="rotate(8 965 361)"/>
+    <use href="#seedling" x="1140" y="385" transform="rotate(-6 1140 385)"/>
+    <use href="#seedling" x="1315" y="360" transform="rotate(4 1315 360)"/>
+    <use href="#seedling" x="1490" y="383" transform="rotate(-7 1490 383)"/>
+
+    <use href="#seedling" x="150" y="534" transform="rotate(8 150 534)"/>
+    <use href="#seedling" x="325" y="511" transform="rotate(-4 325 511)"/>
+    <use href="#seedling" x="500" y="535" transform="rotate(6 500 535)"/>
+    <use href="#seedling" x="675" y="511" transform="rotate(-7 675 511)"/>
+    <use href="#seedling" x="850" y="536" transform="rotate(4 850 536)"/>
+    <use href="#seedling" x="1025" y="510" transform="rotate(-6 1025 510)"/>
+    <use href="#seedling" x="1200" y="535" transform="rotate(7 1200 535)"/>
+    <use href="#seedling" x="1375" y="512" transform="rotate(-5 1375 512)"/>
+    <use href="#seedling" x="1515" y="534" transform="rotate(5 1515 534)"/>
+
+    <use href="#seedling" x="90" y="685" transform="rotate(-8 90 685)"/>
+    <use href="#seedling" x="265" y="662" transform="rotate(5 265 662)"/>
+    <use href="#seedling" x="440" y="686" transform="rotate(-4 440 686)"/>
+    <use href="#seedling" x="615" y="661" transform="rotate(7 615 661)"/>
+    <use href="#seedling" x="790" y="686" transform="rotate(-6 790 686)"/>
+    <use href="#seedling" x="965" y="662" transform="rotate(4 965 662)"/>
+    <use href="#seedling" x="1140" y="686" transform="rotate(-5 1140 686)"/>
+    <use href="#seedling" x="1315" y="662" transform="rotate(8 1315 662)"/>
+    <use href="#seedling" x="1490" y="685" transform="rotate(-4 1490 685)"/>
+
+    <use href="#seedling" x="150" y="837" transform="rotate(5 150 837)"/>
+    <use href="#seedling" x="325" y="814" transform="rotate(-7 325 814)"/>
+    <use href="#seedling" x="500" y="838" transform="rotate(4 500 838)"/>
+    <use href="#seedling" x="675" y="814" transform="rotate(-5 675 814)"/>
+    <use href="#seedling" x="850" y="838" transform="rotate(8 850 838)"/>
+    <use href="#seedling" x="1025" y="814" transform="rotate(-4 1025 814)"/>
+    <use href="#seedling" x="1200" y="838" transform="rotate(6 1200 838)"/>
+    <use href="#seedling" x="1375" y="814" transform="rotate(-8 1375 814)"/>
+    <use href="#seedling" x="1515" y="837" transform="rotate(5 1515 837)"/>
+
+    <use href="#seedling" x="90" y="989" transform="rotate(-5 90 989)"/>
+    <use href="#seedling" x="265" y="966" transform="rotate(7 265 966)"/>
+    <use href="#seedling" x="440" y="990" transform="rotate(-6 440 990)"/>
+    <use href="#seedling" x="615" y="966" transform="rotate(4 615 966)"/>
+    <use href="#seedling" x="790" y="989" transform="rotate(-8 790 989)"/>
+    <use href="#seedling" x="965" y="966" transform="rotate(6 965 966)"/>
+    <use href="#seedling" x="1140" y="990" transform="rotate(-4 1140 990)"/>
+    <use href="#seedling" x="1315" y="966" transform="rotate(8 1315 966)"/>
+    <use href="#seedling" x="1490" y="989" transform="rotate(-5 1490 989)"/>
   </g>
 </svg>

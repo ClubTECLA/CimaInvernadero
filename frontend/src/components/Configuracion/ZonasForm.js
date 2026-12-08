@@ -28,12 +28,15 @@ function ZonasForm({ show, onHide, onGuardado, componente, zonas = [], ubicacion
     ? { largo: Number(ubicacion.largo), ancho: Number(ubicacion.ancho), altura: Number(ubicacion.altura) }
     : null;
   const esEdicion = !!componente;
+  const numerosOcupados = new Set(zonas.filter((item) => String(item.zona || "").trim().toLowerCase() !== "sin zona").map((item) => Number(item.numero)).filter(Number.isInteger));
+  let siguienteNumeroZona = 1;
+  while (numerosOcupados.has(siguienteNumeroZona)) siguienteNumeroZona += 1;
+  const numeroAsignado = componente?.numero || siguienteNumeroZona;
   const [zona, setZona] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [dimensiones, setDimensiones] = useState({
     largo_inicio: "", largo_fin: "", ancho_inicio: "", ancho_fin: "",
   });
-  const [modoUbicacion, setModoUbicacion] = useState("manual");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
   const [campoError, setCampoError] = useState("");
@@ -67,8 +70,6 @@ function ZonasForm({ show, onHide, onGuardado, componente, zonas = [], ubicacion
 
   useEffect(() => {
     if (!show) return;
-    setModoUbicacion("manual");
-
     if (componente) {
       setZona(componente.zona || "");
       setDescripcion(componente.descripcion || "");
@@ -169,10 +170,6 @@ function ZonasForm({ show, onHide, onGuardado, componente, zonas = [], ubicacion
     setDimensiones({ largo_inicio: "", largo_fin: "", ancho_inicio: "", ancho_fin: "" });
   }
 
-  function cambiarDimension(campo, valor) {
-    setDimensiones((actuales) => ({ ...actuales, [campo]: valor }));
-  }
-
   return (
     <Modal show={show} onHide={onHide} size="lg">
       <Modal.Header closeButton>
@@ -189,18 +186,25 @@ function ZonasForm({ show, onHide, onGuardado, componente, zonas = [], ubicacion
           </div>
         )}
 
-        <div className="form-group mb-3">
-          <label className="form-label fw-bold" htmlFor="zone-name">Nombre de zona *</label>
-          <input
-            id="zone-name"
-            type="text"
-            className={`form-control${campoError === "zona" ? " is-invalid" : ""}`}
-            aria-invalid={campoError === "zona"}
-            value={zona}
-            onChange={(e) => setZona(e.target.value)}
-            placeholder="Ej: Norte"
-            required
-          />
+        <div className="zone-name-fields mb-3">
+          <div className="form-group">
+            <label className="form-label fw-bold" htmlFor="zone-name">Nombre de zona *</label>
+            <input
+              id="zone-name"
+              type="text"
+              className={`form-control${campoError === "zona" ? " is-invalid" : ""}`}
+              aria-invalid={campoError === "zona"}
+              value={zona}
+              onChange={(e) => setZona(e.target.value)}
+              placeholder="Ej: Pasillo norte"
+              maxLength={255}
+              required
+            />
+          </div>
+          <div className="zone-number-note" aria-live="polite">
+            <span>{esEdicion ? "Número" : "Siguiente"}</span>
+            <strong>{numeroAsignado}</strong>
+          </div>
         </div>
 
         <div className="form-group mb-3">
@@ -216,48 +220,17 @@ function ZonasForm({ show, onHide, onGuardado, componente, zonas = [], ubicacion
               : "Medidas no disponibles"}
           </span>
         </div>
-        <div className="zone-bounds-mode" role="group" aria-label="Forma de definir los límites de la zona">
-          <button type="button" className={modoUbicacion === "dibujar" ? "selected" : ""} aria-pressed={modoUbicacion === "dibujar"} onClick={() => setModoUbicacion("dibujar")}>Dibujar en el plano</button>
-          <button type="button" className={modoUbicacion === "manual" ? "selected" : ""} aria-pressed={modoUbicacion === "manual"} onClick={() => setModoUbicacion("manual")}>Escribir medidas</button>
-        </div>
-        {modoUbicacion === "dibujar" ? (
-          <ZoneBoundsEditor
-            dimensions={dimensionesSitio}
-            zones={zonas}
-            excludedZoneId={componente?.id}
-            values={dimensiones}
-            onChange={(limites) => setDimensiones(limites)}
-            imagePath={ubicacion?.map_image_path}
-            zoneName={zona}
-          />
-        ) : (
-          <div className="zone-form-axis-grid mb-3">
-            {gruposLimites.map(({ titulo, eje, inicio, fin }) => (
-              <fieldset className="zone-form-axis" key={eje}>
-                <legend>{titulo}</legend>
-                {[inicio, fin].map(({ campo, etiqueta }) => (
-                  <div key={campo}>
-                    <label className="form-label" htmlFor={`zone-${campo}`}>{etiqueta} (m) *</label>
-                    <input
-                      id={`zone-${campo}`}
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      max={dimensionesSitio?.[eje]}
-                      placeholder={dimensionesSitio ? `0.00–${dimensionesSitio[eje].toFixed(2)}` : ""}
-                      className={`form-control${campoError === campo ? " is-invalid" : ""}`}
-                      aria-invalid={campoError === campo}
-                      value={dimensiones[campo]}
-                      onChange={(e) => cambiarDimension(campo, e.target.value)}
-                      required
-                      disabled={!dimensionesSitio}
-                    />
-                  </div>
-                ))}
-              </fieldset>
-            ))}
-          </div>
-        )}
+        <ZoneBoundsEditor
+          dimensions={dimensionesSitio}
+          zones={zonas}
+          excludedZoneId={componente?.id}
+          values={dimensiones}
+          onChange={(limites) => setDimensiones(limites)}
+          imagePath={ubicacion?.map_image_path}
+          zoneName={zona}
+          zoneNumber={numeroAsignado}
+          campoError={campoError}
+        />
       </Modal.Body>
 
       <Modal.Footer>

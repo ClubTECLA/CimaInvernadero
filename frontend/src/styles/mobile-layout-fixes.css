@@ -1,0 +1,470 @@
+/* Keep narrow portrait layouts readable without changing desktop compositions. */
+@media (max-width: 767.98px) {
+  .App > .app-content {
+    min-width: 0;
+    max-width: 100vw;
+    overflow-x: clip;
+  }
+
+  .App .monitorin-history,
+  .App .monitorin-history__page,
+  .App .dispositivos-page {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .App .monitorin-history__page > .container,
+  .App .dispositivos-page > .container {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+
+  .App .monitorin-history__hero .row,
+  .App .monitorin-history__filters .filter-fields-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    margin-inline: 0;
+  }
+
+  .App .monitorin-history__hero .row > *,
+  .App .monitorin-history__filters .filter-fields-row > * {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding-inline: 0;
+  }
+
+  .App .monitorin-history__hero h1 {
+    font-size: clamp(1.75rem, 8vw, 2.15rem);
+    overflow-wrap: anywhere;
+  }
+
+  .App .monitorin-history__export-col { margin-left: 0; }
+
+  .App .monitorin-history__records .table-section {
+    width: 100%;
+    min-width: 0;
+    overflow: visible;
+  }
+
+  .App .monitorin-history__records .lecturas-table {
+    width: 100%;
+    table-layout: fixed;
+    border-spacing: 0 0.55rem;
+  }
+
+  .App .monitorin-history__records .lecturas-table tbody {
+    display: grid;
+    gap: 0.55rem;
+  }
+
+  .App .monitorin-history__records .lecturas-table tbody tr {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.12rem 0.65rem;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--ui-border);
+    border-radius: 0.9rem 1.1rem 0.85rem 1rem;
+    background: var(--ui-surface-raised);
+  }
+
+  .App .monitorin-history__records .lecturas-table tbody tr:has(td[colspan]) {
+    display: block;
+  }
+
+  .App .monitorin-history__records .lecturas-table tbody td {
+    display: flex;
+    width: auto !important;
+    min-width: 0;
+    height: auto !important;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0.28rem 0.05rem;
+    overflow-wrap: anywhere;
+    border: 0;
+    color: var(--ui-text);
+    background: transparent !important;
+    line-height: 1.35;
+    white-space: normal;
+  }
+
+  /* Bootstrap's .d-none columns must stay hidden after the card layout changes
+     table cells to flex; otherwise desktop-only cells overlap mobile fields. */
+  .App .monitorin-history__records .lecturas-table tbody td.d-none,
+  .App .monitorin-history__records .lecturas-table tbody td.d-md-table-cell {
+    display: none !important;
+  }
+
+  .App .monitorin-history__records .lecturas-table tbody td,
+  .App .monitorin-history__records .lecturas-table tbody td > * {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .App .monitorin-history__records .lecturas-table tbody td:nth-child(1) {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid var(--ui-border);
+    font-weight: 700;
+  }
+
+  .App .monitorin-history__records .lecturas-table tbody td:nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-block: 0.45rem;
+  }
+
+  .App .monitorin-history__records .lecturas-table tbody td[data-label]::before {
+    margin-bottom: 0.14rem;
+    color: var(--ui-muted);
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.035em;
+    text-transform: uppercase;
+    content: attr(data-label);
+  }
+
+  .App .monitorin-history__records .lecturas-table tbody td:nth-child(4) {
+    grid-column: 2;
+    grid-row: 2;
+    align-items: flex-start;
+    white-space: normal;
+  }
+
+  .App .monitorin-history__records .lecturas-table tbody td:nth-child(7) {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    align-items: flex-start;
+    border-top: 1px solid var(--ui-border);
+    padding-top: 0.35rem;
+  }
+
+  .App .monitorin-history__records .lecturas-table tbody td.reading-zone,
+  .App .monitorin-history__records .lecturas-table tbody td.reading-time-full { display: none !important; }
+  .App .monitorin-history__records .lecturas-table .reading-source-detail { display: none !important; }
+  .App .monitorin-history__records .lecturas-table .reading-type-mobile { margin: 0 0 0.1rem; color: var(--ui-muted); font-size: 0.72rem; }
+  .App .monitorin-history__records .lecturas-table tbody td:nth-child(4) > span:last-child { font-weight: 750; }
+  .App .monitorin-history__records .lecturas-table tbody td:nth-child(1) { font-size: 0.9rem; }
+  .App .monitorin-history__records .lecturas-table tbody td:nth-child(2) { font-size: 0.88rem; }
+  .App .monitorin-history__records .lecturas-table tbody td:nth-child(7) { font-size: 0.78rem; }
+
+  .App .monitorin-history__records .pagination-footer,
+  .App .monitorin-history__records .pagination-section {
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.35rem;
+  }
+
+  .App .monitorin-history__records .pagination-section { max-width: 100%; }
+
+  .App .monitorin-history .data-metrics-carousel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: stretch;
+    gap: 0.5rem 0.75rem;
+  }
+
+  .App .monitorin-history .data-metrics-grid {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .App .monitorin-history .data-metric-card {
+    grid-template-columns: 1.8rem minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    min-height: 0;
+    gap: 0.4rem 0.6rem;
+    padding: 0.75rem;
+  }
+
+  .App .monitorin-history .data-metric-card-icon {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    width: 1.8rem;
+    height: 1.8rem;
+  }
+
+  .App .monitorin-history .data-metric-card-content > strong {
+    grid-column: 2;
+    grid-row: 1;
+    overflow-wrap: anywhere;
+    font-size: 0.86rem;
+  }
+
+  .App .monitorin-history .data-metric-card-stats {
+    grid-column: 2;
+    grid-row: 2;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.3rem;
+  }
+
+  .App .monitorin-history .data-metric-card-stats b {
+    font-size: 0.55rem;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+
+  .App .monitorin-history .data-metric-card-stats > span > span {
+    font-size: 0.68rem;
+  }
+
+  .App .monitorin-history .data-metric-card-indicator { display: none; }
+
+  .App .monitorin-history .data-metrics-carousel-button {
+    grid-row: 2;
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .App .monitorin-history .data-metrics-carousel-button:first-child { grid-column: 1; justify-self: start; }
+  .App .monitorin-history .data-metrics-carousel-button:last-child { grid-column: 2; justify-self: end; }
+}
+
+@media (max-width: 400px) {
+  .App .monitorin-home .monitorin-home__reading {
+    grid-template-columns: 1.35rem minmax(0, 1fr);
+    align-items: start;
+    gap: 0.35rem 0.5rem;
+    padding-block: 0.58rem;
+  }
+
+  .App .monitorin-home .monitorin-home__reading-icon {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  .App .monitorin-home .monitorin-home__reading > div {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .App .monitorin-home .monitorin-home__reading > div > span {
+    font-size: 0.68rem;
+    line-height: 1.3;
+  }
+
+  .App .monitorin-home .monitorin-home__reading > b {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+    margin-top: 0.12rem;
+    text-align: left;
+  }
+
+  .App .monitorin-home__pager {
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .App .monitorin-home__pager-range > span { display: none; }
+  .App .monitorin-home__pager-controls { gap: 0.25rem; }
+  .App .monitorin-home__pager-controls > span { min-width: 2.8rem; }
+}
+
+@media (max-width: 575px) {
+  .App .monitorin-nodes .node-list-track .dispositivo-card {
+    grid-template-columns: 2.45rem minmax(0, 1fr) 2.75rem;
+    gap: 0.18rem 0.55rem;
+    min-height: 3.9rem;
+    padding: 0.5rem 0.58rem;
+  }
+
+  .App .monitorin-nodes .node-list-track .dispositivo-img-list,
+  .App .monitorin-nodes .node-list-track .fallback-image {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 2.45rem;
+    height: 2.45rem;
+  }
+
+  .App .monitorin-nodes .node-list-track .node-card-name,
+  .App .monitorin-nodes .node-list-track .estado-badge {
+    grid-column: 2;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .App .monitorin-nodes .node-list-track .estado-badge {
+    justify-self: start;
+    padding: 0.16rem 0.52rem;
+    font-size: 0.64rem;
+  }
+
+  .App .monitorin-nodes .node-list-track .node-card-battery,
+  .App .monitorin-nodes .node-list-track .node-card-direct-power {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    width: 2.55rem;
+    justify-self: end;
+  }
+
+  .App .monitorin-nodes .node-list-track .node-card-battery-glyph {
+    width: 2.45rem;
+    height: 1.35rem;
+  }
+
+  .App .monitorin-nodes .node-list-track .node-card-battery-value {
+    font-size: 0.61rem;
+  }
+
+  .App .monitorin-nodes .node-list-track .node-card-direct-power {
+    width: 2.25rem;
+    min-height: 2.25rem;
+  }
+
+  .App .monitorin-nodes .node-detail-layout {
+    grid-template-columns: 2.65rem minmax(0, 1fr);
+    align-items: start;
+    gap: 0.5rem 0.65rem;
+  }
+
+  .App .monitorin-nodes .node-detail-photo {
+    grid-column: 1;
+    grid-row: 1;
+    width: 2.65rem;
+    height: 2.65rem;
+    align-self: start;
+    border-radius: 50%;
+  }
+
+  .App .monitorin-nodes .node-detail-photo .fallback-image,
+  .App .monitorin-nodes .node-detail-photo .dispositivo-img {
+    width: 100% !important;
+    max-width: none !important;
+    height: 100% !important;
+    object-fit: contain;
+    padding: 0.22rem;
+  }
+
+  .App .monitorin-nodes .actual-display-info { display: contents; }
+  .App .monitorin-nodes .actual-display-info > .node-detail-heading {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  .App .monitorin-nodes .actual-display-info > :not(.node-detail-heading) {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .App .monitorin-nodes .node-detail-title .estado-badge {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .App .monitorin-nodes .node-detail-title,
+  .App .monitorin-nodes .node-detail-title h2 { min-width: 0; max-width: 100%; }
+  .App .monitorin-nodes .node-detail-title h2 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .App .monitorin-nodes .node-detail-location > span { min-width: 0; overflow-wrap: anywhere; }
+
+  .App .monitorin-nodes .node-readings-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center !important;
+    gap: 0.45rem;
+  }
+
+  .App .monitorin-nodes .node-readings-heading > div { min-width: 0; }
+  .App .monitorin-nodes .node-readings-count { flex: 0 0 auto; }
+}
+@media (max-width: 575px) {
+  .App .catalogos-section .catalogo-dato-row {
+    grid-template-columns: 2.35rem minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: start;
+    gap: .55rem .7rem;
+  }
+
+  .App .catalogos-section .catalogo-dato-icon { grid-column: 1; grid-row: 1; }
+  .App .catalogos-section .catalogo-dato-info { grid-column: 2; grid-row: 1; align-self: center; }
+  .App .catalogos-section .catalogo-dato-name {
+    display: block;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+  }
+  .App .catalogos-section .catalogo-dato-row .single-display-buttons {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .App .node-components-card .node-component-add {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .App .node-components-card .node-component-add > * { width: 100%; min-width: 0; }
+
+  .App .node-components-card .node-component-item,
+  .App .node-components-card .node-component-item--actuator {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.55rem;
+    align-items: stretch;
+  }
+
+  .App .node-components-card .node-component-item > *,
+  .App .node-components-card .node-component-item--actuator > * {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    width: 100%;
+    min-width: 0;
+    justify-self: stretch;
+  }
+
+  .App .node-components-card .node-component-remove { justify-self: start; width: auto; }
+
+  .App .node-components-card .node-component-display-name > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .App .node-components-card .node-component-display-name .btn { width: 100%; }
+
+  .App .catalogo-device-table tbody tr { grid-template-columns: minmax(0, 1fr); }
+  .App .catalogo-device-table .catalogo-device-id-cell,
+  .App .catalogo-device-table .catalogo-device-data-cell,
+  .App .catalogo-device-table .catalogo-device-actions-cell { grid-column: 1; }
+
+  .App .catalogo-device-table .catalogo-device-id-cell { display: flex; flex-direction: row; align-items: baseline; gap: 0.4rem; }
+  .App .catalogo-device-table .catalogo-device-id-cell::before { flex: 0 0 auto; }
+  .App .catalogo-device-table .catalogo-device-category-cell { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .App .catalogo-device-table .catalogo-device-category-cell::before { flex: 0 0 auto; }
+}
+
+@media (max-width: 359px) {
+  #home-location {
+    box-sizing: border-box;
+    width: calc(100vw - 6rem) !important;
+    max-width: calc(100vw - 6rem);
+    min-width: 0;
+  }
+}

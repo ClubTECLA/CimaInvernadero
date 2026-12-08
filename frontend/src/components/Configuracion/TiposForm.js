@@ -3,12 +3,14 @@ import Modal from "react-bootstrap/Modal";
 
 import { fetchAuth } from "../../utils/fetchAuth";
 import { API_URL, fetchJson } from "../../utils/api";
+import { iconoTipoDato } from "../../utils/tipoDatoIconos";
 
 function TiposForm({ show, onHide, onGuardado, componente }) {
   const esEdicion = !!componente;
   const [nombre, setNombre] = useState("");
   const [categoria, setCategoria] = useState("SENSOR");
   const [tiposDato, setTiposDato] = useState([]);
+  const [cargandoTiposDato, setCargandoTiposDato] = useState(false);
   const [tiposDatoSeleccionados, setTiposDatoSeleccionados] = useState([]);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
@@ -16,9 +18,11 @@ function TiposForm({ show, onHide, onGuardado, componente }) {
   useEffect(() => {
     if (!show) return;
 
+    setCargandoTiposDato(true);
     fetchJson(`${API_URL}/api/catalogos/tipos-dato`)
       .then(setTiposDato)
-      .catch((fetchError) => setError(fetchError.message || "No fue posible cargar los tipos de dato"));
+      .catch((fetchError) => setError(fetchError.message || "No fue posible cargar los tipos de dato"))
+      .finally(() => setCargandoTiposDato(false));
 
     if (componente) {
       setNombre(componente.nombre || "");
@@ -30,7 +34,7 @@ function TiposForm({ show, onHide, onGuardado, componente }) {
   }, [show, componente]);
 
   async function handleGuardar() {
-    if (!nombre) {
+    if (!nombre.trim()) {
       setError("El nombre es obligatorio");
       return;
     }
@@ -43,7 +47,7 @@ function TiposForm({ show, onHide, onGuardado, componente }) {
     setError(null);
 
     try {
-      const body = { nombre, categoria, tipo_dato_ids: categoria === "SENSOR" ? tiposDatoSeleccionados : [] };
+      const body = { nombre: nombre.trim(), categoria, tipo_dato_ids: categoria === "SENSOR" ? tiposDatoSeleccionados : [] };
 
       const res = await fetchAuth(
         esEdicion
@@ -83,15 +87,18 @@ function TiposForm({ show, onHide, onGuardado, componente }) {
       <Modal.Header closeButton>
         <Modal.Title>
           {esEdicion
-            ? "Editar tipo de dispositivo"
-            : "Registrar nuevo tipo de dispositivo"}
+            ? `Editar tipo de ${categoria === "SENSOR" ? "sensor" : "actuador"}`
+            : `Registrar tipo de ${categoria === "SENSOR" ? "sensor" : "actuador"}`}
         </Modal.Title>
       </Modal.Header>
       <Modal.Body className="tipo-dispositivo-form">
         {error && <div className="alert alert-danger form-validation-alert" role="alert">{error}</div>}
+        <p className="tipo-dispositivo-intro">
+          Cree un tipo reutilizable del catálogo. Después podrá asignarlo a uno o más nodos; este formulario no registra todavía una unidad instalada.
+        </p>
 
         <div className="form-group mb-3">
-          <label className="form-label fw-bold" htmlFor="device-type-category">Categoría *</label>
+          <label className="form-label fw-bold" htmlFor="device-type-category">Tipo de componente *</label>
           <select
             id="device-type-category"
             className="form-select"
@@ -104,11 +111,11 @@ function TiposForm({ show, onHide, onGuardado, componente }) {
             <option value="SENSOR">Sensor</option>
             <option value="ACTUADOR">Actuador</option>
           </select>
-          <small className="form-text">Elija si el componente es un sensor o un actuador.</small>
+          <small className="form-text">{categoria === "SENSOR" ? "Un sensor mide variables del entorno; elija qué puede reportar este modelo." : "Un actuador ejecuta acciones, como abrir una válvula o encender una bomba."}</small>
         </div>
 
         <div className="form-group mb-3">
-          <label className="form-label fw-bold" htmlFor="device-type-name">Nombre del tipo *</label>
+          <label className="form-label fw-bold" htmlFor="device-type-name">Nombre o modelo *</label>
           <input
             id="device-type-name"
             type="text"
@@ -117,15 +124,17 @@ function TiposForm({ show, onHide, onGuardado, componente }) {
             onChange={(e) => setNombre(e.target.value)}
             placeholder={categoria === "SENSOR" ? "Ej: DHT22" : "Ej: Bomba de riego"}
           />
-          <small className="form-text">Use un nombre breve para identificar el componente al instalarlo en un nodo.</small>
+          <small className="form-text">Este nombre aparecerá en el catálogo al asignar el componente a un nodo.</small>
         </div>
 
         {categoria === "SENSOR" && (
           <fieldset className="form-group mb-3 tipo-dato-selector">
-            <legend className="tipo-dato-selector-heading"><span>Variables que mide *</span><strong>{tiposDatoSeleccionados.length} seleccionadas</strong></legend>
-            <p className="tipo-dato-selector-hint">Marque una o varias variables que este sensor puede entregar.</p>
+            <legend className="tipo-dato-selector-heading"><span>Variables que puede medir *</span><strong>{tiposDatoSeleccionados.length} {tiposDatoSeleccionados.length === 1 ? "seleccionada" : "seleccionadas"}</strong></legend>
+            <p className="tipo-dato-selector-hint">Seleccione todas las variables que este modelo de sensor puede reportar.</p>
             <div className="tipo-dato-options">
-            {tiposDato.length ? tiposDato.map((tipoDato) => (
+            {cargandoTiposDato ? <p className="tipo-dato-empty" role="status">Cargando variables…</p> : tiposDato.length ? tiposDato.map((tipoDato) => {
+              const Icono = iconoTipoDato(tipoDato.icono, tipoDato.nombre);
+              return (
               <label className="tipo-dato-option" key={tipoDato.id}>
                 <input
                   type="checkbox"
@@ -135,12 +144,14 @@ function TiposForm({ show, onHide, onGuardado, componente }) {
                     ? [...new Set([...actuales, Number(tipoDato.id)])]
                     : actuales.filter((id) => id !== Number(tipoDato.id)))}
                 />
+                <span className="tipo-dato-option-icon" aria-hidden="true"><Icono /></span>
                 <span className="tipo-dato-option-copy">
                   <strong>{tipoDato.nombre}</strong>
                   <small>{tipoDato.unidad || "Sin unidad"}</small>
                 </span>
               </label>
-            )) : <small className="text-muted">No hay tipos de dato configurados.</small>}
+            );
+            }) : <p className="tipo-dato-empty">No hay variables configuradas todavía.</p>}
             </div>
           </fieldset>
         )}

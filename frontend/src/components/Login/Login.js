@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "../../context/AuthContext";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Container } from "react-bootstrap";
 import { AiOutlineEye, AiOutlineEyeInvisible } from "react-icons/ai";
 
@@ -15,6 +15,7 @@ function Login() {
 
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   async function handleLogin() {
     if (!usuario || !password) {
@@ -40,7 +41,11 @@ function Login() {
       }
 
       login(datos.token);
-      navigate("/");
+      const destino = location.state?.from;
+      const rutaDestino = destino
+        ? `${destino.pathname || "/"}${destino.search || ""}${destino.hash || ""}`
+        : "/";
+      navigate(rutaDestino, { replace: true });
     } catch {
       setError("Error al conectar con el servidor");
     } finally {

@@ -9,7 +9,7 @@ function respuestaJson(datos) {
   return { ok: true, status: 200, json: async () => datos };
 }
 
-function prepararApi() {
+function prepararApi(lecturas = []) {
   jest.spyOn(global, "fetch").mockImplementation((url) => {
     const ruta = String(url);
     if (ruta.includes("/api/dispositivos")) return Promise.resolve(respuestaJson([
@@ -18,7 +18,7 @@ function prepararApi() {
     ]));
     if (ruta.includes("/api/catalogos/tipos-dato")) return Promise.resolve(respuestaJson([{ id: 1, nombre: "Temperatura" }]));
     if (ruta.includes("/api/catalogos/zonas")) return Promise.resolve(respuestaJson([{ id: 1, zona: "Zona 1", ubicacion_id: 1 }]));
-    if (ruta.includes("/api/lecturas")) return Promise.resolve(respuestaJson({ datos: [], total_paginas: 1, total: 0 }));
+    if (ruta.includes("/api/lecturas")) return Promise.resolve(respuestaJson({ datos: lecturas, total_paginas: 1, total: lecturas.length }));
     return Promise.reject(new Error("Solicitud no esperada"));
   });
 }
@@ -80,5 +80,29 @@ describe("botón para restablecer filtros del historial", () => {
     expect(await screen.findByRole("button", { name: "Nodo: Todos los nodos" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: /Fecha y hora inicial/ })).toHaveValue("");
     expect(screen.getByRole("textbox", { name: /Fecha y hora final/ })).toHaveValue("");
+  });
+
+  test("la tabla de lecturas conserva nodo, sensor, medición y fecha completa en su estructura móvil", async () => {
+    prepararApi([{
+      id: 42,
+      dispositivo: "Nodo 4",
+      sensor: "SEN0193",
+      sensor_id: 6,
+      tipo_dato: "Humedad del sustrato",
+      dato: 36.73,
+      unidad: "%",
+      zona: "Zona demo D",
+      created_at: "2026-12-08T13:15:00.000Z",
+    }]);
+    render(<Datos />);
+
+    const row = await screen.findByText("Nodo 4").then((node) => node.closest("tr"));
+    expect(row.querySelector('[data-label="Sensor"]')).toHaveTextContent("SEN0193");
+    expect(row.querySelector('[data-label="Medición"]')).toHaveTextContent("Humedad del sustrato");
+    expect(row.querySelector('[data-label="Medición"]')).toHaveTextContent("36.73 %");
+    expect(row.querySelector('[data-label="Fecha y hora"]')).toHaveTextContent("dic");
+    expect(row.querySelector('[data-label="Fecha y hora"]')).toHaveTextContent("05:15");
+    expect(row.querySelector(".reading-zone")).toHaveClass("d-none");
+    expect(row.querySelector(".reading-source-detail")).not.toBeInTheDocument();
   });
 });

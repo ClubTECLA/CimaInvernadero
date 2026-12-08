@@ -326,15 +326,6 @@
   color: #eef8f1 !important;
 }
 
-:root[data-theme="dark"] .zone-map-segment { text-shadow: 0 1px 2px #17211c; }
-:root[data-theme="dark"] .zone-map-segment > span {
-  color: #f5fbf7 !important;
-  border-color: #d6e7dc;
-  background: #173b2e;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 70%), 0 0 0 1px rgb(8 22 15 / 82%);
-  text-shadow: none;
-}
-
 :root[data-theme="dark"] .home-node-marker {
   border-color: var(--node-status-color, #60796b);
   background: var(--ui-primary, #075741);
@@ -506,6 +497,16 @@
 :root[data-theme="dark"] .form-select.is-invalid {
   border-color: #e07a72 !important;
   box-shadow: 0 0 0 0.2rem rgba(224, 122, 114, 0.25) !important;
+}
+
+:root[data-theme="dark"] .node-component-display-name .btn-outline-success {
+  border-color: #69c68b;
+  color: #92e0ad;
+}
+:root[data-theme="dark"] .node-component-display-name .btn-outline-success:hover:not(:disabled),
+:root[data-theme="dark"] .node-component-display-name .btn-outline-success:focus-visible {
+  color: #10291c;
+  background: #92e0ad;
 }
 
 @media (prefers-reduced-motion: reduce) {

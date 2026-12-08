@@ -44,6 +44,34 @@ function nivelBateria(dispositivo) {
   return porcentaje <= 20 ? "is-low" : porcentaje <= 50 ? "is-medium" : "is-high";
 }
 
+function origenLectura(lectura, nodoId) {
+  const esNombreGenerico = (valor) => [
+    "dispositivo sin identificar",
+    "sensor sin identificar",
+    "origen no registrado",
+    "sin identificar",
+  ].includes(String(valor || "").trim().toLocaleLowerCase("es-MX"));
+  const nombrePersonalizado = String(lectura.sensor_nombre || lectura.nombre_personalizado || "").trim();
+  if (nombrePersonalizado && !esNombreGenerico(nombrePersonalizado)) return nombrePersonalizado;
+
+  const sensorId = lectura.sensor_catalog_id ?? lectura.sensor_id;
+  const nombreSensor = String(lectura.sensor || "").trim();
+  if (nombreSensor && !esNombreGenerico(nombreSensor)) return nombreSensor;
+
+  const modelo = String(lectura.sensor_modelo || "").trim();
+  if (modelo && !esNombreGenerico(modelo)) {
+    return sensorId !== null && sensorId !== undefined && sensorId !== ""
+      ? `${modelo} #${sensorId}`
+      : modelo;
+  }
+  if (sensorId !== null && sensorId !== undefined && sensorId !== "") return `Sensor #${sensorId}`;
+
+  const dispositivoId = lectura.dispositivo_id ?? nodoId;
+  if (dispositivoId !== null && dispositivoId !== undefined && dispositivoId !== "") return `Dispositivo #${dispositivoId}`;
+  if (lectura.tipo_dato_id !== null && lectura.tipo_dato_id !== undefined) return `Punto #${lectura.tipo_dato_id}`;
+  return "Punto de medición";
+}
+
 function Dispositivos() {
   const { isAuthenticated } = useAuth();
   const { ubicacionId } = useLocation();
@@ -436,6 +464,10 @@ function Dispositivos() {
                       <span className="nodo-telemetria__label"><FiBattery aria-hidden="true" /> Nivel de batería</span>
                       <span className="nodo-telemetria__value">{mostrarPorcentajeBateria(display?.bateria_porcentaje)}</span>
                     </div>}
+                    {display?.tipo_alimentacion !== "CORRIENTE_DIRECTA" && <div className="nodo-telemetria__item">
+                      <span className="nodo-telemetria__label">Lectura analógica reportada</span>
+                      <span className="nodo-telemetria__value">{Number.isFinite(Number(display?.bateria_millivolts)) && display?.bateria_millivolts !== null ? `${display.bateria_millivolts} mV` : "Sin lectura"}</span>
+                    </div>}
                     <div className="nodo-telemetria__item">
                       <span className="nodo-telemetria__label"><FiClock aria-hidden="true" /> Intervalo entre lecturas</span>
                       <span className="nodo-telemetria__value">{mostrarIntervaloConfigurado(display)}</span>
@@ -448,7 +480,7 @@ function Dispositivos() {
                   <section className="node-readings-section" aria-labelledby="node-readings-title">
                     <div className="node-readings-heading">
                       <div><h3 id="node-readings-title">Mediciones recientes</h3><p>Último valor de cada punto de medición, sin combinar lecturas.</p></div>
-                      {lecturasRecientes.length > 0 && <span className="node-readings-count">{lecturasRecientes.length} mediciones</span>}
+                      {lecturasRecientes.length > 0 && <span className="node-readings-count" aria-label={`${lecturasRecientes.length} mediciones`} title={`${lecturasRecientes.length} mediciones`}>{lecturasRecientes.length}</span>}
                     </div>
                     {cargandoDetalleNodo ? <p className="node-detail-status" role="status">Cargando información reciente…</p>
                       : lecturasVisibles.length ? <>
@@ -456,8 +488,9 @@ function Dispositivos() {
                           const fechaLectura = lectura.captured_at || lectura.received_at || lectura.created_at;
                           const fechaLecturaLocal = parsearFechaHora(fechaLectura);
                           const IconoDato = iconoTipoDato(lectura.icono, lectura.tipo_dato);
-                          const origen = lectura.sensor_nombre || lectura.sensor || lectura.sensor_modelo || (lectura.sensor_id ? `Sensor ${lectura.sensor_id}` : "Dispositivo sin identificar");
-                          return <article className="node-reading-row" key={`${lectura.sensor_id ?? "sin-sensor"}-${lectura.tipo_dato_id || lectura.tipo_dato}`}>
+                          const origen = origenLectura(lectura, display?.id);
+                          const identificadorLectura = lectura.sensor_catalog_id ?? lectura.sensor_id ?? lectura.tipo_dato_id ?? lectura.tipo_dato;
+                          return <article className="node-reading-row" key={`${identificadorLectura ?? "sin-sensor"}-${lectura.tipo_dato_id || lectura.tipo_dato}`}>
                             <div className="node-reading-copy"><span className="node-reading-icon"><IconoDato aria-hidden="true" /></span><div><strong>{lectura.tipo_dato}</strong><span title={origen}>{origen}</span></div></div>
                             <div className="node-reading-measure"><b>{lectura.dato} <small>{lectura.unidad}</small></b>{fechaLecturaLocal && <time dateTime={fechaLecturaLocal.toISOString()}><FiClock aria-hidden="true" />{fechaLecturaLocal.toLocaleString("es-MX", { timeZone: "America/Tijuana", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</time>}</div>
                           </article>;

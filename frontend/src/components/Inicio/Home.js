@@ -32,6 +32,9 @@ import {
 import { iconoTipoDato } from "../../utils/tipoDatoIconos";
 import { DEMO_HOME, demoHomeFixture, getDemoAveragesForLocation, getDemoLocationFixtureId, getDemoNodesForLocation, getDemoReadingsForNode } from "../../demo/monitorinHomeFixture";
 
+const INTERVALO_ACTUALIZACION_NODOS_MS = 15000;
+const INTERVALO_CARRUSEL_PROMEDIOS_MS = 5500;
+
 function leerDimensiones(ubicacion) {
   if (!ubicacion) return null;
   const dimensiones = [ubicacion.largo, ubicacion.ancho, ubicacion.altura].map(Number);
@@ -40,10 +43,22 @@ function leerDimensiones(ubicacion) {
     : null;
 }
 
-function etiquetaLectura(indice) {
-  // The current API's `sensor` field is the component/model name, not the
-  // install location. Keep a plain number until a user-facing point name exists.
-  return `Punto ${indice + 1}`;
+function etiquetaSensorLectura(lectura) {
+  const idValor = lectura.sensor_catalog_id ?? lectura.sensor_id;
+  const id = idValor === null || idValor === undefined || String(idValor).trim() === ""
+    ? ""
+    : String(idValor).trim();
+  const modelo = String(lectura.sensor_modelo || "").trim();
+  const nombre = String(lectura.sensor_nombre_personalizado || lectura.nombre_personalizado || lectura.sensor_nombre || lectura.sensor || "").trim();
+  const nombreGenerico = ["sensor", "sensor sin identificar", "origen no registrado"].includes(nombre.toLocaleLowerCase("es-MX"));
+  const nombreGeneradoPorApi = modelo && id && [
+    `${modelo} ${id}`,
+    `${modelo} #${id}`,
+  ].some((valor) => nombre.toLocaleLowerCase("es-MX") === valor.toLocaleLowerCase("es-MX"));
+  const base = nombre && !nombreGenerico && !nombreGeneradoPorApi ? nombre : modelo || (nombreGenerico ? "" : nombre) || "Sensor";
+  if (!id) return base === "Sensor" ? "Sensor sin identificar" : base;
+  if (new RegExp(`(?:#|\\s)${id}$`).test(base)) return base;
+  return `${base} #${id}`;
 }
 
 function formatearFechaHora(valor) {
@@ -79,6 +94,8 @@ function Home() {
     : null;
   const [lecturas, setLecturas] = useState(() => DEMO_HOME ? getDemoAveragesForLocation(demoHomeFixture.locations[0].id) : []);
   const [indicePromedios, setIndicePromedios] = useState(0);
+  const [pausarCarruselPromedios, setPausarCarruselPromedios] = useState(false);
+  const [movimientoReducido, setMovimientoReducido] = useState(false);
   const [nodos, setNodos] = useState(() => DEMO_HOME ? demoHomeFixture.nodes : []);
   const [actuadores, setActuadores] = useState(() => DEMO_HOME ? demoHomeFixture.actuators : []);
   const [cargandoActuadores, setCargandoActuadores] = useState(!DEMO_HOME);
@@ -115,6 +132,7 @@ function Home() {
     );
   });
   const estadosVisiblesEnMapa = obtenerEstadosLeyendaMapa(nodosConUbicacion);
+  const centrarPlanoSinSeleccion = !nodoSeleccionado && Boolean(ubicacionActual) && nodosConUbicacion.length > 0;
   const mapaEnEstadoVacio = !errorNodos && !errorUbicaciones && !ubicacionesCargando && (
     !ubicacionActual ||
     nodosDeUbicacion.length === 0 ||
@@ -141,21 +159,63 @@ function Home() {
   useEffect(() => setIndicePromedios(0), [ubicacionActual?.id]);
 
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") return undefined;
+    const preferenciaMovimiento = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const actualizarPreferencia = () => setMovimientoReducido(preferenciaMovimiento.matches);
+    actualizarPreferencia();
+    preferenciaMovimiento.addEventListener?.("change", actualizarPreferencia);
+    return () => preferenciaMovimiento.removeEventListener?.("change", actualizarPreferencia);
+  }, []);
+
+  useEffect(() => {
+    if (lecturas.length <= 3 || pausarCarruselPromedios || movimientoReducido) return undefined;
+    const temporizador = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        setIndicePromedios((indice) => (indice + 1) % lecturas.length);
+      }
+    }, INTERVALO_CARRUSEL_PROMEDIOS_MS);
+    return () => window.clearInterval(temporizador);
+  }, [lecturas.length, movimientoReducido, pausarCarruselPromedios]);
+
+  useEffect(() => {
     if (DEMO_HOME) return undefined;
-    const controller = new AbortController();
-    setErrorNodos(null);
-    fetchJson(`${API_URL}/api/dispositivos`, { signal: controller.signal })
-      .then((datos) => {
-        setNodos(datos.slice().sort((a, b) => a.id - b.id));
+    let activo = true;
+    let temporizador = null;
+    let solicitud = null;
+
+    async function actualizarNodos() {
+      solicitud?.abort();
+      solicitud = new AbortController();
+      try {
+        const datos = await fetchJson(`${API_URL}/api/dispositivos`, {
+          signal: solicitud.signal,
+          cache: "no-store",
+        });
+        if (!activo) return;
+        if (!Array.isArray(datos)) throw new Error("La API devolvió una lista de nodos no válida.");
+        const nodosActualizados = datos.slice().sort((a, b) => a.id - b.id);
+        setNodos(nodosActualizados);
+        setNodoSeleccionado((seleccionado) => seleccionado
+          ? nodosActualizados.find((nodo) => String(nodo.id) === String(seleccionado.id)) || null
+          : null);
         setErrorNodos(null);
-      })
-      .catch((err) => {
-        if (err.name !== "AbortError") {
-          setNodos([]);
-          setErrorNodos("Los nodos no están disponibles en este momento. Compruebe su conexión e inténtelo de nuevo.");
+      } catch (err) {
+        if (activo && err.name !== "AbortError") {
+          setErrorNodos("No se pudo actualizar el estado de los nodos. Compruebe la conexión; los datos visibles podrían estar desactualizados.");
         }
-      });
-    return () => controller.abort();
+      } finally {
+        if (activo) {
+          temporizador = setTimeout(actualizarNodos, INTERVALO_ACTUALIZACION_NODOS_MS);
+        }
+      }
+    }
+
+    actualizarNodos();
+    return () => {
+      activo = false;
+      if (temporizador !== null) clearTimeout(temporizador);
+      solicitud?.abort();
+    };
   }, [reintentoNodos]);
 
   useEffect(() => {
@@ -269,30 +329,16 @@ function Home() {
   }, [ubicacionActual?.id, ubicacionesCargando, reintentoPromedio]);
 
   const lecturasPresentadas = (() => {
-    const totalPorDato = new Map();
     const ordenadas = [...lecturasNodo].sort((a, b) =>
       String(a.tipo_dato || "").localeCompare(String(b.tipo_dato || ""), "es") ||
       Number(a.sensor_id || 0) - Number(b.sensor_id || 0),
     );
-    ordenadas.forEach((lectura) => {
-      const llave = lectura.tipo_dato_id || lectura.tipo_dato;
-      totalPorDato.set(llave, (totalPorDato.get(llave) || 0) + 1);
-    });
-    const indices = new Map();
-    return ordenadas.map((lectura) => {
-      const llave = lectura.tipo_dato_id || lectura.tipo_dato;
-      const indice = indices.get(llave) || 0;
-      indices.set(llave, indice + 1);
-      return {
-        ...lectura,
-        etiquetaPunto: totalPorDato.get(llave) > 1 ? etiquetaLectura(indice) : null,
-        etiquetaSensor: lectura.sensor_id !== null && lectura.sensor_id !== undefined
-          ? `${lectura.sensor || "Sensor"} #${lectura.sensor_id}`
-          : lectura.sensor || null,
-        fechaVisible: lectura.captured_at || lectura.received_at || lectura.created_at || null,
-        etiquetaFecha: lectura.captured_at ? "Medición" : "Recibida",
-      };
-    });
+    return ordenadas.map((lectura) => ({
+      ...lectura,
+      etiquetaSensor: etiquetaSensorLectura(lectura),
+      fechaVisible: lectura.captured_at || lectura.received_at || lectura.created_at || null,
+      etiquetaFecha: lectura.captured_at ? "Medición" : "Recibida",
+    }));
   })();
   const totalPaginasLecturasNodo = Math.max(1, Math.ceil(lecturasPresentadas.length / LECTURAS_POR_PAGINA));
   const lecturasNodoVisibles = lecturasPresentadas.slice(
@@ -328,7 +374,7 @@ function Home() {
             <div><FiMapPin aria-hidden="true" /><h2>Plano del sitio</h2></div>
           </div>
         </div>
-        <Row className={`g-3 align-items-stretch home-plan-row monitorin-home__main-grid${mapaEnEstadoVacio ? " monitorin-home__main-grid--empty" : ""}`}>
+        <Row className={`g-3 align-items-stretch home-plan-row monitorin-home__main-grid${mapaEnEstadoVacio ? " monitorin-home__main-grid--empty" : ""}${centrarPlanoSinSeleccion ? " monitorin-home__main-grid--unselected" : ""}`}>
           <Col xl={7}>
             <div className={`home-plan-frame monitorin-home__map${mapaEnEstadoVacio ? " is-empty" : ""}`} role="region" aria-label="Plano de la ubicación con su distribución y nodos" style={{ backgroundImage: fondoPlano, backgroundSize: "100% 100%", "--site-aspect-ratio": proporcionPlano }}>
               {!errorNodos && !errorUbicaciones && !ubicacionesCargando && ubicacionActual && nodosDeUbicacion.length > 0 && nodosConUbicacion.length === 0 && (
@@ -360,7 +406,7 @@ function Home() {
               </div>
             </div>
           </Col>
-          <Col xl={5}>
+          {!centrarPlanoSinSeleccion && <Col xl={5}>
             <aside className={`home-node-details monitorin-home__node-panel${nodoSeleccionado ? " has-selection" : " is-empty"}`} aria-live="polite" aria-busy={cargandoNodo || cargandoActuadores}>
               {nodoSeleccionado ? (
                 <>
@@ -403,7 +449,7 @@ function Home() {
                   </section>
                   <section className="home-node-latest-readings monitorin-home__readings">
                     <div className="monitorin-home__section-title">
-                      <div><h3>Lecturas actuales</h3><p>Último valor recibido de cada punto de este nodo.</p></div>
+                      <div><h3>Lecturas actuales</h3><p>Última lectura de cada variable y sensor del nodo.</p></div>
                       {lecturasPresentadas.length > 0 && <span className="monitorin-home__section-count">{lecturasPresentadas.length}</span>}
                     </div>
                     {cargandoNodo ? <p className="home-node-readings-status">Cargando lecturas...</p>
@@ -414,7 +460,7 @@ function Home() {
                             {React.createElement(iconoTipoDato(lectura.tipo_dato_icono, lectura.tipo_dato), { className: "monitorin-home__reading-icon", "aria-hidden": true })}
                             <div>
                               <strong>{lectura.tipo_dato}</strong>
-                              {(lectura.etiquetaPunto || lectura.etiquetaSensor || lectura.fechaVisible) && <span>{lectura.etiquetaPunto && <em>{lectura.etiquetaPunto}</em>}{lectura.etiquetaPunto && (lectura.etiquetaSensor || lectura.fechaVisible) ? " · " : ""}{lectura.etiquetaSensor && <em>{lectura.etiquetaSensor}</em>}{(lectura.etiquetaPunto || lectura.etiquetaSensor) && lectura.fechaVisible ? " · " : ""}{lectura.fechaVisible && <time dateTime={lectura.fechaVisible}>{lectura.etiquetaFecha}: {formatearFechaHora(lectura.fechaVisible)}</time>}</span>}
+                              {(lectura.etiquetaSensor || lectura.fechaVisible) && <span>{lectura.etiquetaSensor && <em>{lectura.etiquetaSensor}</em>}{lectura.etiquetaSensor && lectura.fechaVisible ? " · " : ""}{lectura.fechaVisible && <time dateTime={lectura.fechaVisible}>{lectura.etiquetaFecha}: {formatearFechaHora(lectura.fechaVisible)}</time>}</span>}
                             </div>
                             <b>{lectura.dato} <small>{lectura.unidad}</small></b>
                           </article>
@@ -478,7 +524,7 @@ function Home() {
                 </div>
               )}
             </aside>
-          </Col>
+          </Col>}
         </Row>
         {estadosVisiblesEnMapa.length > 0 && <div className="home-status-legend" role="group" aria-label="Estados de los nodos">
           <span className="home-status-legend__title">Estado de los nodos</span>
@@ -497,9 +543,20 @@ function Home() {
         </div>
         {!ubicacionActual ? <p className="home-average-empty monitorin-home__average-empty" role="status">Los promedios aparecerán aquí cuando seleccione una ubicación.</p>
           : errorLecturas ? <div className="monitorin-inline-alert" role="alert"><span>{errorLecturas}</span><button type="button" onClick={() => setReintentoPromedio((intento) => intento + 1)}>Reintentar</button></div>
-          : lecturas.length > 3 ? <div className="home-average-carousel monitorin-home__average-carousel">
+          : lecturas.length > 3 ? <div
+            className="home-average-carousel monitorin-home__average-carousel"
+            role="region"
+            aria-label="Promedios recientes"
+            aria-roledescription="carrusel"
+            onPointerEnter={() => setPausarCarruselPromedios(true)}
+            onPointerLeave={() => setPausarCarruselPromedios(false)}
+            onFocusCapture={() => setPausarCarruselPromedios(true)}
+            onBlurCapture={(evento) => {
+              if (!evento.currentTarget.contains(evento.relatedTarget)) setPausarCarruselPromedios(false);
+            }}
+          >
             <button type="button" className="home-average-arrow" onClick={() => setIndicePromedios((indice) => (indice - 1 + lecturas.length) % lecturas.length)} aria-label="Ver promedios anteriores"><FiChevronLeft aria-hidden="true" /></button>
-            <div className="home-average-cards" aria-live="polite">{promediosVisibles.map(tarjetaPromedio)}</div>
+            <div className="home-average-cards" aria-live="off">{promediosVisibles.map(tarjetaPromedio)}</div>
             <button type="button" className="home-average-arrow" onClick={() => setIndicePromedios((indice) => (indice + 1) % lecturas.length)} aria-label="Ver siguientes promedios"><FiChevronRight aria-hidden="true" /></button>
           </div> : lecturas.length > 0 ? <div className="home-average-static-cards" aria-live="polite">{lecturas.map(tarjetaPromedio)}</div>
             : <p className="home-average-empty" role="status">No hay lecturas suficientes de esta ubicación durante los últimos 60 minutos para calcular promedios.</p>}

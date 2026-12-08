@@ -1,0 +1,67 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import DispositivosForm from "./DispositivoForm";
+import { useSiteDimensions } from "../../context/SiteDimensionsContext";
+import { useLocation } from "../../context/LocationContext";
+import { fetchAuth } from "../../utils/fetchAuth";
+
+jest.mock("../../context/SiteDimensionsContext", () => ({ useSiteDimensions: jest.fn() }));
+jest.mock("../../context/LocationContext", () => ({ useLocation: jest.fn() }));
+jest.mock("../../utils/fetchAuth", () => ({ fetchAuth: jest.fn() }));
+
+function respuesta(datos, status = 200) {
+  return { ok: status >= 200 && status < 300, status, json: async () => datos };
+}
+
+describe("DispositivosForm: confirmación de cambios de inventario", () => {
+  const fetchOriginal = global.fetch;
+
+  beforeEach(() => {
+    useSiteDimensions.mockReturnValue({ dimensions: { largo: 10, ancho: 8, altura: 4 }, loading: false });
+    useLocation.mockReturnValue({
+      ubicaciones: [{ id: 2, nombre: "Módulo", largo: 10, ancho: 8, altura: 4 }],
+      ubicacionActual: { id: 2, nombre: "Módulo", largo: 10, ancho: 8, altura: 4 },
+    });
+    fetchAuth.mockImplementation(async (url, options = {}) => {
+      if (url.endsWith("/api/dispositivos/nodos/7/configuracion")) return respuesta({ firmware_node_id: 70007 });
+      if (url.endsWith("/api/dispositivos/nodos/7/componentes") && options.method === "POST") {
+        return respuesta({ id: 5, tipo: "DHT22", categoria: "SENSOR", estado: "OPERATIVO" }, 201);
+      }
+      throw new Error(`Solicitud inesperada: ${url}`);
+    });
+    global.fetch = jest.fn(async (url) => {
+      if (String(url).includes("/api/catalogos/zonas")) return respuesta([]);
+      if (String(url).endsWith("/api/catalogos/tipos-dispositivo")) return respuesta([{ id: 1, nombre: "DHT22", categoria: "SENSOR" }]);
+      if (String(url).endsWith("/api/dispositivos/nodos/7/componentes")) return respuesta([]);
+      throw new Error(`Solicitud inesperada: ${url}`);
+    });
+  });
+
+  afterEach(() => {
+    global.fetch = fetchOriginal;
+    jest.clearAllMocks();
+  });
+
+  test("después de agregar un componente distingue el guardado local de la recepción física", async () => {
+    render(<DispositivosForm
+      show
+      onHide={jest.fn()}
+      onGuardado={jest.fn()}
+      dispositivo={{ id: 7, nombre: "Nodo 7", ubicacion_id: 2, estado: "OPERATIVO", tipo_alimentacion: "CORRIENTE_DIRECTA", largo: 1, ancho: 1, altura: 1 }}
+    />);
+
+    const tipo = await screen.findByRole("combobox", { name: "Tipo de dispositivo o actuador" });
+    await screen.findByRole("option", { name: "DHT22 · Sensor" });
+    fireEvent.change(tipo, { target: { value: "1" } });
+    const addButton = screen.getByRole("button", { name: "Agregar" });
+    await waitFor(() => expect(addButton).toBeEnabled());
+    fireEvent.click(addButton);
+
+    const confirmation = await screen.findByText(/Componente guardado en Monitorin/);
+    expect(confirmation).toHaveAttribute("role", "status");
+    expect(confirmation).toHaveTextContent("no envió una orden al gateway ni confirma su recepción por el nodo");
+    await waitFor(() => expect(fetchAuth).toHaveBeenCalledWith(
+      "/api/dispositivos/nodos/7/componentes",
+      expect.objectContaining({ method: "POST" }),
+    ));
+  });
+});

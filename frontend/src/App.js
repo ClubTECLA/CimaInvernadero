@@ -10,6 +10,8 @@ import { AuthProvider } from "./context/AuthContext";
 import { SiteDimensionsProvider } from "./context/SiteDimensionsContext";
 import { LocationProvider } from "./context/LocationContext";
 import AppErrorBoundary from "./components/AppErrorBoundary";
+import ProtectedRoute from "./components/ProtectedRoute";
+import NotFound from "./components/NotFound";
 
 const Login = lazy(() => import("./components/Login/Login"));
 const Home = lazy(() => import("./components/Inicio/Home"));
@@ -21,6 +23,10 @@ const Configuracion = lazy(
   () => import("./components/Configuracion/Configuracion"),
 );
 const Control = lazy(() => import("./components/Control/Control"));
+
+function MainLandmark({ children }) {
+  return <main className="app-route-main">{children}</main>;
+}
 
 function App() {
   const [load, updateLoad] = useState(true);
@@ -39,17 +45,19 @@ function App() {
        <Router>
         <Preloader load={load} />
         <div className="App" id={load ? "no-scroll" : "scroll"}>
+          <a className="skip-to-content" href="#main-content">Saltar al contenido principal</a>
           <NavBar />
-          <div className="app-content">
+          <div className="app-content" id="main-content" tabIndex="-1">
             <AppErrorBoundary>
               <Suspense fallback={<div className="app-loading" role="status">Cargando pantalla…</div>}>
                 <Routes>
-                  <Route path="/login" element={<Login />} />
+                  <Route path="/login" element={<MainLandmark><Login /></MainLandmark>} />
                   <Route path="/" element={<Home />} />
-                  <Route path="/datos" element={<Datos />} />
-                  <Route path="/dispositivos" element={<Dispositivos />} />
-                  <Route path="/control" element={<Control />} />
-                  <Route path="/configuracion" element={<Configuracion />} />
+                  <Route path="/datos" element={<MainLandmark><Datos /></MainLandmark>} />
+                  <Route path="/dispositivos" element={<MainLandmark><Dispositivos /></MainLandmark>} />
+                  <Route path="/control" element={<MainLandmark><Control /></MainLandmark>} />
+                  <Route path="/configuracion" element={<ProtectedRoute><MainLandmark><Configuracion /></MainLandmark></ProtectedRoute>} />
+                  <Route path="*" element={<MainLandmark><NotFound /></MainLandmark>} />
                 </Routes>
               </Suspense>
             </AppErrorBoundary>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FiAlertTriangle, FiBattery, FiBell, FiChevronDown, FiMail, FiMapPin, FiRefreshCw, FiWifiOff } from "react-icons/fi";
+import { FiAlertTriangle, FiBattery, FiBell, FiChevronDown, FiChevronLeft, FiChevronRight, FiMail, FiMapPin, FiRefreshCw, FiWifiOff } from "react-icons/fi";
 import { useLocation } from "../../context/LocationContext";
 import { API_URL } from "../../utils/api";
 import { fetchAuth } from "../../utils/fetchAuth";
@@ -15,9 +15,10 @@ const EVENT_LABELS = {
 };
 const CONNECTION_LABELS = {
   RECIBIENDO: "Comunicación reciente",
-  ATRASADO: "Sin comunicación reciente",
+  ATRASADO: "Sin respuesta reciente",
   SIN_COMUNICACION: "Sin comunicación registrada",
 };
+const NODES_PER_PAGE = 3;
 
 async function requestJson(url, options) {
   const response = await fetchAuth(url, options);
@@ -26,8 +27,8 @@ async function requestJson(url, options) {
   return data;
 }
 
-function correosDesdeTexto(value) {
-  return [...new Set(String(value || "").split(/[\s,;]+/).map((email) => email.trim().toLowerCase()).filter(Boolean))];
+function normalizarCorreos(values) {
+  return [...new Set(values.map((email) => String(email || "").trim().toLowerCase()).filter(Boolean))];
 }
 
 function formatoFecha(value) {
@@ -50,7 +51,7 @@ export default function AlertSubscriptions() {
   const { ubicaciones, ubicacionId } = useLocation();
   const [locationId, setLocationId] = useState(ubicacionId || "");
   const [snapshot, setSnapshot] = useState(null);
-  const [emailsText, setEmailsText] = useState("");
+  const [recipients, setRecipients] = useState([]);
   const [events, setEvents] = useState(EVENT_DEFAULTS);
   const [testEmail, setTestEmail] = useState("");
   const [loading, setLoading] = useState(false);
@@ -60,6 +61,7 @@ export default function AlertSubscriptions() {
   const [notice, setNotice] = useState("");
   const [refreshingActive, setRefreshingActive] = useState(false);
   const [retryingIncidentId, setRetryingIncidentId] = useState(null);
+  const [nodePages, setNodePages] = useState({});
   const loadSequence = useRef(0);
   const previousContextLocationId = useRef(ubicacionId);
   const location = useMemo(() => ubicaciones.find((item) => String(item.id) === String(locationId)), [ubicaciones, locationId]);
@@ -86,7 +88,8 @@ export default function AlertSubscriptions() {
       const data = await requestJson(`${API_URL}/api/alertas/configuracion?ubicacion_id=${encodeURIComponent(locationId)}`);
       if (sequence !== loadSequence.current) return;
       setSnapshot(data);
-      setEmailsText(data.correos.join("\n"));
+      setRecipients((data.destinatarios || data.correos.map((email) => ({ email, enabled: true })))
+        .map((item) => ({ email: item.email, enabled: item.enabled !== false })));
       setTestEmail(data.correos[0] || "");
       setEvents(EVENT_DEFAULTS.map((base) => ({ ...base, ...(data.eventos.find((item) => item.event_type === base.event_type) || {}) })));
     } catch (loadError) {
@@ -132,7 +135,11 @@ export default function AlertSubscriptions() {
       await requestJson(`${API_URL}/api/alertas/configuracion/${encodeURIComponent(locationId)}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ correos: correosDesdeTexto(emailsText), eventos: events }),
+        body: JSON.stringify({
+          correos: normalizarCorreos(recipients.map((item) => item.email)),
+          destinatarios: recipients.map((item) => ({ ...item, email: String(item.email || "").trim().toLowerCase() })),
+          eventos: events,
+        }),
       });
       setNotice("Suscripciones guardadas. Los cambios se aplican al siguiente ciclo de revisión.");
       await load();
@@ -208,56 +215,129 @@ export default function AlertSubscriptions() {
         <p className="alert-subscriptions__empty" role="status">Registre una ubicación para configurar sus alertas.</p> : snapshot && <>
         <form onSubmit={save}>
           <div className="alert-subscriptions__recipient-panel">
-            <label htmlFor="alert-recipients"><span><FiMail aria-hidden="true" /> Correos destinatarios</span>
-              <textarea id="alert-recipients" rows="3" value={emailsText} onChange={(event) => setEmailsText(event.target.value)} placeholder="Una dirección por línea o separadas por coma" />
-            </label>
-            <small>Estos destinatarios recibirán los eventos habilitados de {location?.nombre}. Puede añadir varios correos.</small>
+            <div className="alert-subscriptions__recipient-heading">
+              <div><strong><FiMail aria-hidden="true" /> Destinatarios de {location?.nombre}</strong>
+                <small>Administre quién recibe avisos y qué eventos están activos en esta ubicación.</small></div>
+              <button type="button" className="alert-subscriptions__recipient-add" onClick={() => setRecipients((current) => [...current, { email: "", enabled: true }])}>Añadir correo</button>
+            </div>
+            <div className="alert-subscriptions__recipient-table-wrap">
+              <table className="alert-subscriptions__recipient-table">
+                <thead><tr><th scope="col">Correo</th><th scope="col">Recibe estos avisos</th><th scope="col">Estado</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr></thead>
+                <tbody>
+                  {recipients.map((recipient, index) => <tr key={`recipient-${index}`} className={recipient.enabled ? "is-enabled" : "is-disabled"}>
+                    <td data-label="Correo"><input
+                      type="email" maxLength="254" value={recipient.email}
+                      onChange={(event) => setRecipients((current) => current.map((item, row) => row === index ? { ...item, email: event.target.value } : item))}
+                      aria-label={`Correo destinatario ${index + 1}`} placeholder="nombre@ejemplo.com"
+                    /></td>
+                    <td data-label="Recibe estos avisos"><div className="alert-subscriptions__recipient-events">
+                      {events.filter((item) => item.enabled && item.node_ids.length).map((item) => {
+                        const title = EVENT_LABELS[item.event_type]?.title || item.event_type;
+                        const nodes = snapshot.nodos.filter((node) => item.node_ids.includes(Number(node.id))).map((node) => node.nombre || `Nodo ${node.id}`);
+                        return <span className="alert-subscriptions__recipient-event" key={item.event_type}>
+                          <strong>{title}</strong><small>{nodes.length ? nodes.join(", ") : "Sin nodos seleccionados"}</small>
+                        </span>;
+                      })}
+                      {!events.some((item) => item.enabled && item.node_ids.length) && <small className="alert-subscriptions__no-events">Sin avisos activos en esta ubicación</small>}
+                    </div></td>
+                    <td data-label="Estado"><label className="alert-subscriptions__recipient-status">
+                      <input type="checkbox" checked={recipient.enabled} onChange={(event) => setRecipients((current) => current.map((item, row) => row === index ? { ...item, enabled: event.target.checked } : item))} aria-label={`Habilitar alertas para el correo ${index + 1}`} />
+                      <span>{recipient.enabled ? "Habilitado" : "Deshabilitado"}</span>
+                    </label></td>
+                    <td data-label="Acciones"><button type="button" className="alert-subscriptions__recipient-remove" onClick={() => setRecipients((current) => current.filter((_, row) => row !== index))} aria-label={`Quitar correo destinatario ${index + 1}`} title="Quitar correo">×</button></td>
+                  </tr>)}
+                  {!recipients.length && <tr><td colSpan="4"><p className="alert-subscriptions__recipient-empty">Aún no hay destinatarios. Añada un correo para recibir avisos.</p></td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <small>Los eventos y nodos seleccionados abajo se aplican a los correos habilitados. Puede agregar tantos destinatarios como necesite. Al reactivar un correo, recibirá alertas nuevas; no se reenvían incidencias que ya estaban abiertas.</small>
           </div>
 
           <div className="alert-subscriptions__event-list">
             {events.map((item) => {
               const meta = EVENT_LABELS[item.event_type];
               const batteryEvent = item.event_type === "BATERIA_BAJA";
-              return <fieldset className="alert-subscriptions__event" key={item.event_type}>
-                <legend>{meta.title}</legend>
-                <p>{meta.description}</p>
+              const EventIcon = batteryEvent ? FiBattery : FiWifiOff;
+              return <fieldset className={`alert-subscriptions__event${batteryEvent ? " is-battery" : " is-communication"}`} key={item.event_type}>
+                <legend className="alert-subscriptions__event-legend">
+                  <span className="alert-subscriptions__event-icon" aria-hidden="true"><EventIcon /></span>
+                  <span>{meta.title}</span>
+                </legend>
+                <p className="alert-subscriptions__event-description">{meta.description}</p>
                 <label className="alert-subscriptions__toggle">
                   <input type="checkbox" checked={item.enabled} onChange={(event) => updateEvent(item.event_type, { enabled: event.target.checked })} />
-                  <span>Activar este aviso</span>
+                  <span className="alert-subscriptions__toggle-track" aria-hidden="true" />
+                  <strong>Activar aviso</strong>
                 </label>
                 {batteryEvent && <label className="alert-subscriptions__threshold">Avisar cuando la batería llegue a
                   <span><input type="number" min="1" max="50" step="1" value={item.battery_threshold} onChange={(event) => updateEvent(item.event_type, { battery_threshold: Number(event.target.value) })} disabled={!item.enabled} /> % o menos</span>
                 </label>}
-                <div className="alert-subscriptions__nodes-title"><strong>Nodos de {location?.nombre || "esta ubicación"}</strong><span>{item.node_ids.length} seleccionados</span><small>Los nodos inactivos o en mantenimiento se omiten.</small></div>
-                {snapshot.nodos.length ? <div className="alert-subscriptions__nodes">
-                  {snapshot.nodos.map((node) => <label key={node.id} className="alert-subscriptions__node">
-                    <input type="checkbox" checked={item.node_ids.includes(Number(node.id))} disabled={!item.enabled || (batteryEvent && node.tipo_alimentacion !== "BATERIA")}
+                {snapshot.nodos.length ? (() => {
+                  const pageCount = Math.ceil(snapshot.nodos.length / NODES_PER_PAGE);
+                  const page = Math.min(nodePages[item.event_type] || 0, pageCount - 1);
+                  const pageNodes = snapshot.nodos.slice(page * NODES_PER_PAGE, (page + 1) * NODES_PER_PAGE);
+                  const eligibleNodes = snapshot.nodos.filter((node) => !batteryEvent || node.tipo_alimentacion === "BATERIA");
+                  const allEligibleSelected = eligibleNodes.length > 0 && eligibleNodes.every((node) => item.node_ids.includes(Number(node.id)));
+                  const firstNode = page * NODES_PER_PAGE + 1;
+                  const lastNode = Math.min((page + 1) * NODES_PER_PAGE, snapshot.nodos.length);
+                  return <>
+                  <div className="alert-subscriptions__nodes-title">
+                    <div><strong>Nodos a vigilar</strong><small>Los nodos inactivos o en mantenimiento se omiten.</small></div>
+                    <div className="alert-subscriptions__node-selection-actions">
+                      <span>{item.node_ids.length} de {eligibleNodes.length}</span>
+                      <button type="button" onClick={() => updateEvent(item.event_type, {
+                        node_ids: allEligibleSelected ? [] : eligibleNodes.map((node) => Number(node.id)),
+                      })} disabled={!item.enabled || !eligibleNodes.length}>
+                        {allEligibleSelected ? "Quitar todos" : "Seleccionar todos"}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="alert-subscriptions__nodes">
+                  {pageNodes.map((node) => {
+                    const selected = item.node_ids.includes(Number(node.id));
+                    const disabled = !item.enabled || (batteryEvent && node.tipo_alimentacion !== "BATERIA");
+                    const nodeState = node.estado_administrativo || node.estado || "Sin estado";
+                    return <label key={node.id} className={`alert-subscriptions__node${selected ? " is-selected" : ""}${disabled ? " is-disabled" : ""}`}>
+                    <input type="checkbox" checked={selected} disabled={disabled}
                       onChange={(event) => updateEvent(item.event_type, { node_ids: event.target.checked ? [...item.node_ids, Number(node.id)] : item.node_ids.filter((id) => id !== Number(node.id)) })} />
-                    <span><strong>{node.nombre || `Nodo ${node.id}`}</strong>
-                      <small>{node.zona || "Sin zona"} · {node.estado_administrativo || node.estado || "Sin estado"}{batteryEvent && node.tipo_alimentacion !== "BATERIA" ? " · Sin batería" : ""}</small>
+                    <span className="alert-subscriptions__node-copy">
+                      <strong>{node.nombre || `Nodo ${node.id}`}</strong>
+                      <small className="alert-subscriptions__node-meta">{node.zona || "Sin zona"}</small>
+                      <small className="alert-subscriptions__node-state">{nodeState}{batteryEvent && node.tipo_alimentacion !== "BATERIA" ? " · Sin batería" : ""}</small>
                       {node.estado_comunicacion && <small className={`alert-subscriptions__connection is-${node.estado_comunicacion.toLowerCase()}`}>
                         {CONNECTION_LABELS[node.estado_comunicacion] || "Estado de comunicación no disponible"}
                       </small>}
                     </span>
-                  </label>)}
-                </div> : <p className="alert-subscriptions__empty">No hay nodos registrados en esta ubicación.</p>}
+                  </label>;
+                  })}
+                  </div>
+                  {pageCount > 1 && <nav className="alert-subscriptions__node-pagination" aria-label={`Paginación de nodos: ${meta.title}`}>
+                    <span>{firstNode}–{lastNode} de {snapshot.nodos.length}</span>
+                    <div>
+                      <button type="button" aria-label="Página anterior" onClick={() => setNodePages((current) => ({ ...current, [item.event_type]: page - 1 }))} disabled={page === 0}><FiChevronLeft aria-hidden="true" /></button>
+                      <span aria-live="polite">{page + 1} / {pageCount}</span>
+                      <button type="button" aria-label="Página siguiente" onClick={() => setNodePages((current) => ({ ...current, [item.event_type]: page + 1 }))} disabled={page >= pageCount - 1}><FiChevronRight aria-hidden="true" /></button>
+                    </div>
+                  </nav>}
+                  </>;
+                })() : <p className="alert-subscriptions__empty">No hay nodos registrados en esta ubicación.</p>}
               </fieldset>;
             })}
           </div>
 
           <footer className="alert-subscriptions__actions">
-            <span>{snapshot.correo_configurado ? "Servicio de correo configurado" : "Falta configurar SMTP en el servidor"}</span>
-            <button type="submit" disabled={saving || loading}>{saving ? "Guardando…" : "Guardar suscripciones"}</button>
+            <span>{snapshot.correo_configurado ? "Servicio de correo configurado" : "Falta configurar el servicio de correo en el servidor"}</span>
+            <button type="submit" className="alert-subscriptions__primary-action" disabled={saving || loading}>{saving ? "Guardando…" : "Guardar suscripciones"}</button>
           </footer>
         </form>
 
         <form className="alert-subscriptions__test" onSubmit={sendTest}>
-          <div className="alert-subscriptions__test-copy"><FiMail aria-hidden="true" /><span><strong>Verificar el correo</strong><small>Envíe un mensaje de prueba; no crea una alerta.</small><small>{snapshot.correo_configurado ? "El servidor de correo está listo." : "Se habilitará al configurar el correo del servidor."}</small></span></div>
+          <div className="alert-subscriptions__test-copy"><FiMail aria-hidden="true" /><span><strong>Verificar el correo</strong><small>Envíe un mensaje de prueba; no crea una alerta.</small><small>{snapshot.correo_configurado ? "El servicio de correo está listo." : "Se habilitará al configurar el correo del servidor."}</small></span></div>
           <div className="alert-subscriptions__test-address">
             <label htmlFor="alert-test-email">Destinatario de prueba</label>
             <input id="alert-test-email" type="email" required maxLength="254" value={testEmail} onChange={(event) => setTestEmail(event.target.value)} placeholder="correo@ejemplo.com" />
           </div>
-          <button type="submit" disabled={testing || !snapshot.correo_configurado}><FiRefreshCw aria-hidden="true" /> {testing ? "Enviando…" : "Enviar prueba"}</button>
+          <button type="submit" className="alert-subscriptions__primary-action" disabled={testing || !snapshot.correo_configurado}><FiRefreshCw aria-hidden="true" /> {testing ? "Enviando…" : "Enviar prueba"}</button>
         </form>
 
         <section className="alert-subscriptions__active" aria-labelledby="active-alerts-title">

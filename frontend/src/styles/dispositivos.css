@@ -247,6 +247,8 @@
   background: linear-gradient(145deg, #fff, #f7fbf8);
 }
 
+.node-components-card { container: node-components / inline-size; min-width: 0; box-sizing: border-box; }
+
 .node-location-card { container: node-location-card / inline-size; }
 .node-location-card.location-invalid {
   border-color: var(--ui-danger, #b83d45);
@@ -410,11 +412,14 @@
   margin-bottom: 0.65rem;
 }
 
-.node-component-list { display: grid; gap: 0.45rem; }
+.node-component-list { display: grid; width: 100%; min-width: 0; gap: 0.45rem; }
 
 .node-component-item {
   display: grid;
   grid-template-columns: minmax(150px, 1fr) minmax(220px, 1.4fr) minmax(130px, 0.8fr) minmax(145px, 0.9fr) auto;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   align-items: center;
   gap: 0.65rem;
   padding: 0.55rem 0.65rem;
@@ -422,6 +427,7 @@
   border-radius: 0.65rem;
   background: #fff;
 }
+.node-component-item--actuator { grid-template-columns: minmax(150px, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto; }
 
 .node-component-info { display: flex; min-width: 0; flex-direction: column; }
 .node-component-info strong { color: #173d30; }
@@ -429,8 +435,34 @@
 .node-component-display-name { display: grid; min-width: 0; gap: 0.3rem; }
 .node-component-display-name label { margin: 0; color: #173d30; font-size: 0.78rem; font-weight: 700; }
 .node-component-display-name > div { display: flex; min-width: 0; gap: 0.4rem; }
-.node-component-display-name .form-control { min-width: 0; }
+.node-component-display-name .form-control { flex: 1 1 7rem; width: 100%; min-width: 0; }
 .node-component-display-name .btn { flex: 0 0 auto; white-space: nowrap; }
+
+@container node-components (max-width: 58rem) {
+  .node-component-item,
+  .node-component-item--actuator { grid-template-columns: minmax(7rem, 0.7fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; }
+  .node-component-item--sensor .node-component-info { grid-column: 1; grid-row: 1 / span 2; }
+  .node-component-display-name { grid-column: 2 / -1; grid-row: 1; }
+  .node-component-type-select { grid-column: 2; grid-row: 2; width: 100%; min-width: 0; }
+  .node-component-status-select { grid-column: 3; grid-row: 2; width: 100%; min-width: 0; }
+  .node-component-remove { grid-column: 4; grid-row: 2; justify-self: end; }
+  .node-component-item--actuator .node-component-type-select { grid-row: 1; }
+  .node-component-item--actuator .node-component-status-select { grid-row: 1; }
+  .node-component-item--actuator .node-component-remove { grid-row: 1; }
+}
+
+@container node-components (max-width: 38rem) {
+  .node-component-item { grid-template-columns: minmax(0, 1fr); }
+  .node-component-info,
+  .node-component-display-name,
+  .node-component-type-select,
+  .node-component-status-select,
+  .node-component-remove { grid-column: 1; grid-row: auto; }
+  .node-component-item--sensor .node-component-info { grid-row: auto; }
+  .node-component-remove { justify-self: start; }
+  .node-component-display-name > div { flex-wrap: wrap; }
+  .node-component-display-name .btn { flex: 1 1 100%; }
+}
 
 @media (max-width: 575px) {
   .node-location-card, .node-components-card, .node-telemetry-card { padding: 0.75rem; }
@@ -439,7 +471,7 @@
   .node-coordinate-grid { grid-template-columns: 1fr; }
   .node-telemetry-grid { grid-template-columns: 1fr; }
   .node-component-add { grid-template-columns: 1fr; }
-  .node-component-item { grid-template-columns: 1fr auto; }
+  .node-component-item { grid-template-columns: minmax(0, 1fr); }
   .node-component-item .form-select { grid-column: 1 / -1; }
   .node-component-display-name { grid-column: 1 / -1; }
   .node-component-display-name > div { flex-wrap: wrap; }

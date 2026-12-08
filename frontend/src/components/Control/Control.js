@@ -12,7 +12,13 @@ import { useLocation } from "../../context/LocationContext";
 import LocationSelect from "../ui/LocationSelect";
 import { DEMO_HOME, demoHomeFixture } from "../../demo/monitorinHomeFixture";
 
-const INTERVALOS_PARA_MARCAR_SIN_CONEXION = 1;
+const INTERVALOS_PARA_MARCAR_SIN_CONEXION = 2;
+
+function intervaloEsperadoDelNodo(nodo) {
+  const configurado = Number(nodo.intervalo_lectura_segundos);
+  if (Number.isFinite(configurado) && configurado > 0) return configurado;
+  return 600;
+}
 
 export async function leerRespuesta(respuesta, mensaje) {
   const datos = await respuesta.json().catch(() => null);
@@ -34,11 +40,10 @@ function tiempoDesdeReporte(segundos) {
 
 function obtenerEstadoComunicacion(nodo, ahora) {
   if (nodo.estado_comunicacion === "ATRASADO") {
-    const fecha = parsearFechaHora(nodo.ultima_comunicacion)?.getTime() ?? NaN;
+    const fecha = parsearFechaHora(nodo.ultima_comunicacion || nodo.created_at)?.getTime() ?? NaN;
     const segundos = Number.isFinite(fecha) ? Math.max(0, (ahora - fecha) / 1000) : 0;
-    const margen = Number(nodo.heartbeat_grace_seconds) || 120;
-    const plazo = Number(nodo.management_poll_interval_seconds || 600) * INTERVALOS_PARA_MARCAR_SIN_CONEXION + margen;
-    return { clase: "sin-conexion", etiqueta: "Nodo sin conexión", detalle: `El último aviso de este nodo llegó ${tiempoDesdeReporte(segundos)}. Ya pasó el tiempo esperado para recibir otro (${mostrarIntervaloLectura(plazo)}). No podemos confirmar el estado actual del nodo ni de los equipos conectados hasta que vuelva a enviar información.` };
+    const plazo = intervaloEsperadoDelNodo(nodo) * INTERVALOS_PARA_MARCAR_SIN_CONEXION;
+    return { clase: "sin-conexion", etiqueta: "Sin respuesta reciente", detalle: `El último aviso de este nodo llegó ${tiempoDesdeReporte(segundos)}. Ya vencieron dos ciclos esperados (${mostrarIntervaloLectura(plazo)}). No podemos confirmar el estado actual del nodo ni de los equipos conectados hasta que vuelva a enviar información.` };
   }
   if (!nodo.ultima_comunicacion) {
     return {
@@ -53,30 +58,22 @@ function obtenerEstadoComunicacion(nodo, ahora) {
     return { clase: "indeterminado", etiqueta: "Conexión sin determinar", detalle: "No pudimos leer la fecha del último aviso, así que no podemos determinar la conexión." };
   }
 
-  const intervalo = Number(nodo.management_poll_interval_seconds || nodo.intervalo_lectura_segundos || nodo.intervalo_calculado_segundos);
-  if (!Number.isFinite(intervalo) || intervalo <= 0) {
-    return {
-      clase: "indeterminado",
-      etiqueta: "Conexión sin determinar",
-      detalle: `El último aviso llegó ${tiempoDesdeReporte(Math.max(0, (ahora - fechaReporte) / 1000))}, pero falta configurar cada cuánto debe informar este nodo para saber si está sin conexión.`,
-    };
-  }
-
+  const intervalo = intervaloEsperadoDelNodo(nodo);
   const segundosSinReporte = Math.max(0, (ahora - fechaReporte) / 1000);
-  const umbral = intervalo * INTERVALOS_PARA_MARCAR_SIN_CONEXION + (Number(nodo.heartbeat_grace_seconds) || 120);
+  const umbral = intervalo * INTERVALOS_PARA_MARCAR_SIN_CONEXION;
   const sinConexion = segundosSinReporte >= umbral;
   const tiempo = tiempoDesdeReporte(segundosSinReporte);
   const plazo = mostrarIntervaloLectura(umbral);
   return sinConexion
     ? {
         clase: "sin-conexion",
-        etiqueta: "Nodo sin conexión",
-        detalle: `El último aviso llegó ${tiempo} y ya pasó el tiempo esperado (${plazo}). No podemos confirmar el estado actual hasta que el nodo vuelva a informar.`,
+        etiqueta: "Sin respuesta reciente",
+        detalle: `El último aviso llegó ${tiempo} y vencieron dos ciclos esperados (${plazo}). No podemos confirmar el estado actual hasta que el nodo vuelva a informar.`,
       }
     : {
         clase: "reciente",
         etiqueta: "Comunicación reciente",
-        detalle: `El último aviso llegó ${tiempo}. Si pasa ${plazo} sin recibir otro, aparecerá “Nodo sin conexión”.`,
+        detalle: `El último aviso llegó ${tiempo}. Si vencen dos ciclos (${plazo}) sin recibir otro, aparecerá “Sin respuesta reciente”.`,
       };
 }
 

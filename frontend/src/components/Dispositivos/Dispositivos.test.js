@@ -117,4 +117,35 @@ describe("Dispositivos: paginación de la lista", () => {
     expect(within(list).queryByText(/ID del nodo/)).not.toBeInTheDocument();
     expect(await screen.findByText("ID del nodo: 1")).toBeInTheDocument();
   });
+
+  test("muestra solo la cantidad de mediciones y agrega el ID al origen sin nombre", async () => {
+    fetchJson.mockImplementation((url) => {
+      if (url === "/api/dispositivos") return Promise.resolve([{
+        id: 41,
+        nombre: "Nodo 41",
+        ubicacion_id: 1,
+        estado: "OPERATIVO",
+        tipo_alimentacion: "CORRIENTE_DIRECTA",
+        zona: "Zona A",
+      }]);
+      if (url.includes("/api/lecturas/ultimas")) return Promise.resolve({ datos: [{
+        id: 9,
+        tipo_dato_id: 2,
+        tipo_dato: "Humedad",
+        dato: 56,
+        unidad: "%",
+        sensor: "Dispositivo sin identificar",
+        sensor_catalog_id: 4102,
+        dispositivo_id: 41,
+      }] });
+      return Promise.resolve([]);
+    });
+
+    render(<Dispositivos />);
+
+    const contador = await screen.findByLabelText("1 mediciones");
+    expect(contador).toHaveTextContent("1");
+    expect(contador).not.toHaveTextContent("mediciones");
+    expect(await screen.findByText("Sensor #4102")).toBeInTheDocument();
+  });
 });

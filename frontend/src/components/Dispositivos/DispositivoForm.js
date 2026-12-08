@@ -6,6 +6,7 @@ import { API_URL, getAssetUrl } from "../../utils/api";
 import { mostrarPorcentajeBateria } from "../../utils/dispositivoFormatters";
 import { useSiteDimensions } from "../../context/SiteDimensionsContext";
 import { useLocation } from "../../context/LocationContext";
+import defaultSoilIllustration from "../../Assets/default-soil-illustration-v4.png";
 
 const estadoOpciones = [
   { value: "OPERATIVO", label: "Operativo" },
@@ -50,6 +51,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
   const [zonas, setZonas] = useState([]);
   const [tiposComponente, setTiposComponente] = useState([]);
   const [componentes, setComponentes] = useState([]);
+  const [componentSaveStatus, setComponentSaveStatus] = useState("");
   const [nombresSensores, setNombresSensores] = useState({});
   const [guardandoNombreSensor, setGuardandoNombreSensor] = useState(null);
   const [nuevoTipoComponente, setNuevoTipoComponente] = useState("");
@@ -161,6 +163,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
     setQuitarImagen(false);
     setError(null);
     setComponentes([]);
+    setComponentSaveStatus("");
     setNombresSensores({});
     setNuevoTipoComponente("");
     setNuevoEstadoComponente("OPERATIVO");
@@ -213,6 +216,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
   async function agregarComponente() {
     if (!nuevoTipoComponente || !nodoActivoId) return;
     setGuardandoComponente(true);
+    setComponentSaveStatus("");
     setError(null);
     try {
       const respuesta = await fetchAuth(`${API_URL}/api/dispositivos/nodos/${nodoActivoId}/componentes`, {
@@ -224,6 +228,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
       setNuevoTipoComponente("");
       setNuevoEstadoComponente("OPERATIVO");
       await cargarComponentes(nodoActivoId);
+      setComponentSaveStatus("Componente guardado en Monitorin. Esta acción no envió una orden al gateway ni confirma su recepción por el nodo.");
     } catch (errorComponente) {
       setError(errorComponente.message);
     } finally {
@@ -233,6 +238,8 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
 
   async function actualizarComponente(componente, cambios) {
     const categoria = componente.categoria === "ACTUADOR" ? "actuador" : "sensor";
+    setComponentSaveStatus("");
+    setError(null);
     try {
       const respuesta = await fetchAuth(`${API_URL}/api/dispositivos/nodos/${nodoActivoId}/componentes/${categoria}/${componente.id}`, {
         method: "PATCH",
@@ -241,6 +248,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
       });
       await leerRespuesta(respuesta, "No fue posible actualizar el componente");
       await cargarComponentes(nodoActivoId);
+      setComponentSaveStatus("Cambios guardados en Monitorin. Esta acción no envió una orden al gateway ni confirma su recepción por el nodo.");
       return true;
     } catch (errorComponente) {
       setError(errorComponente.message);
@@ -258,10 +266,13 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
   async function eliminarComponente(componente) {
     if (!window.confirm(`¿Eliminar ${componente.tipo || "este componente"} del nodo?`)) return;
     const categoria = componente.categoria === "ACTUADOR" ? "actuador" : "sensor";
+    setComponentSaveStatus("");
+    setError(null);
     try {
       const respuesta = await fetchAuth(`${API_URL}/api/dispositivos/nodos/${nodoActivoId}/componentes/${categoria}/${componente.id}`, { method: "DELETE" });
       await leerRespuesta(respuesta, "No fue posible eliminar el componente");
       await cargarComponentes(nodoActivoId);
+      setComponentSaveStatus("Componente retirado del inventario de Monitorin. No se envió una orden al gateway ni al nodo.");
     } catch (errorComponente) {
       setError(errorComponente.message);
     }
@@ -337,7 +348,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
           body: JSON.stringify({
             nombre,
             descripcion: descripcion.trim() || null,
-            firmware_node_id: firmwareNodeId.trim() || null,
+            ...(esEdicion ? { firmware_node_id: firmwareNodeId.trim() || null } : {}),
             mac_address: macAddress.trim() || null,
             tipo_alimentacion: tipoAlimentacion,
             bateria_quimica: null,
@@ -368,6 +379,9 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
 
       const idNodoGuardado = nodoActivoId || guardado.id;
       setNodoPersistidoId(idNodoGuardado);
+      if (!esEdicion && guardado.firmware_node_id != null) {
+        setFirmwareNodeId(String(guardado.firmware_node_id));
+      }
       onGuardado(idNodoGuardado);
       if (!esEdicion) {
         setError(null);
@@ -457,12 +471,12 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
         </div>
 
         <section className="node-hardware-identity mb-3" aria-labelledby="node-hardware-identity-title">
-          <h3 id="node-hardware-identity-title" className="h6 fw-bold">Identificación de la placa (opcional)</h3>
-          <p className="form-text">Registre los datos impresos o configurados en la placa. Se usarán al vincular el nodo con un gateway; no se inventan automáticamente.</p>
+          <h3 id="node-hardware-identity-title" className="h6 fw-bold">Identificación de la placa</h3>
+          <p className="form-text">El ID se asigna automáticamente en orden y sin duplicados. Para comunicarse con el gateway, la placa debe usar este mismo ID en su firmware.</p>
           {identityLoading && <p role="status" className="form-text">Cargando identificación guardada…</p>}
           <div className="form-group mb-3">
-            <label className="form-label" htmlFor="node-firmware-id">ID de la placa</label>
-            <input id="node-firmware-id" type="number" className="form-control" min="1" max="4294967295" step="1" inputMode="numeric" value={firmwareNodeId} onChange={(event) => setFirmwareNodeId(event.target.value)} placeholder="Ej. 70001" />
+            <label className="form-label" htmlFor="node-firmware-id">ID automático</label>
+            <input id="node-firmware-id" type="text" className="form-control" value={firmwareNodeId || (esEdicion ? "Cargando…" : "Se asignará al guardar")} readOnly aria-readonly="true" />
           </div>
           <div className="form-group">
             <label className="form-label" htmlFor="node-mac-address">Dirección MAC de radio</label>
@@ -511,7 +525,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
           <div className="node-location-heading">
             <div>
               <p className="text-muted fw-bold mb-0">Ubicación del nodo *</p>
-              <small className="node-location-map-help">{imagenPlanoCargada ? "Seleccione el punto del nodo; el marcador rojo muestra su posición. También puede escribir las distancias." : "No hay un plano cargado. Use la cuadrícula de medidas o cargue el plano en Configuración > Ubicaciones."}</small>
+              <small className="node-location-map-help">{imagenPlanoCargada ? "Seleccione el punto del nodo; el marcador rojo muestra su posición. También puede escribir las distancias." : "Fondo ilustrado predeterminado. Las zonas y la posición se calculan con las medidas del espacio."}</small>
             </div>
             <span className="node-location-size" title="Largo × ancho × altura">
               {dimensionesSitio
@@ -535,8 +549,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
               aria-label={`${imagenPlanoCargada ? "Plano" : "Guía de ubicación"} de ${ubicacionFormulario?.nombre || "la ubicación seleccionada"}. Haga clic o use las flechas para colocar el nodo.`}
               title="Seleccione un punto para colocar el nodo"
             >
-              {imagenPlanoCargada && <img className="node-location-map-background" src={imagenPlanoCargada} alt="" aria-hidden="true" onError={() => setImagenPlanoCargada(null)} />}
-              {!imagenPlanoCargada && <span className="node-location-map-empty" aria-hidden="true">No hay plano cargado · cuadrícula de medidas</span>}
+              <img className={`node-location-map-background${imagenPlanoCargada ? "" : " is-default"}`} src={imagenPlanoCargada || defaultSoilIllustration} alt="" aria-hidden="true" onError={(event) => { if (imagenPlanoCargada) setImagenPlanoCargada(null); else event.currentTarget.style.visibility = "hidden"; }} />
               <span className="node-location-map-zones" aria-hidden="true">
                 {dimensionesSitio && zonas.filter((zona) => [zona.largo_inicio, zona.largo_fin, zona.ancho_inicio, zona.ancho_fin].every((valor) => valor !== null && valor !== undefined && valor !== "")).map((zona, index) => {
                   const left = Number(zona.largo_inicio) / dimensionesSitio.largo * 100;
@@ -594,8 +607,9 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
               <span>{componentes.length}</span>
             </div>
             <div className="hardware-note hardware-note--compact" role="note">
-              <strong>Importante:</strong> Agregarlos aquí solo registra la configuración; cada componente recibe un ID propio.
+              <strong>Inventario de Monitorin:</strong> aquí se registra o edita qué componentes están instalados. Estos cambios no se envían al gateway ni al nodo; su recepción física no se confirma desde este formulario.
             </div>
+            {componentSaveStatus && <div className="hardware-note hardware-note--compact" role="status" aria-live="polite">{componentSaveStatus}</div>}
             <div className="node-component-add">
               <select className="form-select" value={nuevoTipoComponente} onChange={(e) => setNuevoTipoComponente(e.target.value)} aria-label="Tipo de dispositivo o actuador" disabled={!tiposDisponibles.length || guardandoComponente}>
                 <option value="" disabled>{tiposDisponibles.length ? "Seleccionar tipo" : "Sin tipos disponibles"}</option>
@@ -609,18 +623,18 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
             {!tiposDisponibles.length && <small className="text-muted">Primero registre tipos de sensores o actuadores en Configuración.</small>}
             <div className="node-component-list">
               {componentes.map((item) => (
-                <div className="node-component-item" key={`${item.categoria}-${item.id}`}>
+                <div className={`node-component-item node-component-item--${item.categoria === "ACTUADOR" ? "actuator" : "sensor"}`} key={`${item.categoria}-${item.id}`}>
                   <div className="node-component-info"><strong>{item.categoria === "ACTUADOR" ? "Actuador" : "Sensor"}</strong><small>{item.tipos_dato || item.tipo || item.nombre}</small><small className="admin-record-id">ID del dispositivo: {item.id}</small></div>
                   {item.categoria === "SENSOR" && <div className="node-component-display-name"><label htmlFor={`sensor-display-name-${item.id}`}>Nombre para mostrar</label><div><input id={`sensor-display-name-${item.id}`} className="form-control" maxLength={255} placeholder={`Por ejemplo, ${item.nombre || "Sensor"} 1 o Tomate norte`} value={nombresSensores[item.id] ?? item.nombre_personalizado ?? ""} onChange={(event) => setNombresSensores((actuales) => ({ ...actuales, [item.id]: event.target.value }))} /><button type="button" className="btn btn-outline-success btn-sm" disabled={guardandoNombreSensor === item.id || (nombresSensores[item.id] ?? item.nombre_personalizado ?? "") === (item.nombre_personalizado ?? "")} onClick={() => guardarNombreSensor(item)}>{guardandoNombreSensor === item.id ? "Guardando…" : "Guardar nombre"}</button></div></div>}
-                  <select className="form-select" value={item.tipo_id || ""} onChange={(e) => actualizarComponente(item, { tipo_id: Number(e.target.value) })} aria-label={`Tipo de ${item.tipo || item.nombre}`}>
+                  <select className="form-select node-component-type-select" value={item.tipo_id || ""} onChange={(e) => actualizarComponente(item, { tipo_id: Number(e.target.value) })} aria-label={`Tipo de ${item.tipo || item.nombre}`}>
                     {tiposComponente.filter((opcion) => opcion.categoria === item.categoria).map((opcion) => <option key={opcion.id} value={opcion.id}>{opcion.nombre}</option>)}
                   </select>
-                  <select className="form-select" value={item.estado} onChange={(e) => actualizarComponente(item, { estado: e.target.value })} aria-label={`Estado de ${item.tipo || item.nombre}`}>
+                  <select className="form-select node-component-status-select" value={item.estado} onChange={(e) => actualizarComponente(item, { estado: e.target.value })} aria-label={`Estado de ${item.tipo || item.nombre}`}>
                     {item.estado === "FALLANDO" && <option value="FALLANDO" disabled>Sin respuesta reciente (automático)</option>}
                     {item.estado === "RETIRADO" && <option value="RETIRADO">Retirado (historial conservado)</option>}
                     {estadoOpciones.map((opcion) => <option key={opcion.value} value={opcion.value}>{opcion.label}</option>)}
                   </select>
-                  {item.categoria === "SENSOR" && item.estado !== "RETIRADO" ? <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => eliminarComponente(item)} aria-label={`Retirar ${item.tipo || item.nombre}`}>Retirar</button> : item.categoria !== "SENSOR" ? <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => eliminarComponente(item)} aria-label={`Quitar ${item.tipo || item.nombre}`}>Quitar</button> : null}
+                  {item.categoria === "SENSOR" && item.estado !== "RETIRADO" ? <button type="button" className="btn btn-outline-danger btn-sm node-component-remove" onClick={() => eliminarComponente(item)} aria-label={`Retirar ${item.tipo || item.nombre}`}>Retirar</button> : item.categoria !== "SENSOR" ? <button type="button" className="btn btn-outline-danger btn-sm node-component-remove" onClick={() => eliminarComponente(item)} aria-label={`Quitar ${item.tipo || item.nombre}`}>Quitar</button> : null}
                 </div>
               ))}
               {!componentes.length && <small className="text-muted">Aún no hay componentes asignados.</small>}
