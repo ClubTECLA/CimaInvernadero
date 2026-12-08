@@ -29,6 +29,8 @@ import {
   estadoEtiquetas,
 } from "../../utils/dispositivoFormatters";
 
+const INTERVALO_ACTUALIZACION_NODOS_MS = 15000;
+
 function tienePorcentajeBateria(dispositivo) {
   return dispositivo?.bateria_porcentaje !== null &&
     dispositivo?.bateria_porcentaje !== undefined &&
@@ -153,22 +155,39 @@ function Dispositivos() {
       return undefined;
     }
     let activo = true;
+    let temporizador = null;
+    let solicitud = null;
 
-    fetchJson(`${API_URL}/api/dispositivos`)
-      .then((datos) => {
+    async function actualizarNodos() {
+      solicitud?.abort();
+      solicitud = new AbortController();
+      try {
+        const datos = await fetchJson(`${API_URL}/api/dispositivos`, {
+          signal: solicitud.signal,
+          cache: "no-store",
+        });
         if (!activo) return;
+        if (!Array.isArray(datos)) throw new Error("La API devolvió una lista de nodos no válida.");
         setDispositivos(datos);
         setError(null);
-      })
-      .catch((err) => {
-        if (activo) setError(err.message);
-      })
-      .finally(() => {
-        if (activo) setCargando(false);
-      });
+      } catch (err) {
+        if (activo && err.name !== "AbortError") {
+          setError("No se pudo actualizar el estado de los nodos. Compruebe la conexión; los datos visibles podrían estar desactualizados.");
+        }
+      } finally {
+        if (activo) {
+          setCargando(false);
+          temporizador = setTimeout(actualizarNodos, INTERVALO_ACTUALIZACION_NODOS_MS);
+        }
+      }
+    }
+
+    actualizarNodos();
 
     return () => {
       activo = false;
+      if (temporizador !== null) clearTimeout(temporizador);
+      solicitud?.abort();
     };
   }, []);
 

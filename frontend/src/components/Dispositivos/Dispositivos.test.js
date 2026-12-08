@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import Dispositivos from "./Dispositivos";
 import { useAuth } from "../../context/AuthContext";
 import { useLocation } from "../../context/LocationContext";
@@ -27,7 +27,46 @@ describe("Dispositivos: paginación de la lista", () => {
     })));
   });
 
-  afterEach(() => jest.clearAllMocks());
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.clearAllMocks();
+  });
+
+  test("actualiza el estado de comunicación sin recargar la página", async () => {
+    jest.useFakeTimers();
+    let consultasNodos = 0;
+    const nodo = (estado) => [{
+      id: 1,
+      nombre: "Nodo 1",
+      ubicacion_id: 1,
+      estado,
+      tipo_alimentacion: "CORRIENTE_DIRECTA",
+      bateria_porcentaje: null,
+      zona: "Zona A",
+    }];
+    fetchJson.mockImplementation((url) => {
+      if (url === "/api/dispositivos") {
+        consultasNodos += 1;
+        return Promise.resolve(nodo(consultasNodos === 1 ? "OPERATIVO" : "FALLANDO"));
+      }
+      if (url.includes("/api/lecturas/ultimas")) return Promise.resolve({ datos: [] });
+      if (url === "/api/dispositivos/actuadores") return Promise.resolve([]);
+      return Promise.resolve([]);
+    });
+
+    render(<Dispositivos />);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(screen.getAllByText("Operativo").length).toBeGreaterThan(0);
+
+    await act(async () => {
+      jest.advanceTimersByTime(15000);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(consultasNodos).toBe(2);
+    expect(screen.getAllByText("Sin respuesta reciente").length).toBeGreaterThan(0);
+  });
 
   test("muestra cinco nodos por página y permite recorrer los restantes", async () => {
     render(<Dispositivos />);
