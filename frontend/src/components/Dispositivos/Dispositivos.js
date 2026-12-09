@@ -94,11 +94,6 @@ function Dispositivos() {
   const NODOS_POR_PAGINA = 5;
   const LECTURAS_POR_PAGINA = 6;
   const ACTUADORES_POR_PAGINA = 4;
-  const muestraPorcentajeBateria = tienePorcentajeBateria(display);
-  const lecturaAnalogicaBateria = display?.bateria_millivolts;
-  const tieneLecturaAnalogicaBateria = lecturaAnalogicaBateria !== null &&
-    lecturaAnalogicaBateria !== undefined && lecturaAnalogicaBateria !== "" &&
-    Number.isFinite(Number(lecturaAnalogicaBateria));
 
   const dispositivosFiltrados = useMemo(
     () =>
@@ -466,12 +461,8 @@ function Dispositivos() {
                       <span className="nodo-telemetria__value">{display?.tipo_alimentacion === "CORRIENTE_DIRECTA" ? "Corriente directa" : "Batería"}</span>
                     </div>
                     {display?.tipo_alimentacion !== "CORRIENTE_DIRECTA" && <div className="nodo-telemetria__item">
-                      <span className="nodo-telemetria__label"><FiBattery aria-hidden="true" /> {muestraPorcentajeBateria ? "Nivel de batería" : "Lectura analógica"}</span>
-                      <span className="nodo-telemetria__value">
-                        {muestraPorcentajeBateria
-                          ? mostrarPorcentajeBateria(display?.bateria_porcentaje)
-                          : tieneLecturaAnalogicaBateria ? `${lecturaAnalogicaBateria} mV` : "Sin lectura"}
-                      </span>
+                      <span className="nodo-telemetria__label"><FiBattery aria-hidden="true" /> Nivel de batería</span>
+                      <span className="nodo-telemetria__value">{mostrarPorcentajeBateria(display?.bateria_porcentaje)}</span>
                     </div>}
                     <div className="nodo-telemetria__item">
                       <span className="nodo-telemetria__label"><FiClock aria-hidden="true" /> Intervalo entre lecturas</span>
