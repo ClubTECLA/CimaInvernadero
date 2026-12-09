@@ -44,6 +44,14 @@ function nivelBateria(dispositivo) {
   return porcentaje <= 20 ? "is-low" : porcentaje <= 50 ? "is-medium" : "is-high";
 }
 
+function formatearValorLectura(valor) {
+  if (valor === null || valor === undefined || String(valor).trim() === "") return "Sin lectura";
+  const numerico = Number(valor);
+  return Number.isFinite(numerico)
+    ? new Intl.NumberFormat("es-MX", { maximumSignificantDigits: 5, useGrouping: false }).format(numerico)
+    : String(valor);
+}
+
 function origenLectura(lectura, nodoId) {
   const esNombreGenerico = (valor) => [
     "dispositivo sin identificar",
@@ -487,8 +495,8 @@ function Dispositivos() {
                           const origen = origenLectura(lectura, display?.id);
                           const identificadorLectura = lectura.sensor_catalog_id ?? lectura.sensor_id ?? lectura.tipo_dato_id ?? lectura.tipo_dato;
                           return <article className="node-reading-row" key={`${identificadorLectura ?? "sin-sensor"}-${lectura.tipo_dato_id || lectura.tipo_dato}`}>
-                            <div className="node-reading-copy"><span className="node-reading-icon"><IconoDato aria-hidden="true" /></span><div><strong>{lectura.tipo_dato}</strong><span title={origen}>{origen}</span></div></div>
-                            <div className="node-reading-measure"><b>{lectura.dato} <small>{lectura.unidad}</small></b>{fechaLecturaLocal && <time dateTime={fechaLecturaLocal.toISOString()}><FiClock aria-hidden="true" />{fechaLecturaLocal.toLocaleString("es-MX", { timeZone: "America/Tijuana", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</time>}</div>
+                            <div className="node-reading-copy"><span className="node-reading-icon"><IconoDato aria-hidden="true" /></span><div><strong title={lectura.tipo_dato}>{lectura.tipo_dato}</strong><span title={origen}>{origen}</span></div></div>
+                            <div className="node-reading-measure"><b title={`${lectura.dato ?? "Sin lectura"} ${lectura.unidad || ""}`}>{formatearValorLectura(lectura.dato)} <small>{lectura.unidad}</small></b>{fechaLecturaLocal && <time dateTime={fechaLecturaLocal.toISOString()}><FiClock aria-hidden="true" />{fechaLecturaLocal.toLocaleString("es-MX", { timeZone: "America/Tijuana", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</time>}</div>
                           </article>;
                         })}</div>
                         {totalPaginasLecturas > 1 && <PaginationControls

@@ -458,10 +458,10 @@
 .dispositivos-page .node-reading-copy > div { display: grid; min-width: 0; gap: 0.18rem; }
 .dispositivos-page .node-reading-icon { display: grid; flex: 0 0 2rem; width: 2rem; height: 2rem; place-items: center; border: 1px solid var(--ui-border); border-radius: 0.75rem; color: var(--ui-primary); background: var(--ui-surface); }
 .dispositivos-page .node-reading-icon svg { width: 1rem; height: 1rem; }
-.dispositivos-page .node-reading-copy strong { font-size: 0.88rem; }
+.dispositivos-page .node-reading-copy strong { display: block; max-width: 100%; overflow: hidden; font-size: 0.88rem; text-overflow: ellipsis; white-space: nowrap; }
 .dispositivos-page .node-reading-copy span:not(.node-reading-icon) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .dispositivos-page .node-reading-measure { display: grid; justify-items: start; gap: 0.28rem; text-align: left; }
-.dispositivos-page .node-reading-measure b { font-size: 1.05rem; }
+.dispositivos-page .node-reading-measure b { max-width: 100%; overflow: hidden; font-size: 1.05rem; text-overflow: ellipsis; white-space: nowrap; }
 .dispositivos-page .node-reading-measure time { display: inline-flex; align-items: center; gap: 0.3rem; white-space: normal; }
 .dispositivos-page .node-readings-count { width: auto; min-width: 0; height: auto; padding: 0.25rem 0.55rem; border-radius: 999px; }
 .dispositivos-page .node-actuators-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0.55rem; }
