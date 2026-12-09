@@ -571,6 +571,19 @@
   background: var(--ui-primary-hover);
   color: #fff;
 }
+.gateway-admin .gateway-select-candidate {
+  min-height: 2.35rem;
+  padding: 0.45rem 0.7rem;
+  border-color: var(--ui-action-bg, #367a4a);
+  background: var(--ui-action-bg, #367a4a);
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+.gateway-admin .gateway-select-candidate:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ui-action-bg, #367a4a) 86%, #000);
+  background: color-mix(in srgb, var(--ui-action-bg, #367a4a) 86%, #000);
+  color: #fff;
+}
 .gateway-admin :is(.gateway-refresh, .gateway-register-cancel, .gateway-confirm-cancel) {
   border-color: var(--ui-border-strong);
   background: var(--ui-surface-raised);
