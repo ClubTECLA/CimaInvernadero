@@ -148,12 +148,28 @@ describe("configuración de alertas por ubicación", () => {
     });
     render(<AlertSubscriptions />);
     await screen.findAllByText("Nodo 7");
-    fireEvent.change(screen.getByLabelText("Correo destinatario 1"), { target: { value: "operador@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar suscripciones" }));
+    const emailInput = screen.getByLabelText("Correo destinatario 1");
+    expect(emailInput).toHaveAttribute("readonly");
+    fireEvent.click(screen.getByRole("button", { name: "Editar correo destinatario 1" }));
+    fireEvent.change(emailInput, { target: { value: "operador@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar correo destinatario 1" }));
     await waitFor(() => expect(fetchAuth).toHaveBeenCalledWith("/api/alertas/configuracion/1", expect.objectContaining({ method: "PUT" })));
     const saveCall = fetchAuth.mock.calls.find(([, options]) => options?.method === "PUT");
     expect(JSON.parse(saveCall[1].body).correos).toEqual(["operador@example.com"]);
     expect(await screen.findByRole("status")).toHaveTextContent("Suscripciones guardadas");
+  });
+
+  test("pagina los correos destinatarios en grupos de cinco", async () => {
+    const destinatarios = Array.from({ length: 6 }, (_, index) => ({ email: `persona${index + 1}@example.com`, enabled: true }));
+    fetchAuth.mockResolvedValue(ok({ ...initialConfig, correos: destinatarios.map(({ email }) => email), destinatarios }));
+    render(<AlertSubscriptions />);
+
+    expect(await screen.findByLabelText("Correo destinatario 1")).toHaveValue("persona1@example.com");
+    expect(screen.getByLabelText("Correo destinatario 5")).toHaveValue("persona5@example.com");
+    expect(screen.queryByLabelText("Correo destinatario 6")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Más correos" }));
+    expect(await screen.findByLabelText("Correo destinatario 6")).toHaveValue("persona6@example.com");
+    expect(screen.queryByLabelText("Correo destinatario 1")).not.toBeInTheDocument();
   });
 
   test("permite añadir y quitar correos destinatarios individualmente", async () => {

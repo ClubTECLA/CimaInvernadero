@@ -3,6 +3,7 @@ import { FiAlertTriangle, FiBattery, FiBell, FiChevronDown, FiChevronLeft, FiChe
 import { useLocation } from "../../context/LocationContext";
 import { API_URL } from "../../utils/api";
 import { fetchAuth } from "../../utils/fetchAuth";
+import PaginationControls from "../ui/PaginationControls";
 import "../../styles/alert-subscriptions.css";
 
 const EVENT_DEFAULTS = [
@@ -19,6 +20,8 @@ const CONNECTION_LABELS = {
   SIN_COMUNICACION: "Sin comunicación registrada",
 };
 const NODES_PER_PAGE = 3;
+const RECIPIENTS_PER_PAGE = 5;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Cambiar a true cuando se quiera volver a mostrar el envío de prueba.
 const SHOW_EMAIL_TEST = false;
 
@@ -54,6 +57,10 @@ export default function AlertSubscriptions() {
   const [locationId, setLocationId] = useState(ubicacionId || "");
   const [snapshot, setSnapshot] = useState(null);
   const [recipients, setRecipients] = useState([]);
+  const [recipientPage, setRecipientPage] = useState(1);
+  const [editingRecipientIndex, setEditingRecipientIndex] = useState(null);
+  const [recipientDraft, setRecipientDraft] = useState("");
+  const [isAddingRecipient, setIsAddingRecipient] = useState(false);
   const [events, setEvents] = useState(EVENT_DEFAULTS);
   const [testEmail, setTestEmail] = useState("");
   const [loading, setLoading] = useState(false);
@@ -92,6 +99,10 @@ export default function AlertSubscriptions() {
       setSnapshot(data);
       setRecipients((data.destinatarios || data.correos.map((email) => ({ email, enabled: true })))
         .map((item) => ({ email: item.email, enabled: item.enabled !== false })));
+      setRecipientPage(1);
+      setEditingRecipientIndex(null);
+      setRecipientDraft("");
+      setIsAddingRecipient(false);
       setTestEmail(data.correos[0] || "");
       setEvents(EVENT_DEFAULTS.map((base) => ({ ...base, ...(data.eventos.find((item) => item.event_type === base.event_type) || {}) })));
     } catch (loadError) {
@@ -128,8 +139,7 @@ export default function AlertSubscriptions() {
     setEvents((current) => current.map((item) => item.event_type === eventType ? { ...item, ...update } : item));
   }
 
-  async function save(event) {
-    event.preventDefault();
+  async function persistSubscriptions(recipientRows) {
     setSaving(true);
     setError("");
     setNotice("");
@@ -138,18 +148,90 @@ export default function AlertSubscriptions() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          correos: normalizarCorreos(recipients.map((item) => item.email)),
-          destinatarios: recipients.map((item) => ({ ...item, email: String(item.email || "").trim().toLowerCase() })),
+          correos: normalizarCorreos(recipientRows.map((item) => item.email)),
+          destinatarios: recipientRows.map((item) => ({ ...item, email: String(item.email || "").trim().toLowerCase() })),
           eventos: events,
         }),
       });
       setNotice("Suscripciones guardadas. Los cambios se aplican al siguiente ciclo de revisión.");
+      setEditingRecipientIndex(null);
+      setRecipientDraft("");
+      setIsAddingRecipient(false);
       await load();
     } catch (saveError) {
       setError(saveError.message);
     } finally {
       setSaving(false);
     }
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (editingRecipientIndex !== null) {
+      setError("Guarde o cancele la edición del correo antes de guardar las suscripciones.");
+      return;
+    }
+    await persistSubscriptions(recipients);
+  }
+
+  function startEditingRecipient(index) {
+    setEditingRecipientIndex(index);
+    setRecipientDraft(recipients[index]?.email || "");
+    setIsAddingRecipient(false);
+    setError("");
+  }
+
+  function addRecipient() {
+    if (editingRecipientIndex !== null) {
+      setError("Guarde o cancele la edición actual antes de añadir otro correo.");
+      return;
+    }
+    const index = recipients.length;
+    setRecipients([...recipients, { email: "", enabled: true }]);
+    setRecipientPage(Math.floor(index / RECIPIENTS_PER_PAGE) + 1);
+    setEditingRecipientIndex(index);
+    setRecipientDraft("");
+    setIsAddingRecipient(true);
+    setError("");
+  }
+
+  function cancelRecipientEdit() {
+    if (isAddingRecipient) {
+      const remaining = recipients.filter((_, index) => index !== editingRecipientIndex);
+      setRecipients(remaining);
+      setRecipientPage((page) => Math.min(page, Math.max(1, Math.ceil(remaining.length / RECIPIENTS_PER_PAGE))));
+    }
+    setEditingRecipientIndex(null);
+    setRecipientDraft("");
+    setIsAddingRecipient(false);
+    setError("");
+  }
+
+  function removeRecipient(index) {
+    const remaining = recipients.filter((_, row) => row !== index);
+    setRecipients(remaining);
+    if (editingRecipientIndex === index) {
+      setEditingRecipientIndex(null);
+      setRecipientDraft("");
+      setIsAddingRecipient(false);
+    } else if (editingRecipientIndex !== null && editingRecipientIndex > index) {
+      setEditingRecipientIndex(editingRecipientIndex - 1);
+    }
+    setRecipientPage((page) => Math.min(page, Math.max(1, Math.ceil(remaining.length / RECIPIENTS_PER_PAGE))));
+  }
+
+  async function saveRecipient(index) {
+    const email = recipientDraft.trim().toLowerCase();
+    if (email.length > 254 || !EMAIL_PATTERN.test(email)) {
+      setError("Escriba una dirección de correo válida antes de guardar.");
+      return;
+    }
+    if (recipients.some((item, row) => row !== index && item.email.trim().toLowerCase() === email)) {
+      setError("Ese correo ya está registrado en esta ubicación.");
+      return;
+    }
+    const updatedRecipients = recipients.map((item, row) => row === index ? { ...item, email } : item);
+    await persistSubscriptions(updatedRecipients);
   }
 
   async function sendTest(event) {
@@ -190,6 +272,13 @@ export default function AlertSubscriptions() {
     }
   }
 
+  const recipientPageCount = Math.max(1, Math.ceil(recipients.length / RECIPIENTS_PER_PAGE));
+  const currentRecipientPage = Math.min(recipientPage, recipientPageCount);
+  const firstRecipientIndex = (currentRecipientPage - 1) * RECIPIENTS_PER_PAGE;
+  const visibleRecipients = recipients
+    .slice(firstRecipientIndex, firstRecipientIndex + RECIPIENTS_PER_PAGE)
+    .map((recipient, offset) => ({ recipient, index: firstRecipientIndex + offset }));
+
   return (
     <section className="alert-subscriptions" aria-labelledby="alert-subscriptions-title">
       <header className="alert-subscriptions__header">
@@ -220,18 +309,21 @@ export default function AlertSubscriptions() {
             <div className="alert-subscriptions__recipient-heading">
               <div><strong><FiMail aria-hidden="true" /> Destinatarios de {location?.nombre}</strong>
                 <small>Administre quién recibe avisos y qué eventos están activos en esta ubicación.</small></div>
-              <button type="button" className="alert-subscriptions__recipient-add" onClick={() => setRecipients((current) => [...current, { email: "", enabled: true }])}>Añadir correo</button>
+              <button type="button" className="alert-subscriptions__recipient-add" onClick={addRecipient} disabled={saving || editingRecipientIndex !== null}>Añadir correo</button>
             </div>
             <p className="alert-subscriptions__provider-note">Por ahora, Monitorin envía las alertas desde una cuenta Gmail. Puede registrar cualquier dirección de correo válida como destinataria.</p>
             <div className="alert-subscriptions__recipient-table-wrap">
               <table className="alert-subscriptions__recipient-table">
                 <thead><tr><th scope="col">Correo</th><th scope="col">Recibe estos avisos</th><th scope="col">Estado</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr></thead>
                 <tbody>
-                  {recipients.map((recipient, index) => <tr key={`recipient-${index}`} className={recipient.enabled ? "is-enabled" : "is-disabled"}>
+                  {visibleRecipients.map(({ recipient, index }) => {
+                    const isEditing = editingRecipientIndex === index;
+                    return <tr key={`recipient-${index}`} className={recipient.enabled ? "is-enabled" : "is-disabled"}>
                     <td data-label="Correo"><input
-                      type="email" maxLength="254" value={recipient.email}
-                      onChange={(event) => setRecipients((current) => current.map((item, row) => row === index ? { ...item, email: event.target.value } : item))}
+                      type="email" maxLength="254" value={isEditing ? recipientDraft : recipient.email}
+                      onChange={(event) => setRecipientDraft(event.target.value)}
                       aria-label={`Correo destinatario ${index + 1}`} placeholder="nombre@ejemplo.com"
+                      readOnly={!isEditing} required={isEditing}
                     /></td>
                     <td data-label="Recibe estos avisos"><div className="alert-subscriptions__recipient-events">
                       {events.filter((item) => item.enabled && item.node_ids.length).map((item) => {
@@ -244,15 +336,32 @@ export default function AlertSubscriptions() {
                       {!events.some((item) => item.enabled && item.node_ids.length) && <small className="alert-subscriptions__no-events">Sin avisos activos en esta ubicación</small>}
                     </div></td>
                     <td data-label="Estado"><label className="alert-subscriptions__recipient-status">
-                      <input type="checkbox" checked={recipient.enabled} onChange={(event) => setRecipients((current) => current.map((item, row) => row === index ? { ...item, enabled: event.target.checked } : item))} aria-label={`Habilitar alertas para el correo ${index + 1}`} />
+                      <input type="checkbox" checked={recipient.enabled} onChange={(event) => setRecipients((current) => current.map((item, row) => row === index ? { ...item, enabled: event.target.checked } : item))} aria-label={`Habilitar alertas para el correo ${index + 1}`} disabled={saving} />
                       <span>{recipient.enabled ? "Habilitado" : "Deshabilitado"}</span>
                     </label></td>
-                    <td data-label="Acciones"><button type="button" className="alert-subscriptions__recipient-remove" onClick={() => setRecipients((current) => current.filter((_, row) => row !== index))} aria-label={`Quitar correo destinatario ${index + 1}`} title="Quitar correo">×</button></td>
-                  </tr>)}
+                    <td data-label="Acciones"><div className="alert-subscriptions__recipient-actions">
+                      {isEditing ? <>
+                        <button type="button" className="alert-subscriptions__primary-action" onClick={() => saveRecipient(index)} disabled={saving || loading} aria-label={`Guardar correo destinatario ${index + 1}`}>{saving ? "Guardando…" : "Guardar"}</button>
+                        <button type="button" className="alert-subscriptions__recipient-cancel" onClick={cancelRecipientEdit} disabled={saving}>Cancelar</button>
+                      </> : <button type="button" className="alert-subscriptions__recipient-edit" onClick={() => startEditingRecipient(index)} disabled={saving || editingRecipientIndex !== null} aria-label={`Editar correo destinatario ${index + 1}`}>Editar</button>}
+                      <button type="button" className="alert-subscriptions__recipient-remove" onClick={() => removeRecipient(index)} aria-label={`Quitar correo destinatario ${index + 1}`} title="Quitar correo" disabled={saving}>×</button>
+                    </div></td>
+                  </tr>;
+                  })}
                   {!recipients.length && <tr><td colSpan="4"><p className="alert-subscriptions__recipient-empty">Aún no hay destinatarios. Añada un correo para recibir avisos.</p></td></tr>}
                 </tbody>
               </table>
             </div>
+            {recipientPageCount > 1 && <PaginationControls
+              className="alert-subscriptions__recipient-pagination"
+              page={currentRecipientPage}
+              pageCount={recipientPageCount}
+              onChange={setRecipientPage}
+              ariaLabel="Paginación de correos destinatarios"
+              previousLabel="Correos anteriores"
+              nextLabel="Más correos"
+              pageText={`${firstRecipientIndex + 1}–${Math.min(firstRecipientIndex + RECIPIENTS_PER_PAGE, recipients.length)} de ${recipients.length}`}
+            />}
             <small>Los eventos y nodos seleccionados abajo se aplican a los correos habilitados. Puede agregar tantos destinatarios como necesite. Al reactivar un correo, recibirá alertas nuevas; no se reenvían incidencias que ya estaban abiertas.</small>
           </div>
 
@@ -329,8 +438,8 @@ export default function AlertSubscriptions() {
           </div>
 
           <footer className="alert-subscriptions__actions">
-            <span>{snapshot.correo_configurado ? "Servicio de correo configurado" : "Falta configurar el servicio de correo en el servidor"}</span>
-            <button type="submit" className="alert-subscriptions__primary-action" disabled={saving || loading}>{saving ? "Guardando…" : "Guardar suscripciones"}</button>
+            <span>{editingRecipientIndex !== null ? "Guarde o cancele la edición del correo para continuar." : snapshot.correo_configurado ? "Servicio de correo configurado" : "Falta configurar el servicio de correo en el servidor"}</span>
+            <button type="submit" className="alert-subscriptions__primary-action" disabled={saving || loading || editingRecipientIndex !== null}>{saving ? "Guardando…" : "Guardar suscripciones"}</button>
           </footer>
         </form>
 

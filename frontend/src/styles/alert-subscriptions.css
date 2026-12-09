@@ -71,9 +71,20 @@
 .alert-subscriptions__recipient-table tr:last-child td { border-bottom: 0; }
 .alert-subscriptions__recipient-table th:first-child { width: 32%; }
 .alert-subscriptions__recipient-table th:nth-child(2) { width: 44%; }
-.alert-subscriptions__recipient-table th:nth-child(3) { width: 16%; }
-.alert-subscriptions__recipient-table th:last-child { width: 3.5rem; }
+.alert-subscriptions__recipient-table th:nth-child(3) { width: 14%; }
+.alert-subscriptions__recipient-table th:last-child { width: 12rem; }
 .alert-subscriptions__recipient-table td > input { min-height: 2.65rem; }
+.alert-subscriptions__recipient-table input[readonly] { cursor: default; }
+.alert-subscriptions__recipient-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .35rem; }
+.alert-subscriptions .alert-subscriptions__recipient-actions > button { min-height: 2.25rem; padding: .35rem .6rem; border-radius: .55rem; font-size: .78rem; white-space: nowrap; }
+.alert-subscriptions .alert-subscriptions__recipient-edit,
+.alert-subscriptions .alert-subscriptions__recipient-cancel { border: 1px solid var(--alerts-border); background: var(--alerts-surface); color: var(--alerts-text); }
+.alert-subscriptions .alert-subscriptions__recipient-edit:hover:not(:disabled),
+.alert-subscriptions .alert-subscriptions__recipient-cancel:hover:not(:disabled) { border-color: var(--ui-primary, #238355); background: color-mix(in srgb, var(--ui-primary, #238355) 10%, var(--alerts-surface)); color: var(--alerts-text); }
+.alert-subscriptions__recipient-pagination { display: flex; align-items: center; justify-content: flex-end; gap: .55rem; margin-top: .15rem; color: var(--alerts-muted); font-size: .78rem; }
+.alert-subscriptions .alert-subscriptions__recipient-pagination button { display: grid; width: 2.1rem; min-height: 2.1rem; place-items: center; padding: .25rem; border: 1px solid var(--alerts-border); border-radius: .55rem; background: var(--alerts-surface); color: var(--alerts-text); }
+.alert-subscriptions .alert-subscriptions__recipient-pagination button:hover:not(:disabled) { border-color: var(--ui-primary, #238355); background: color-mix(in srgb, var(--ui-primary, #238355) 10%, var(--alerts-surface)); color: var(--alerts-text); }
+.alert-subscriptions .alert-subscriptions__recipient-pagination button:disabled { opacity: .45; cursor: not-allowed; }
 .alert-subscriptions__recipient-events { display: grid; gap: .4rem; }
 .alert-subscriptions__recipient-event { display: grid; min-width: 0; gap: .08rem; }
 .alert-subscriptions__recipient-event strong { font-size: .8rem; }
@@ -206,7 +217,8 @@
   .alert-subscriptions__recipient-table td:first-child { grid-column: 1 / -1; }
   .alert-subscriptions__recipient-table td:nth-child(2) { grid-column: 1 / -1; }
   .alert-subscriptions__recipient-table td:nth-child(3) { grid-column: 1; align-self: center; }
-  .alert-subscriptions__recipient-table td:last-child { grid-column: 2; grid-row: 3; align-self: end; }
+  .alert-subscriptions__recipient-table td:last-child { grid-column: 1 / -1; grid-row: auto; align-self: start; }
+  .alert-subscriptions__recipient-actions { justify-content: flex-start; }
   .alert-subscriptions__recipient-table td:last-child::before { content: none; }
   .alert-subscriptions__recipient-table th:first-child,
   .alert-subscriptions__recipient-table th:nth-child(2),
