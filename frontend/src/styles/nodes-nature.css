@@ -167,6 +167,10 @@
 }
 .monitorin-nodes .node-carousel-button:disabled { opacity: .4; }
 .monitorin-nodes .node-list-track { gap: .55rem; padding-top: .7rem; }
+.monitorin-nodes .dispositivos-list-section {
+  container-name: node-list-panel;
+  container-type: inline-size;
+}
 .monitorin-nodes .node-list-track .dispositivo-card {
   grid-template-columns: 3rem minmax(0, 1fr) auto;
   align-items: center;
@@ -416,8 +420,14 @@
   .monitorin-nodes .nodes-user-layout { grid-template-columns: minmax(0, 1fr); }
   .monitorin-nodes .node-list-sidebar { order: 0; }
   .monitorin-nodes .actual-display { order: 1; }
-  .monitorin-nodes .node-list-track { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+  .monitorin-nodes .node-list-track { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
   .monitorin-nodes .node-list-track .dispositivo-card { height: 100%; }
+}
+
+@container node-list-panel (max-width: 980px) {
+  .monitorin-nodes .node-list-track {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  }
 }
 
 @media (min-width: 900px) and (max-width: 1000px) {
@@ -430,7 +440,7 @@
   .monitorin-nodes .nodes-user-layout { grid-template-columns: minmax(0, 1fr); }
   .monitorin-nodes .node-list-sidebar { order: 0; }
   .monitorin-nodes .actual-display { order: 1; }
-  .monitorin-nodes .node-list-track { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+  .monitorin-nodes .node-list-track { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
   .monitorin-nodes .node-list-track .dispositivo-card { height: 100%; }
   .monitorin-nodes .node-detail-layout { grid-template-columns: 4.5rem minmax(0, 1fr); }
   .monitorin-nodes .node-detail-photo { width: 4.5rem; }
