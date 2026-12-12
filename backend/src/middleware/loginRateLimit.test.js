@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createLoginRateLimit } from "./loginRateLimit.js";
 
-function invoke(limiter) {
-  const req = {};
+function invoke(limiter, ip = "192.0.2.1") {
+  const req = { ip };
   const headers = {};
   let statusCode = 200;
   let body;
@@ -36,4 +36,13 @@ test("un inicio exitoso reinicia el contador", () => {
   request.registerLoginFailure();
   request.clearLoginFailures();
   assert.equal(invoke(limiter).continued, true);
+});
+
+test("los intentos desde una dirección no bloquean al administrador desde otra", () => {
+  const limiter = createLoginRateLimit({ maxFailures: 2, windowMs: 5000 });
+  invoke(limiter, "192.0.2.10").req.registerLoginFailure();
+  invoke(limiter, "192.0.2.10").req.registerLoginFailure();
+
+  assert.equal(invoke(limiter, "192.0.2.10").statusCode, 429);
+  assert.equal(invoke(limiter, "192.0.2.11").continued, true);
 });

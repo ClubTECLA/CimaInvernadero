@@ -1,22 +1,24 @@
 const DEFAULT_WINDOW_MS = 15 * 60 * 1000;
 const DEFAULT_MAX_FAILURES = 10;
-const MAX_TRACKED_ACCOUNTS = 10000;
+const MAX_TRACKED_CLIENTS = 10000;
 
-/** Limits failed attempts for the single configured admin account. */
+/** Limits failed attempts per configured account and client address. */
 export function createLoginRateLimit({ windowMs = DEFAULT_WINDOW_MS, maxFailures = DEFAULT_MAX_FAILURES, now = Date.now } = {}) {
-  const failuresByAccount = new Map();
+  const failuresByClient = new Map();
 
   return function loginRateLimit(req, res, next) {
     const currentTime = now();
-    for (const [account, state] of failuresByAccount) {
-      if (state.resetAt <= currentTime) failuresByAccount.delete(account);
+    for (const [client, state] of failuresByClient) {
+      if (state.resetAt <= currentTime) failuresByClient.delete(client);
     }
 
     const accountKey = String(process.env.ADMIN_USER || "admin").trim().toLowerCase();
-    let state = failuresByAccount.get(accountKey);
+    const clientAddress = String(req.ip || req.socket?.remoteAddress || "unknown").trim().toLowerCase();
+    const clientKey = `${accountKey}:${clientAddress}`;
+    let state = failuresByClient.get(clientKey);
     if (!state || state.resetAt <= currentTime) {
       state = { count: 0, resetAt: currentTime + windowMs };
-      failuresByAccount.set(accountKey, state);
+      failuresByClient.set(clientKey, state);
     }
 
     if (state.count >= maxFailures) {
@@ -27,9 +29,9 @@ export function createLoginRateLimit({ windowMs = DEFAULT_WINDOW_MS, maxFailures
 
     req.registerLoginFailure = () => {
       state.count += 1;
-      if (failuresByAccount.size > MAX_TRACKED_ACCOUNTS) failuresByAccount.delete(failuresByAccount.keys().next().value);
+      if (failuresByClient.size > MAX_TRACKED_CLIENTS) failuresByClient.delete(failuresByClient.keys().next().value);
     };
-    req.clearLoginFailures = () => failuresByAccount.delete(accountKey);
+    req.clearLoginFailures = () => failuresByClient.delete(clientKey);
     next();
   };
 }

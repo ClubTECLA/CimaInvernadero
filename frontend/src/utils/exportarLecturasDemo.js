@@ -1,3 +1,5 @@
+import { descargarBlob } from "./descargarBlob";
+
 function aplicarEstiloEncabezado(row) {
   row.height = 28;
   row.eachCell((cell) => {
@@ -100,11 +102,6 @@ export async function descargarLecturasDemo({ lecturas, filtros }) {
 
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-  const url = URL.createObjectURL(blob);
-  const enlace = document.createElement("a");
   const sello = new Date().toISOString().slice(0, 19).replace("T", "_").replace(/:/g, "-");
-  enlace.href = url;
-  enlace.download = `lecturas_monitorin_demo_${sello}.xlsx`;
-  enlace.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  descargarBlob(blob, `lecturas_monitorin_demo_${sello}.xlsx`);
 }

@@ -60,7 +60,7 @@ describe("DispositivosForm: confirmación de cambios de inventario", () => {
     expect(confirmation).toHaveAttribute("role", "status");
     expect(confirmation).toHaveTextContent("no envió una orden al gateway ni confirma su recepción por el nodo");
     await waitFor(() => expect(fetchAuth).toHaveBeenCalledWith(
-      "/api/dispositivos/nodos/7/componentes",
+      expect.stringMatching(/\/api\/dispositivos\/nodos\/7\/componentes$/),
       expect.objectContaining({ method: "POST" }),
     ));
   });

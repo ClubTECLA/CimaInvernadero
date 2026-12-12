@@ -14,6 +14,7 @@ import GraficaLecturas from "./GraficasLecturas";
 import FiltroMultiple from "./FiltroMultiple";
 import { DEMO_HOME, demoHomeFixture, getDemoHistoryForFilters, getDemoLocationFixtureId } from "../../demo/monitorinHomeFixture";
 import { descargarLecturasDemo } from "../../utils/exportarLecturasDemo";
+import { descargarBlob } from "../../utils/descargarBlob";
 
 import { CiExport } from "react-icons/ci";
 import { FiArrowDown, FiArrowUp, FiChevronsUp } from "react-icons/fi";
@@ -400,13 +401,8 @@ function Datos() {
       }
 
       const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
       const selloFecha = new Date().toISOString().slice(0, 19).replace("T", "_").replace(/:/g, "-");
-      a.download = `lecturas_invernadero_${selloFecha}.xlsx`;
-      a.click();
-      URL.revokeObjectURL(url);
+      descargarBlob(blob, `lecturas_invernadero_${selloFecha}.xlsx`);
     } catch (err) {
       setError(err.message);
     } finally {

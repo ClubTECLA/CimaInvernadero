@@ -43,6 +43,12 @@
   box-shadow: none;
 }
 
+.navbar-toggler:focus-visible {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
 .navbar-toggler span:nth-child(1),
 .navbar-toggler span:nth-child(3) {
   transition: transform 0.35s ease-in-out;

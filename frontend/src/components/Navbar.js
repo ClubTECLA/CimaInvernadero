@@ -51,15 +51,51 @@ function NavBar() {
     if (!expand) return undefined;
 
     const closeOnEscape = (event) => {
-      if (event.key === "Escape") updateExpander(false);
+      if (event.key === "Escape") {
+        updateExpander(false);
+        toggle?.focus();
+      }
     };
+    const menu = document.getElementById("responsive-navbar-nav");
+    const toggle = document.querySelector(".navbar-toggler");
+    const focusableSelector =
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    const firstMenuItem = menu?.querySelector(focusableSelector);
+    firstMenuItem?.focus();
+
+    const keepFocusInMenu = (event) => {
+      if (event.key !== "Tab" || !menu) return;
+
+      const focusableItems = [...menu.querySelectorAll(focusableSelector)].filter(
+        (item) => item.getAttribute("aria-hidden") !== "true",
+      );
+      if (focusableItems.length === 0) {
+        event.preventDefault();
+        menu.focus();
+        return;
+      }
+
+      const first = focusableItems[0];
+      const last = focusableItems[focusableItems.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !menu.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !menu.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     document.addEventListener("keydown", closeOnEscape);
+    document.addEventListener("keydown", keepFocusInMenu);
 
     return () => {
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("keydown", keepFocusInMenu);
     };
   }, [expand]);
 
@@ -109,7 +145,8 @@ function NavBar() {
         </button>
         <Navbar.Toggle
           aria-controls="responsive-navbar-nav"
-          aria-label={expand ? "Cerrar navegación" : "Abrir navegación"}
+          aria-expanded={Boolean(expand)}
+          label={expand ? "Cerrar navegación" : "Abrir navegación"}
           onClick={() => {
             updateExpander(expand ? false : "expanded");
           }}
