@@ -30,6 +30,14 @@ function ordenarPorNombre(elementos, campo) {
   return [...elementos].sort((a, b) => comparadorEspanol.compare(a[campo] || "", b[campo] || ""));
 }
 
+function formatearValorLectura(valor) {
+  if (valor === null || valor === undefined || String(valor).trim() === "") return "—";
+  const numero = Number(valor);
+  return Number.isFinite(numero)
+    ? new Intl.NumberFormat("es-MX", { maximumFractionDigits: 2 }).format(numero)
+    : String(valor);
+}
+
 function agregarFiltrosMultiples(params, nombre, valores) {
   const valoresParaApi = valores.includes(SIN_SELECCION) ? ["-1"] : valores;
   valoresParaApi.forEach((valor) => params.append(nombre, valor));
@@ -611,7 +619,7 @@ function Datos() {
                       <td className="d-none d-md-table-cell">{l.tipo_dato}</td>
                       <td data-label="Medición">
                         <span className="reading-type-mobile">{l.tipo_dato}</span>
-                        <span>{l.dato} {l.unidad}</span>
+                        <span>{formatearValorLectura(l.dato)} {l.unidad}</span>
                       </td>
                       <td className="reading-zone d-none d-md-table-cell">{l.zona}</td>
                       <td className="reading-time-full d-none d-md-table-cell">

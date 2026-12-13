@@ -125,4 +125,15 @@ describe("botón para restablecer filtros del historial", () => {
     expect(row.querySelector(".reading-zone")).toHaveClass("d-none");
     expect(row.querySelector(".reading-source-detail")).not.toBeInTheDocument();
   });
+
+  test("redondea los valores del historial a dos decimales sin perder valores pequeños", async () => {
+    prepararApi([
+      { id: 71, dispositivo: "Nodo 1", sensor: "SEN0193", tipo_dato: "Humedad del sustrato", dato: 0.493056, unidad: "%", zona: "Zona 1", created_at: "2026-12-08T13:15:00.000Z" },
+      { id: 72, dispositivo: "Nodo 1", sensor: "SEN0193", tipo_dato: "Humedad del sustrato", dato: 0.00720461, unidad: "%", zona: "Zona 1", created_at: "2026-12-08T13:16:00.000Z" },
+    ]);
+    render(<Datos />);
+
+    expect(await screen.findByText("0.49 %")).toBeInTheDocument();
+    expect(screen.getByText("0.01 %")).toBeInTheDocument();
+  });
 });
