@@ -11,7 +11,7 @@ import { useAuth } from "../../context/AuthContext";
 import LocationSelect from "../ui/LocationSelect";
 import DateTime24Input from "./DateTime24Input";
 import GraficaLecturas from "./GraficasLecturas";
-import FiltroMultiple from "./FiltroMultiple";
+import FiltroMultiple, { SIN_SELECCION } from "./FiltroMultiple";
 import { DEMO_HOME, demoHomeFixture, getDemoHistoryForFilters, getDemoLocationFixtureId } from "../../demo/monitorinHomeFixture";
 import { descargarLecturasDemo } from "../../utils/exportarLecturasDemo";
 import { descargarBlob } from "../../utils/descargarBlob";
@@ -31,7 +31,8 @@ function ordenarPorNombre(elementos, campo) {
 }
 
 function agregarFiltrosMultiples(params, nombre, valores) {
-  valores.forEach((valor) => params.append(nombre, valor));
+  const valoresParaApi = valores.includes(SIN_SELECCION) ? ["-1"] : valores;
+  valoresParaApi.forEach((valor) => params.append(nombre, valor));
 }
 
 function nombreSensorLectura(lectura, mostrarIds = true) {
@@ -361,9 +362,11 @@ function Datos() {
           altura: nodo?.altura,
         };
       });
-      const etiquetas = (ids, opciones, campoNombre) => ids.length
-        ? ids.map((id) => opciones.find((item) => String(item.id) === String(id))?.[campoNombre] || `ID ${id}`).join(", ")
-        : "Todos";
+      const etiquetas = (ids, opciones, campoNombre) => ids.includes(SIN_SELECCION)
+        ? "Ninguno"
+        : ids.length
+          ? ids.map((id) => opciones.find((item) => String(item.id) === String(id))?.[campoNombre] || `ID ${id}`).join(", ")
+          : "Todos";
       const filtros = [
         ["Ubicación", ubicacionNombre],
         ["Zona", etiquetas(filtroZonas, zonasDeUbicacion, "zona")],

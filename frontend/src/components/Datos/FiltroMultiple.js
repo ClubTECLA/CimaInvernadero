@@ -1,6 +1,8 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+export const SIN_SELECCION = "__sin_seleccion__";
+
 function FiltroMultiple({ id, etiqueta, opciones, seleccionados, onChange, etiquetaTodos }) {
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
@@ -8,7 +10,8 @@ function FiltroMultiple({ id, etiqueta, opciones, seleccionados, onChange, etiqu
   const [abierto, setAbierto] = useState(false);
   const [posicion, setPosicion] = useState(null);
   const seleccionActiva = Array.isArray(seleccionados) ? seleccionados.map(String) : [];
-  const todos = seleccionActiva.length === 0;
+  const ninguno = seleccionActiva.includes(SIN_SELECCION);
+  const todos = !ninguno && seleccionActiva.length === 0;
   const seleccionadosValidos = seleccionActiva.filter((idOpcion) =>
     opciones.some((opcion) => String(opcion.id) === idOpcion),
   );
@@ -85,7 +88,9 @@ function FiltroMultiple({ id, etiqueta, opciones, seleccionados, onChange, etiqu
 
   const textoSeleccion = todos
     ? "Todos"
-    : seleccionadosValidos.length === 1
+    : ninguno
+      ? "Ninguno seleccionado"
+      : seleccionadosValidos.length === 1
       ? nombreVisible(opciones.find((opcion) => String(opcion.id) === seleccionadosValidos[0]) || {}) || etiquetaTodos
       : `${seleccionadosValidos.length} seleccionados`;
 
@@ -95,7 +100,8 @@ function FiltroMultiple({ id, etiqueta, opciones, seleccionados, onChange, etiqu
     const siguiente = marcada
       ? [...new Set([...baseSeleccion, idComoTexto])]
       : baseSeleccion.filter((valor) => valor !== idComoTexto);
-    onChange(siguiente.length === opciones.length ? [] : siguiente);
+    if (siguiente.length === 0) onChange([SIN_SELECCION]);
+    else onChange(siguiente.length === opciones.length ? [] : siguiente);
   }
 
   const menu = abierto && posicion && createPortal(
@@ -108,19 +114,17 @@ function FiltroMultiple({ id, etiqueta, opciones, seleccionados, onChange, etiqu
       style={posicion}
     >
       <label className={`filter-multiple-option filter-multiple-all${todos ? " is-selected" : ""}`}>
-        <input type="checkbox" checked={todos} onChange={() => onChange([])} />
+        <input type="checkbox" checked={todos} onChange={() => onChange(todos ? [SIN_SELECCION] : [])} />
         <span>{etiquetaTodos}</span>
-        <small>{todos ? "Incluye todo" : "Ver todos"}</small>
+        <small>{todos ? "Quitar todos" : "Seleccionar todos"}</small>
       </label>
       {opciones.map((opcion) => {
         const marcado = todos || seleccionadosValidos.includes(String(opcion.id));
-        const esUltimaSeleccion = !todos && seleccionadosValidos.length === 1 && marcado;
         return (
           <label className={`filter-multiple-option${marcado ? " is-selected" : ""}`} key={opcion.id}>
             <input
               type="checkbox"
               checked={marcado}
-              disabled={esUltimaSeleccion}
               onChange={(event) => alternarOpcion(opcion.id, event.target.checked)}
             />
             <span>{nombreVisible(opcion)}</span>

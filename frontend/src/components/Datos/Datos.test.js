@@ -16,7 +16,10 @@ function prepararApi(lecturas = []) {
       { id: 1, nombre: "Nodo 1", zona_id: 1 },
       { id: 2, nombre: "Nodo 2", zona_id: 1 },
     ]));
-    if (ruta.includes("/api/catalogos/tipos-dato")) return Promise.resolve(respuestaJson([{ id: 1, nombre: "Temperatura" }]));
+    if (ruta.includes("/api/catalogos/tipos-dato")) return Promise.resolve(respuestaJson([
+      { id: 1, nombre: "Temperatura" },
+      { id: 2, nombre: "Humedad" },
+    ]));
     if (ruta.includes("/api/catalogos/zonas")) return Promise.resolve(respuestaJson([{ id: 1, zona: "Zona 1", ubicacion_id: 1 }]));
     if (ruta.includes("/api/lecturas")) return Promise.resolve(respuestaJson({ datos: lecturas, total_paginas: 1, total: lecturas.length }));
     return Promise.reject(new Error("Solicitud no esperada"));
@@ -80,6 +83,23 @@ describe("botón para restablecer filtros del historial", () => {
     expect(await screen.findByRole("button", { name: "Nodo: Todos los nodos" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: /Fecha y hora inicial/ })).toHaveValue("");
     expect(screen.getByRole("textbox", { name: /Fecha y hora final/ })).toHaveValue("");
+  });
+
+  test("quitar todos los tipos de dato produce una consulta sin resultados y se puede revertir", async () => {
+    render(<Datos />);
+    fireEvent.click(await screen.findByRole("button", { name: "Tipo de dato: Todos los tipos" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Todos los tipos/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Tipo de dato: Ninguno seleccionado" })).toBeInTheDocument();
+      expect(global.fetch.mock.calls.some(([url]) => String(url).includes("tipo_dato_id=-1"))).toBe(true);
+    });
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Todos los tipos/ }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Tipo de dato: Todos los tipos" })).toBeInTheDocument();
+      expect(global.fetch.mock.calls.some(([url]) => String(url).includes("/api/lecturas?") && !String(url).includes("tipo_dato_id="))).toBe(true);
+    });
   });
 
   test("la tabla de lecturas conserva nodo, sensor, medición y fecha completa en su estructura móvil", async () => {
