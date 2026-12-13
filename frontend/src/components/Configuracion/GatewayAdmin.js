@@ -80,6 +80,15 @@ function manifestStatusText(value) {
   })[value] || "El nodo aún no reporta sus revisiones";
 }
 
+function gatewayManifestStatusText(value) {
+  return ({
+    CURRENT: "Gateway recibió la configuración vigente",
+    OUT_OF_DATE: "Gateway tiene una configuración anterior",
+    UNKNOWN: "Sin confirmación del gateway",
+    REVOKED: "Vínculo revocado",
+  })[value] || "Sin confirmación del gateway";
+}
+
 export default function GatewayAdmin() {
   const { ubicaciones } = useLocation();
   const [gateways, setGateways] = useState([]);
@@ -594,7 +603,7 @@ export default function GatewayAdmin() {
                         </dl>
                       </details>
                     </div>
-                    <div className="gateway-assignment-status"><span className="gateway-status-pill">{Number(item.activo) ? "Vínculo guardado" : "Vínculo revocado"}</span><span>Estado del nodo: {item.estado || "Sin dato"}</span><span>{manifestStatusText(item.manifest_sync_status)}</span></div>
+                    <div className="gateway-assignment-status"><span className="gateway-status-pill">{Number(item.activo) ? "Vínculo guardado" : "Vínculo revocado"}</span><span>Estado del nodo: {item.estado || "Sin dato"}</span><span>{gatewayManifestStatusText(item.gateway_sync_status)}</span><span>{manifestStatusText(item.manifest_sync_status)}</span>{item.gateway_recibio_at && <span>Gateway confirmó: {formatDate(item.gateway_recibio_at)}</span>}</div>
                     {Number(item.activo) && <button type="button" className="gateway-revoke" disabled={busy} onClick={() => setPendingConfirmation({
                       title: "Revocar vínculo",
                       message: `Se quitará el vínculo entre “${item.nombre || `Nodo ${item.nodo_id}`}” y este gateway.`,

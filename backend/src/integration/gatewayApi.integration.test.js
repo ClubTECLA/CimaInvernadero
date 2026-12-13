@@ -309,6 +309,20 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(assignmentsWithSync.body.manifest_revision_desired, manifest.body.manifest_revision);
   assert.equal(assignmentsWithSync.body.assignment_revision_desired, manifest.body.assignment_revision);
   assert.equal(assignmentsWithSync.body.assignments.find((item) => Number(item.nodo_id) === nodeId).manifest_sync_status, "UNKNOWN");
+  assert.equal(assignmentsWithSync.body.assignments.find((item) => Number(item.nodo_id) === nodeId).gateway_sync_status, "UNKNOWN");
+  const invalidManifestAck = await request("/api/gateway/v1/manifest/ack", { method: "POST", headers: gatewayHeaders, body: {
+    manifest_revision: "invalid", assignment_revision: manifest.body.assignment_revision,
+  } });
+  assert.equal(invalidManifestAck.status, 400);
+  const manifestAck = await request("/api/gateway/v1/manifest/ack", { method: "POST", headers: gatewayHeaders, body: {
+    manifest_revision: manifest.body.manifest_revision, assignment_revision: manifest.body.assignment_revision,
+  } });
+  assert.equal(manifestAck.status, 200);
+  assert.equal(manifestAck.body.gateway_received, true);
+  const assignmentsAfterGatewayAck = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { headers: adminHeaders });
+  assert.equal(assignmentsAfterGatewayAck.body.assignments.find((item) => Number(item.nodo_id) === nodeId).gateway_sync_status, "CURRENT");
+  assert.equal(assignmentsAfterGatewayAck.body.assignments.find((item) => Number(item.nodo_id) === nodeId).manifest_sync_status, "UNKNOWN",
+    "gateway manifest receipt does not pretend the node applied the manifest");
 
   const heartbeatBase = {
     firmware_node_id: 70001, boot_id: "4d8b49e4-3fc4-423c-912a-58ac68219eaf", seq: 1,
@@ -360,6 +374,12 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.notEqual(manifest.body.manifest_revision, currentManifest.body.manifest_revision, "measurement metadata changes the desired manifest hash");
   assert.equal(changedManifestNode.config_revision, configRevisionBeforeMeasurementChange, "manifest hashes are independent from command config_revision");
   assert.equal(changedManifestNode.manifest_sync_status, "OUT_OF_DATE");
+  const assignmentsAfterManifestChange = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { headers: adminHeaders });
+  assert.equal(assignmentsAfterManifestChange.body.assignments.find((item) => Number(item.nodo_id) === nodeId).gateway_sync_status, "OUT_OF_DATE");
+  const staleManifestAck = await request("/api/gateway/v1/manifest/ack", { method: "POST", headers: gatewayHeaders, body: {
+    manifest_revision: currentManifest.body.manifest_revision, assignment_revision: currentManifest.body.assignment_revision,
+  } });
+  assert.equal(staleManifestAck.status, 409, "an old manifest cannot be confirmed after the desired configuration changes");
   const appliedUpdatedManifest = await request("/api/gateway/v1/heartbeat", { method: "POST", headers: gatewayHeaders, body: { nodes: [{
     ...heartbeatBase, seq: 2, manifest_revision_applied: manifest.body.manifest_revision,
     assignment_revision_applied: manifest.body.assignment_revision,

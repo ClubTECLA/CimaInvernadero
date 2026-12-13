@@ -519,6 +519,14 @@ export async function migrate() {
       CONSTRAINT fk_node_presence_device FOREIGN KEY (dispositivo_id) REFERENCES dispositivo(id) ON DELETE RESTRICT,
       INDEX idx_node_presence_received (recibido_at)
     )`);
+    await connection.query(`CREATE TABLE IF NOT EXISTS gateway_manifest_receipt (
+      gateway_id INT NOT NULL PRIMARY KEY,
+      manifest_revision_received CHAR(64) NOT NULL,
+      assignment_revision_received CHAR(64) NOT NULL,
+      recibido_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT fk_manifest_receipt_gateway FOREIGN KEY (gateway_id) REFERENCES gateway(id) ON DELETE RESTRICT,
+      INDEX idx_manifest_receipt_received (recibido_at)
+    )`);
     const [presenceConfigCol] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway_node_presence' AND COLUMN_NAME='config_revision_applied'`);
     if (!presenceConfigCol.length) await connection.query(`ALTER TABLE gateway_node_presence ADD COLUMN config_revision_applied VARCHAR(64) NULL`);
     const [presenceConfigU32Col] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway_node_presence' AND COLUMN_NAME='config_revision_applied_u32'`);

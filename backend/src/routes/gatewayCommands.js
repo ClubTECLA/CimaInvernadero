@@ -203,9 +203,11 @@ router.get("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
   try {
     const [rows] = await pool.query(`SELECT a.id AS asignacion_id,a.gateway_id,a.dispositivo_id AS nodo_id,
       a.firmware_node_id,a.mac_address,a.vigente_desde,a.vigente_hasta,a.activo,d.nombre,d.estado,d.intervalo_lectura_segundos,d.management_poll_interval_seconds,
-      p.manifest_revision_applied,p.assignment_revision_applied
+      p.manifest_revision_applied,p.assignment_revision_applied,
+      r.manifest_revision_received,r.assignment_revision_received,r.recibido_at AS gateway_recibio_at
       FROM gateway_node_assignment a JOIN dispositivo d ON d.id=a.dispositivo_id
       LEFT JOIN gateway_node_presence p ON p.gateway_id=a.gateway_id AND p.firmware_node_id=a.firmware_node_id
+      LEFT JOIN gateway_manifest_receipt r ON r.gateway_id=a.gateway_id
       WHERE a.gateway_id=? ORDER BY a.vigente_desde DESC,a.id DESC`, [gatewayId]);
     const [desiredAssignmentRevision,desiredManifestRevision] = await Promise.all([
       calculateGatewayAssignmentRevision(pool,gatewayId),calculateGatewayManifestRevision(pool,gatewayId),
@@ -213,9 +215,13 @@ router.get("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
     const assignments = rows.map((row) => {
       const active = Boolean(Number(row.activo));
       const hasApplied = Boolean(row.manifest_revision_applied && row.assignment_revision_applied);
+      const hasGatewayReceipt = Boolean(row.manifest_revision_received && row.assignment_revision_received);
+      const gatewaySyncStatus = !active ? "REVOKED" : !hasGatewayReceipt ? "UNKNOWN"
+        : row.manifest_revision_received === desiredManifestRevision && row.assignment_revision_received === desiredAssignmentRevision ? "CURRENT" : "OUT_OF_DATE";
       return { ...row,
         manifest_revision_desired: active ? desiredManifestRevision : null,
         assignment_revision_desired: active ? desiredAssignmentRevision : null,
+        gateway_sync_status: gatewaySyncStatus,
         manifest_sync_status: !active ? "REVOKED" : !hasApplied ? "UNKNOWN"
           : row.manifest_revision_applied === desiredManifestRevision && row.assignment_revision_applied === desiredAssignmentRevision ? "CURRENT" : "OUT_OF_DATE",
       };
@@ -612,6 +618,35 @@ router.get("/v1/manifest", verificarGateway, async (req, res) => {
   } catch (error) {
     console.error("No fue posible generar el manifiesto del gateway:", error.message);
     return res.status(500).json({ error: "No fue posible consultar el manifiesto" });
+  }
+});
+
+// El gateway confirma solo después de validar y guardar la revisión activa del manifiesto.
+// La aplicación de esa configuración por cada nodo se confirma por separado en su heartbeat.
+router.post("/v1/manifest/ack", verificarGateway, async (req, res) => {
+  const manifestRevision = typeof req.body?.manifest_revision === "string" ? req.body.manifest_revision.toLowerCase() : "";
+  const assignmentRevision = typeof req.body?.assignment_revision === "string" ? req.body.assignment_revision.toLowerCase() : "";
+  if (!/^[0-9a-f]{64}$/.test(manifestRevision) || !/^[0-9a-f]{64}$/.test(assignmentRevision)) {
+    return res.status(400).json({ error: "manifest_revision y assignment_revision deben ser hashes SHA-256" });
+  }
+  try {
+    const [desiredAssignmentRevision, desiredManifestRevision] = await Promise.all([
+      calculateGatewayAssignmentRevision(pool, req.gateway.id),
+      calculateGatewayManifestRevision(pool, req.gateway.id),
+    ]);
+    if (manifestRevision !== desiredManifestRevision || assignmentRevision !== desiredAssignmentRevision) {
+      return res.status(409).json({ accepted: false, stale: true, error: "El manifiesto ya cambió; vuelva a descargar la versión vigente" });
+    }
+    await pool.query(`INSERT INTO gateway_manifest_receipt
+      (gateway_id,manifest_revision_received,assignment_revision_received,recibido_at)
+      VALUES (?,?,?,NOW()) ON DUPLICATE KEY UPDATE
+        manifest_revision_received=VALUES(manifest_revision_received),
+        assignment_revision_received=VALUES(assignment_revision_received),recibido_at=VALUES(recibido_at)`,
+    [req.gateway.id, manifestRevision, assignmentRevision]);
+    return res.json({ schema_version: 1, accepted: true, gateway_received: true, received_at: new Date().toISOString() });
+  } catch (error) {
+    console.error("No fue posible registrar la confirmación del manifiesto del gateway:", error.message);
+    return res.status(500).json({ error: "No fue posible registrar la confirmación del gateway" });
   }
 });
 

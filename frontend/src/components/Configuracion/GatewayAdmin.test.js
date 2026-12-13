@@ -21,6 +21,26 @@ function prepararApiGateway(respuestaGateway) {
 describe("GatewayAdmin: errores y estados vacíos", () => {
   afterEach(() => jest.clearAllMocks());
 
+  test("separa la confirmación del gateway de la aplicación reportada por el nodo", async () => {
+    useLocation.mockReturnValue({ ubicaciones: [] });
+    fetchAuth.mockImplementation(async (url) => {
+      if (url.endsWith("/api/gateway/v1/gateways")) return respuesta({ gateways: [{ gateway_id: 7, nombre: "Gateway de prueba", activo: 1 }] });
+      if (/\/api\/gateway\/v1\/gateways\/7\/nodes$/.test(url)) return respuesta({ assignments: [{
+        asignacion_id: 1, nodo_id: 9, firmware_node_id: 4, nombre: "Nodo 4", activo: 1,
+        gateway_sync_status: "CURRENT", manifest_sync_status: "UNKNOWN",
+      }] });
+      if (/\/api\/gateway\/v1\/gateways\/7\/candidates$/.test(url)) return respuesta({ candidates: [] });
+      if (/\/api\/gateway\/v1\/gateways\/7\/nodes\/9\/sensors$/.test(url)) return respuesta({ sensors: [] });
+      throw new Error(`Solicitud inesperada: ${url}`);
+    });
+    fetchJson.mockResolvedValue([]);
+
+    render(<GatewayAdmin />);
+
+    expect(await screen.findByText("Gateway recibió la configuración vigente")).toBeInTheDocument();
+    expect(screen.getByText("El nodo aún no reporta sus revisiones")).toBeInTheDocument();
+  });
+
   test("explica la falta de conexión y permite reintentar", async () => {
     useLocation.mockReturnValue({ ubicaciones: [] });
     fetchAuth

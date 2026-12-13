@@ -437,6 +437,16 @@ CREATE TABLE IF NOT EXISTS gateway_node_presence (
     INDEX idx_node_presence_received (recibido_at)
 );
 
+-- Acuse del gateway después de validar, guardar y activar el manifiesto local.
+CREATE TABLE IF NOT EXISTS gateway_manifest_receipt (
+    gateway_id INT NOT NULL PRIMARY KEY,
+    manifest_revision_received CHAR(64) NOT NULL,
+    assignment_revision_received CHAR(64) NOT NULL,
+    recibido_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_manifest_receipt_gateway FOREIGN KEY (gateway_id) REFERENCES gateway(id) ON DELETE RESTRICT,
+    INDEX idx_manifest_receipt_received (recibido_at)
+);
+
 CREATE TABLE IF NOT EXISTS gateway_telemetry_dedupe (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     gateway_id INT NOT NULL,
