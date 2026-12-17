@@ -1309,7 +1309,7 @@ router.delete("/:id", verificarToken, async (req, res) => {
       await connection.rollback();
       return res.status(409).json({
         codigo: "TIENE_LECTURAS",
-        error: `No se puede eliminar este nodo porque tiene ${lecturas} lecturas guardadas. Márcalo como INACTIVO para conservar su historial.`,
+        error: `No se puede eliminar este nodo porque tiene ${lecturas} lecturas guardadas. Márquelo como INACTIVO para conservar su historial.`,
       });
     }
     // Sin lecturas, lo demás es configuración e historial del propio nodo. Si sigue vinculado,
@@ -1323,7 +1323,7 @@ router.delete("/:id", verificarToken, async (req, res) => {
       await connection.rollback();
       return res.status(409).json({
         codigo: "TIENE_LECTURAS",
-        error: `No se puede eliminar este nodo porque sus sensores tienen ${lecturasDeSensores} lecturas guardadas. Márcalo como INACTIVO para conservar su historial.`,
+        error: `No se puede eliminar este nodo porque sus sensores tienen ${lecturasDeSensores} lecturas guardadas. Márquelo como INACTIVO para conservar su historial.`,
       });
     }
     if (sensorIds.length) {

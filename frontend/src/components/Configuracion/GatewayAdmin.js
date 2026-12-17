@@ -314,7 +314,7 @@ export default function GatewayAdmin() {
       setNewGatewayPhysicalReference("");
       const selected = await refreshInventory(String(created.gateway_id));
       await refreshGateway(selected || String(created.gateway_id));
-      setNotice("Gateway registrado. Guarda la clave ahora: la API solo la entrega una vez.");
+      setNotice("Gateway registrado. Guarde la clave ahora: la API solo la entrega una vez.");
     } catch (err) {
       setError(err.message || "No fue posible registrar el gateway.");
     } finally {
