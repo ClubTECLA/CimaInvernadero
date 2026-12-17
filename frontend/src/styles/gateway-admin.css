@@ -268,26 +268,6 @@
 .gateway-offline-state > strong { color: var(--ui-danger); font-size: 1.05rem; }
 .gateway-offline-state > p { max-width: 42rem; margin: 0 0 0.35rem; color: var(--ui-muted); line-height: 1.5; }
 .gateway-offline-state > button { min-height: 2.6rem; }
-.gateway-sensor-unavailable {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.8rem;
-  padding: 0.65rem 0.75rem;
-  border: 1px dashed var(--ui-border-strong);
-  border-radius: 0.55rem;
-  color: var(--ui-muted);
-  font-size: 0.82rem;
-}
-.gateway-sensor-unavailable button {
-  min-height: 2rem;
-  padding: 0.25rem 0.55rem;
-  border-color: var(--ui-border);
-  background: var(--ui-surface);
-  color: var(--ui-text);
-  font-size: 0.78rem;
-}
 .gateway-secret { border-color: #d8aa4a; background: color-mix(in srgb, #e9b949 13%, var(--ui-surface)); }
 .gateway-secret code { overflow-wrap: anywhere; color: var(--ui-text); font-size: 0.95rem; }
 .gateway-secret span { color: var(--ui-muted); font-size: 0.82rem; }
@@ -315,24 +295,6 @@
 .gateway-candidate-details > span { color: var(--ui-muted); font-size: 0.78rem; overflow-wrap: anywhere; }
 .gateway-assignment-main code,
 .gateway-candidate-details code { color: var(--ui-text); font-size: 0.78rem; }
-.gateway-assignment-row > .gateway-sensor-manager { grid-column: 1 / -1; }
-.gateway-sensor-manager { display: grid; gap: 0.65rem; min-width: 0; padding-top: 0.75rem; border-top: 1px solid var(--ui-border); }
-.gateway-sensor-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; color: var(--ui-text); }
-.gateway-sensor-heading strong { color: var(--ui-text); font: 700 1.08rem/1.25 var(--monitorin-font-editorial); }
-.gateway-sensor-heading span { color: var(--ui-muted); font: 600 0.78rem/1.3 var(--monitorin-font-ui); }
-.gateway-sensor-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
-.gateway-sensor-list li { display: grid; gap: 0.3rem; min-width: 0; padding: 0.7rem; border: 1px solid var(--ui-border); border-radius: 0.6rem; background: var(--ui-surface-raised); }
-.gateway-sensor-list li > span { color: var(--ui-muted); font: 400 0.82rem/1.4 var(--monitorin-font-ui); overflow-wrap: anywhere; }
-.gateway-sensor-firmware { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.3rem 0.55rem; min-width: 0; margin-top: 0.12rem; }
-.gateway-sensor-firmware-label { color: var(--ui-muted); font: 500 0.76rem/1.35 var(--monitorin-font-ui); }
-.gateway-sensor-firmware code { max-width: 100%; padding: 0.16rem 0.4rem; border: 1px solid var(--ui-border); border-radius: 0.35rem; background: var(--ui-surface); color: var(--ui-text); font: 600 0.78rem/1.35 var(--monitorin-font-ui); letter-spacing: 0.01em; overflow-wrap: anywhere; text-align: right; }
-.gateway-sensor-list li > strong { color: var(--ui-text); font: 650 0.96rem/1.3 var(--monitorin-font-ui); }
-.gateway-sensor-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; gap: 0.5rem; }
-.gateway-sensor-field { display: grid; min-width: 0; gap: 0.3rem; }
-.gateway-sensor-form label { color: var(--ui-muted); font: 700 0.8rem/1.35 var(--monitorin-font-ui); }
-.gateway-sensor-replace-note { grid-column: 1 / -1; margin: 0; color: var(--ui-muted); font-size: 0.78rem; }
-.gateway-sensor-form .gateway-confirm-check { grid-column: 1 / -1; }
-.gateway-sensor-form button { min-width: max-content; }
 .gateway-status-pill,
 .gateway-observed-label { width: fit-content; padding: 0.2rem 0.5rem; border-radius: 999px; background: color-mix(in srgb, var(--ui-primary) 12%, var(--ui-surface)); color: var(--ui-text) !important; font-size: 0.7rem !important; font-weight: 750; }
 .gateway-revoke { border-color: color-mix(in srgb, var(--ui-danger) 60%, var(--ui-border)) !important; background: var(--ui-danger-surface) !important; color: var(--ui-danger) !important; }
@@ -368,7 +330,6 @@
   .gateway-flow > [aria-hidden="true"] { display: none; }
   .gateway-flow > span:not([aria-hidden="true"]) { align-items: flex-start; }
   .gateway-card-heading { align-items: flex-start; }
-  .gateway-sensor-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @container gateway-admin (max-width: 34rem) {
@@ -382,12 +343,10 @@
   .gateway-assignment-form .gateway-confirm-check,
   .gateway-assignment-form > button { grid-column: auto; }
   .gateway-inline-form > div { align-items: stretch; flex-direction: column; }
-  .gateway-sensor-form { grid-template-columns: minmax(0, 1fr); }
   .gateway-secret-actions { flex-direction: column; }
   .gateway-secret-actions button,
   .gateway-inline-form > button,
-  .gateway-assignment-form > button,
-  .gateway-sensor-form button { width: 100%; }
+  .gateway-assignment-form > button { width: 100%; }
   .gateway-card-heading { flex-wrap: wrap; }
 }
 
@@ -404,7 +363,6 @@
   .gateway-flow > [aria-hidden="true"] { display: none; }
   .gateway-flow > span:not([aria-hidden="true"]) { align-items: flex-start; }
   .gateway-card-heading { align-items: flex-start; }
-  .gateway-sensor-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 480px) {
@@ -414,12 +372,10 @@
   .gateway-assignment-form .gateway-confirm-check,
   .gateway-assignment-form > button { grid-column: auto; }
   .gateway-inline-form > div { align-items: stretch; flex-direction: column; }
-  .gateway-sensor-form { grid-template-columns: minmax(0, 1fr); }
   .gateway-secret-actions { flex-direction: column; }
   .gateway-secret-actions button,
   .gateway-inline-form > button,
-  .gateway-assignment-form > button,
-  .gateway-sensor-form button { width: 100%; }
+  .gateway-assignment-form > button { width: 100%; }
 }
 
 /* Directorio compacto para revisar listas extensas sin repetir tarjetas. */
@@ -497,7 +453,6 @@
 .gateway-management-layout .gateway-assignment-row,
 .gateway-management-layout .gateway-candidate { grid-template-columns: minmax(0, 1fr) minmax(11rem, 0.65fr) auto; gap: 0.65rem; padding: 0.75rem 0.35rem; border: 0; border-bottom: 1px solid var(--ui-border); border-radius: 0; background: transparent; }
 .gateway-management-layout .gateway-candidate { grid-template-columns: minmax(0, 1fr) auto; }
-.gateway-management-layout .gateway-assignment-row > .gateway-sensor-manager { padding: 0.65rem 0 0; }
 .gateway-manual-assignment-card { margin-top: 0.2rem; padding-top: 0.75rem; border-top: 1px solid var(--ui-border); color: var(--ui-muted); }
 .gateway-manual-assignment-card > summary { width: fit-content; color: var(--ui-primary); font-weight: 650; cursor: pointer; }
 .gateway-manual-assignment-card[open] > summary { margin-bottom: 0.5rem; }
@@ -646,4 +601,36 @@
   .gateway-register-field--reference,
   .gateway-register-form > button { grid-column: 1; }
   .gateway-register-form > button { justify-self: stretch; width: 100%; }
+}
+
+/* Vínculos activos: acciones visibles, reemplazo de placa e historial plegado. */
+.gateway-assignment-identity { color: var(--ui-muted); font-size: 0.78rem; }
+.gateway-assignment-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.4rem; }
+.gateway-assignment-actions button { min-height: 2.1rem; padding: 0.3rem 0.7rem; font-size: 0.82rem; }
+.gateway-secondary-action { border: 1px solid var(--ui-border-strong) !important; background: var(--ui-surface-raised) !important; color: var(--ui-text) !important; }
+.gateway-replace-form { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: 0.35rem 0.6rem; padding-top: 0.7rem; border-top: 1px solid var(--ui-border); }
+.gateway-replace-form p { grid-column: 1 / -1; margin: 0 0 0.2rem; color: var(--ui-muted); font-size: 0.82rem; }
+.gateway-replace-form label { grid-row: 2; color: var(--ui-muted); font-size: 0.78rem; font-weight: 700; }
+.gateway-replace-form input { grid-row: 3; min-width: 0; }
+.gateway-replace-form button { grid-row: 3; }
+.gateway-history { margin-top: 0.8rem; border: 1px solid var(--ui-border); border-radius: 0.6rem; background: var(--ui-surface); }
+.gateway-history summary { padding: 0.55rem 0.75rem; color: var(--ui-muted); font-weight: 600; font-size: 0.85rem; cursor: pointer; }
+.gateway-history summary span { margin-left: 0.3rem; padding: 0 0.45rem; border-radius: 999px; background: var(--ui-surface-raised); color: var(--ui-text); font-size: 0.75rem; }
+.gateway-history ul { display: grid; gap: 0.35rem; margin: 0; padding: 0 0.75rem 0.65rem; list-style: none; }
+.gateway-history li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0.5rem; align-items: baseline; padding-top: 0.35rem; border-top: 1px solid var(--ui-border); font-size: 0.8rem; color: var(--ui-muted); }
+.gateway-history li strong { color: var(--ui-text); font-weight: 600; }
+.gateway-history code { color: var(--ui-text); font-size: 0.78rem; }
+.gateway-identity-tag { justify-self: start; display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.05rem 0.5rem; border: 1px solid var(--ui-border); border-radius: 999px; background: var(--ui-surface-raised); color: var(--ui-text); font-size: 0.75rem; font-weight: 600; }
+.gateway-identity-tag::before { content: ""; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--ui-muted); }
+.gateway-identity-tag.is-new::before { background: var(--ui-primary); }
+.gateway-identity-tag.is-match::before { background: var(--ui-primary); }
+.gateway-identity-tag.is-conflict::before { background: var(--ui-warning); }
+.gateway-move-offer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.7rem; padding: 0.55rem 0.75rem; border: 1px solid var(--ui-border); border-left: 3px solid var(--ui-warning); border-radius: 0.6rem; background: var(--ui-surface-raised); color: var(--ui-text); font-size: 0.85rem; }
+.gateway-assignment-sync { grid-column: 1 / -1; }
+.gateway-assignment-sync .config-sync { margin: 0; }
+@media (max-width: 720px) {
+  .gateway-assignment-actions { justify-content: flex-start; }
+  .gateway-replace-form { grid-template-columns: minmax(0, 1fr); }
+  .gateway-replace-form label, .gateway-replace-form input, .gateway-replace-form button { grid-row: auto; }
+  .gateway-history li { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
 }

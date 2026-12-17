@@ -56,9 +56,9 @@ describe("DispositivosForm: confirmación de cambios de inventario", () => {
     await waitFor(() => expect(addButton).toBeEnabled());
     fireEvent.click(addButton);
 
-    const confirmation = await screen.findByText(/Componente guardado en Monitorin/);
+    const confirmation = await screen.findByText(/Componente guardado\./);
     expect(confirmation).toHaveAttribute("role", "status");
-    expect(confirmation).toHaveTextContent("no envió una orden al gateway ni confirma su recepción por el nodo");
+    expect(confirmation).toHaveTextContent("Asígnele su ID de firmware para que el gateway lo publique");
     await waitFor(() => expect(fetchAuth).toHaveBeenCalledWith(
       expect.stringMatching(/\/api\/dispositivos\/nodos\/7\/componentes$/),
       expect.objectContaining({ method: "POST" }),

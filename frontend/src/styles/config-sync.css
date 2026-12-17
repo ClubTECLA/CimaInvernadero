@@ -1,62 +1,99 @@
-/* Confirmación de configuración: guardado → gateway → nodo. Ámbar para pendiente; rojo reservado a errores. */
+/*
+ * Confirmación de configuración. Usa las variables del tema (claro y oscuro):
+ * ámbar = pendiente, verde = aplicado; el rojo queda reservado para errores.
+ */
 .config-sync {
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-left: 4px solid #8a8a8a;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.18);
-  color: inherit;
-  padding: 0.75rem 0.9rem;
-  margin: 0.75rem 0;
-  font-size: 0.92rem;
+  --config-sync-tone: var(--ui-warning, #ffc107);
+  margin: 0.4rem 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-md, 0.6rem);
+  background: var(--ui-surface-raised);
+  color: var(--ui-text);
+  font-size: 0.85rem;
+  line-height: 1.35;
 }
-.config-sync.is-pending { border-left-color: #e0a100; }
-.config-sync strong, .config-sync-steps li span { color: inherit; }
-.config-sync.is-current { border-left-color: var(--verde-principal, #007200); }
-.config-sync-heading { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; }
-.config-sync-gateway { display: block; opacity: 0.75; margin-top: 0.15rem; }
-.config-sync-badge {
-  display: inline-block;
-  border-radius: 999px;
-  padding: 0.1rem 0.6rem;
-  font-size: 0.8rem;
+.config-sync.is-current { --config-sync-tone: var(--ui-primary, #3fae5a); }
+.config-sync-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.4rem 0.65rem;
+  color: var(--ui-text);
   font-weight: 600;
-  background: #ecebe4;
-  color: #333;
+  cursor: default;
+}
+details.config-sync > summary.config-sync-line { display: flex; cursor: pointer; list-style: none; }
+details.config-sync > summary::-webkit-details-marker { display: none; }
+details.config-sync > summary::after {
+  content: "Ver detalle";
+  margin-left: auto;
+  color: var(--ui-muted);
+  font-weight: 500;
+  font-size: 0.78rem;
+}
+details.config-sync[open] > summary::after { content: "Ocultar"; }
+.config-sync-dot {
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--config-sync-tone);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--config-sync-tone) 22%, transparent);
+}
+.config-sync.is-pending .config-sync-dot { animation: config-sync-pulse 1.8s ease-in-out infinite; }
+@keyframes config-sync-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .config-sync.is-pending .config-sync-dot { animation: none; } }
+.config-sync-context { color: var(--ui-muted); font-weight: 500; }
+.config-sync-body {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0 0.65rem 0.55rem 1.7rem;
+  color: var(--ui-muted);
+}
+.config-sync-body ul { margin: 0; padding-left: 1rem; color: var(--ui-text); }
+.config-sync-body p { margin: 0; }
+.config-sync-detail { font-size: 0.8rem; }
+
+/* Insignia y estado solicitado en tarjetas y listas. */
+.config-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  padding: 0.08rem 0.55rem;
+  background: var(--ui-surface-raised);
+  color: var(--ui-text);
+  font-size: 0.78rem;
+  font-weight: 600;
   white-space: nowrap;
 }
-.config-sync-badge.is-pending { background: #fff1cc; color: #6b4a00; }
-.config-sync-badge.is-current { background: #e1f2e1; color: #11520f; }
-.config-sync-steps { list-style: none; margin: 0.6rem 0 0; padding: 0; display: grid; gap: 0.35rem; }
-.config-sync-steps li { position: relative; padding-left: 1.6rem; display: flex; flex-direction: column; }
-.config-sync-steps li::before {
+.config-sync-badge::before {
   content: "";
-  position: absolute;
-  left: 0.2rem;
-  top: 0.3rem;
-  width: 0.8rem;
-  height: 0.8rem;
+  width: 0.45rem;
+  height: 0.45rem;
   border-radius: 50%;
-  border: 2px solid #9a9a9a;
-  background: transparent;
+  background: var(--ui-muted);
 }
-.config-sync-steps li.is-done::before { border-color: #5cb85c; background: #5cb85c; }
-.config-sync-steps li.is-waiting::before { border-color: #e0a100; background: transparent; }
-.config-sync-steps li span { font-weight: 600; }
-.config-sync-steps li small { opacity: 0.8; }
-.config-sync-note { display: block; margin-top: 0.6rem; opacity: 0.7; font-size: 0.8rem; }
-.config-sync-pending { margin-top: 0.6rem; }
-.config-sync-pending ul, .config-sync-pending p { margin: 0.25rem 0 0; }
-.config-sync-pending ul { padding-left: 1.2rem; }
+.config-sync-badge.is-pending::before { background: var(--ui-warning, #ffc107); }
+.config-sync-badge.is-current::before { background: var(--ui-primary, #3fae5a); }
 .config-sync-sensor-tag { margin-left: 0.4rem; }
 .node-card-sync { display: block; margin-top: 0.25rem; }
 .config-sync-requested {
-  display: inline-block;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
   margin-top: 0.25rem;
-  padding: 0.15rem 0.55rem;
-  border-radius: 6px;
-  background: #fff1cc;
-  color: #6b4a00;
-  font-size: 0.82rem;
+  padding: 0.12rem 0.5rem;
+  border: 1px solid var(--ui-border);
+  border-left: 3px solid var(--ui-warning, #ffc107);
+  border-radius: 0.4rem;
+  background: var(--ui-surface-raised);
+  color: var(--ui-muted);
+  font-size: 0.8rem;
   line-height: 1.35;
 }
-.config-sync-requested-wait { font-style: italic; }
+.config-sync-requested strong { color: var(--ui-text); }
+.config-sync-requested-wait { font-style: normal; }

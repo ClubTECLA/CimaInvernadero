@@ -634,4 +634,70 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(protectedNodeDelete.status, 409, "a node with assignment, readings, or related records is preserved");
   const protectedGatewayDelete = await request(`/api/gateway/v1/gateways/${gatewayId}`, { method: "DELETE", headers: adminHeaders });
   assert.equal(protectedGatewayDelete.status, 409, "a gateway with assignments and history is preserved");
+
+  // Reemplazo de placa y traslado de nodo entre gateways, en un solo paso y con historial.
+  const otherGatewayId = Number(registeredGateway.body.gateway_id);
+  const [replaceNode] = await pool.query(`INSERT INTO dispositivo (specs_id,zona_id,tipo_id,estado,proposito_id,nombre,firmware_node_id,mac_address,intervalo_lectura_segundos)
+    VALUES (NULL,NULL,NULL,'OPERATIVO',?,?,?,?,600)`, [nodeTemplate.proposito_id, "Nodo reemplazo de placa", 74001, "02:00:00:00:02:01"]);
+  const replaceNodeId = Number(replaceNode.insertId);
+  const firstBoard = await request(`/api/gateway/v1/gateways/${otherGatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
+    nodo_id: replaceNodeId, firmware_node_id: 74001, mac_address: "02:00:00:00:02:01", management_poll_interval_seconds: 600,
+  } });
+  assert.equal(firstBoard.status, 201);
+  await request("/api/gateway/v1/discovery/candidates", { method: "POST", headers: gatewayHeaders, body: { nodes: [
+    { firmware_node_id: 74001, mac_address: "02:00:00:00:02:99", boot_id: randomUUID(), wire_version: "v3", firmware_version: "integration-test", capabilities: [] },
+  ] } });
+  const conflictCandidates = await request(`/api/gateway/v1/gateways/${gatewayId}/candidates`, { headers: adminHeaders });
+  const replacementCandidate = conflictCandidates.body.candidates.find((item) => item.mac_address === "02:00:00:00:02:99");
+  assert.ok(replacementCandidate, "a board whose ID is already linked with another MAC is listed instead of hidden");
+  assert.equal(replacementCandidate.estado_identidad, "CONFLICTO");
+  assert.equal(replacementCandidate.nodo_mismo_id.nodo_id, replaceNodeId);
+  const replaceWithoutFlag = await request(`/api/gateway/v1/gateways/${otherGatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
+    nodo_id: replaceNodeId, firmware_node_id: 74001, mac_address: "02:00:00:00:02:99", management_poll_interval_seconds: 600,
+  } });
+  assert.equal(replaceWithoutFlag.status, 409);
+  assert.equal(replaceWithoutFlag.body.codigo, "IDENTIDAD_DISTINTA");
+  const replaceTakenId = await request(`/api/gateway/v1/gateways/${otherGatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
+    nodo_id: replaceNodeId, firmware_node_id: 70004, mac_address: "02:00:00:00:02:99", management_poll_interval_seconds: 600, reemplazar_placa: true,
+  } });
+  assert.equal(replaceTakenId.status, 409, "a replacement cannot take a board ID stored in another node profile");
+  assert.equal(replaceTakenId.body.codigo, "ID_PLACA_EN_USO");
+  const replaced = await request(`/api/gateway/v1/gateways/${otherGatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
+    nodo_id: replaceNodeId, firmware_node_id: 74001, mac_address: "02:00:00:00:02:99", management_poll_interval_seconds: 600, reemplazar_placa: true,
+  } });
+  assert.equal(replaced.status, 201, "replacing a board updates profile and link in one step");
+  assert.equal(replaced.body.placa_reemplazada, true);
+  assert.equal(replaced.body.ficha_anterior.mac_address, "02:00:00:00:02:01");
+  const [[replacedProfile]] = await pool.query("SELECT firmware_node_id,mac_address FROM dispositivo WHERE id=?", [replaceNodeId]);
+  assert.equal(replacedProfile.mac_address, "02:00:00:00:02:99");
+  const [replaceHistory] = await pool.query("SELECT mac_address,activo FROM gateway_node_assignment WHERE dispositivo_id=? ORDER BY id", [replaceNodeId]);
+  assert.deepEqual(replaceHistory.map((row) => [row.mac_address, Number(row.activo)]), [["02:00:00:00:02:01", 0], ["02:00:00:00:02:99", 1]], "old board stays in history");
+  const candidatesAfterReplace = await request(`/api/gateway/v1/gateways/${gatewayId}/candidates`, { headers: adminHeaders });
+  assert.ok(!candidatesAfterReplace.body.candidates.some((item) => item.mac_address === "02:00:00:00:02:99"), "a linked board is no longer listed as detected");
+
+  for (const capacityNodeId of capacityNodeIds.slice(0, 2)) {
+    const freed = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes/${capacityNodeId}`, { method: "DELETE", headers: adminHeaders });
+    assert.equal(freed.status, 200);
+  }
+  await pool.query("UPDATE gateway_node_assignment SET activo=0,vigente_hasta=NOW() WHERE dispositivo_id=? AND activo=1", [Number(eleventhNode.insertId)]);
+  const moveWithoutFlag = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
+    nodo_id: replaceNodeId, firmware_node_id: 74001, mac_address: "02:00:00:00:02:99", management_poll_interval_seconds: 600,
+  } });
+  assert.equal(moveWithoutFlag.status, 409);
+  assert.equal(moveWithoutFlag.body.codigo, "VINCULADO_A_OTRO_GATEWAY");
+  const moved = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
+    nodo_id: replaceNodeId, firmware_node_id: 74001, mac_address: "02:00:00:00:02:99", management_poll_interval_seconds: 600, mover_gateway: true,
+  } });
+  assert.equal(moved.status, 201, "a node can move to another gateway in one explicit step");
+  assert.equal(moved.body.movido_desde_gateway_id, otherGatewayId);
+  const [[activeAfterMove]] = await pool.query("SELECT gateway_id FROM gateway_node_assignment WHERE dispositivo_id=? AND activo=1", [replaceNodeId]);
+  assert.equal(Number(activeAfterMove.gateway_id), gatewayId);
+
+  const foreignSensorMap = await request(`/api/gateway/v1/nodes/${node2Id}/sensors`, { method: "PUT", headers: adminHeaders, body: {
+    sensor_id: sensorId, sensor_firmware_id: "dht22-9",
+  } });
+  assert.equal(foreignSensorMap.status, 409, "the node-level mapping only accepts sensors installed in that node");
+  const nodeSensorList = await request(`/api/gateway/v1/nodes/${nodeId}/sensors`, { headers: adminHeaders });
+  assert.equal(nodeSensorList.status, 200);
+  assert.ok(nodeSensorList.body.sensores.some((row) => Number(row.sensor_id) === sensorId && row.sensor_firmware_id === "dht22-1"));
 });

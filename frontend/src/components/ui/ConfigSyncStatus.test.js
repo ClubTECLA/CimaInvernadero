@@ -16,7 +16,7 @@ const alDia = { resumen: "AL_DIA", gateway: { estado: "CURRENT", confirmado_at: 
 test("muestra qué cambio espera al gateway y no pide confirmación al nodo", () => {
   render(<ConfigSyncStatus sync={pendiente()} nombresSensores={{ 8: "Sustrato A3" }} />);
   expect(screen.getByRole("status")).toHaveTextContent("Pendiente: esperando al gateway");
-  expect(screen.getByText("Esperando al gateway")).toBeInTheDocument();
+  expect(screen.getByText("1 cambio")).toBeInTheDocument();
   expect(screen.getByText(/descarga la configuración en menos de un minuto/)).toBeInTheDocument();
   expect(screen.queryByText(/Esperando al nodo/)).not.toBeInTheDocument();
   expect(screen.getByText("Sensor sen0193-4: Operativo → En mantenimiento (Sustrato A3)")).toBeInTheDocument();

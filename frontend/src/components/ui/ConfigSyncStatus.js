@@ -50,7 +50,16 @@ export function ConfigSyncBadge({ sync }) {
   );
 }
 
-/** Indicador: guardado en Monitorin → recibido y aplicado por el gateway. */
+function resumenPendientes(pendientes) {
+  if (!Array.isArray(pendientes)) return "";
+  if (pendientes.length === 1) return "1 cambio";
+  return pendientes.length ? `${pendientes.length} cambios` : "";
+}
+
+/**
+ * Línea compacta con los colores del tema: punto ámbar "Pendiente · esperando al gateway" y,
+ * al tocarla, qué cambió. Solo aparece mientras hay algo pendiente y, unos segundos, al aplicarse.
+ */
 export default function ConfigSyncStatus({ sync, nombresSensores, titulo = "Confirmación de la configuración" }) {
   const resumen = sync?.resumen;
   const anterior = useRef(resumen);
@@ -67,35 +76,36 @@ export default function ConfigSyncStatus({ sync, nombresSensores, titulo = "Conf
     return undefined;
   }, [resumen]);
   if (!sync) return null;
-  // Con todo al día no hay nada que mostrar, salvo un aviso breve justo después de completarse.
-  if (resumen === "AL_DIA" && !recienAplicado) return null;
-  const info = RESUMEN[sync.resumen] || RESUMEN.PENDIENTE_GATEWAY;
-  const listo = sync.gateway?.estado === "CURRENT";
-  const pendientes = listo ? [] : sync.gateway?.pendientes;
-  return (
-    <section className={`config-sync ${info.clase}`} aria-label={titulo}>
-      <div className="config-sync-heading">
-        <strong>{titulo}</strong>
-        <span className={`config-sync-badge ${info.clase}`} role="status">{info.texto}</span>
+  if (resumen === "AL_DIA") {
+    if (!recienAplicado) return null;
+    return (
+      <div className="config-sync is-current" aria-label={titulo}>
+        <span className="config-sync-line" role="status"><span className="config-sync-dot" aria-hidden="true" />{RESUMEN.AL_DIA.texto}</span>
       </div>
-      {sync.gateway_nombre && <small className="config-sync-gateway">Gateway: {sync.gateway_nombre}</small>}
-      <ol className="config-sync-steps">
-        <li className="is-done"><span>Guardado en Monitorin</span>{sync.cambio_detectado_at && <small>Versión vigente desde {mostrarFecha(sync.cambio_detectado_at)}</small>}</li>
-        <li className={listo ? "is-done" : "is-waiting"}><span>{listo ? "Recibido y aplicado por el gateway" : "Esperando al gateway"}</span><small>{detalleGateway(sync)}</small></li>
-      </ol>
-      {!listo && (
-        <div className="config-sync-pending">
-          <strong>Qué está pendiente</strong>
-          {pendientes === null || pendientes === undefined ? (
-            <p>No se puede detallar: el gateway confirmó por última vez antes de que existiera este registro de cambios. Desde el próximo cambio se mostrará aquí.</p>
-          ) : pendientes.length ? (
-            <ul>{pendientes.map((change, index) => <li key={`${change.campo}-${change.sensor_id || "nodo"}-${index}`}>{etiquetaCambio(change, nombresSensores)}</li>)}</ul>
-          ) : (
-            <p>Sin cambios propios de este nodo.</p>
-          )}
-        </div>
-      )}
-      <small className="config-sync-note">El gateway aplica el estado de los sensores y del nodo: decide qué pedir y qué publicar. El nodo solo mide lo que se le pide.</small>
-    </section>
+    );
+  }
+  const info = RESUMEN[sync.resumen] || RESUMEN.PENDIENTE_GATEWAY;
+  const pendientes = sync.gateway?.pendientes;
+  const sinContacto = gatewaySinContacto(sync);
+  const contexto = [resumenPendientes(pendientes), sinContacto ? "gateway sin conexión" : ""].filter(Boolean).join(" · ");
+  return (
+    <details className={`config-sync ${info.clase}${sinContacto ? " is-offline" : ""}`} aria-label={titulo}>
+      <summary className="config-sync-line">
+        <span className="config-sync-dot" aria-hidden="true" />
+        <span role="status">{info.texto}</span>
+        {contexto && <span className="config-sync-context">{contexto}</span>}
+      </summary>
+      <div className="config-sync-body">
+        {pendientes === null || pendientes === undefined ? (
+          <p>No se puede detallar: el gateway confirmó por última vez antes de que existiera este registro de cambios.</p>
+        ) : pendientes.length ? (
+          <ul>{pendientes.map((change, index) => <li key={`${change.campo}-${change.sensor_id || "nodo"}-${index}`}>{etiquetaCambio(change, nombresSensores)}</li>)}</ul>
+        ) : (
+          <p>Sin cambios propios de este nodo; el gateway aún no descarga la versión actual.</p>
+        )}
+        <p className="config-sync-detail">{sync.gateway_nombre ? `${sync.gateway_nombre}: ` : ""}{detalleGateway(sync)}</p>
+        {sync.cambio_detectado_at && <p className="config-sync-detail">Guardado en Monitorin {mostrarFecha(sync.cambio_detectado_at)}.</p>}
+      </div>
+    </details>
   );
 }

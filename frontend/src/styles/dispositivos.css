@@ -437,6 +437,12 @@
 .node-component-display-name > div { display: flex; min-width: 0; gap: 0.4rem; }
 .node-component-display-name .form-control { flex: 1 1 7rem; width: 100%; min-width: 0; }
 .node-component-display-name .btn { flex: 0 0 auto; white-space: nowrap; }
+.node-component-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 0.5rem; }
+.node-component-fields > .node-component-field { display: grid; grid-template-columns: none; min-width: 0; gap: 0.3rem; }
+.node-component-field label { margin: 0; color: #173d30; font-size: 0.78rem; font-weight: 700; }
+.node-component-field > div { display: flex; min-width: 0; gap: 0.4rem; }
+.node-component-field .form-control { flex: 1 1 6rem; width: 100%; min-width: 0; }
+.node-component-field .btn { flex: 0 0 auto; white-space: nowrap; }
 
 @container node-components (max-width: 58rem) {
   .node-component-item,

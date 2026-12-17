@@ -336,20 +336,49 @@ router.post("/v1/discovery/candidates", verificarGateway, async (req, res) => {
   } finally { connection.release(); }
 });
 
+// Placas detectadas por el gateway que no están vinculadas tal cual. Una placa cuyo ID o MAC ya
+// pertenece a otro nodo se muestra marcada como conflicto (por ejemplo, una placa de reemplazo),
+// en vez de ocultarse.
 router.get("/v1/gateways/:gateway_id/candidates", verificarToken, async (req, res) => {
   const gatewayId = Number(req.params.gateway_id);
   if (!Number.isInteger(gatewayId) || gatewayId < 1) return res.status(400).json({ error: "gateway_id inválido" });
   try {
     const [rows] = await pool.query(`SELECT c.* FROM gateway_discovery_candidate c
-      LEFT JOIN gateway_node_assignment a ON a.firmware_node_id=c.firmware_node_id AND a.activo=1
+      LEFT JOIN gateway_node_assignment a ON a.firmware_node_id=c.firmware_node_id AND a.mac_address=c.mac_address AND a.activo=1
       WHERE c.gateway_id=? AND a.id IS NULL ORDER BY c.last_seen_at DESC`, [gatewayId]);
-    return res.json({ schema_version: 1, candidates: rows });
+    const [fichas] = await pool.query(`SELECT d.id,d.nombre,d.firmware_node_id,d.mac_address,
+      a.gateway_id AS vinculo_gateway_id,g.nombre AS vinculo_gateway_nombre,a.firmware_node_id AS vinculo_firmware_node_id,a.mac_address AS vinculo_mac_address
+      FROM dispositivo d
+      LEFT JOIN gateway_node_assignment a ON a.dispositivo_id=d.id AND a.activo=1
+      LEFT JOIN gateway g ON g.id=a.gateway_id
+      WHERE d.firmware_node_id IS NOT NULL OR d.mac_address IS NOT NULL OR a.id IS NOT NULL`);
+    const candidates = rows.map((row) => {
+      const firmwareNodeId = Number(row.firmware_node_id);
+      const nodoMismaMac = fichas.find((f) => f.mac_address === row.mac_address || f.vinculo_mac_address === row.mac_address) || null;
+      const nodoMismoId = fichas.find((f) => Number(f.firmware_node_id) === firmwareNodeId || Number(f.vinculo_firmware_node_id) === firmwareNodeId) || null;
+      const resumen = (f) => f && ({ nodo_id: Number(f.id), nombre: f.nombre, firmware_node_id: f.firmware_node_id == null ? null : Number(f.firmware_node_id),
+        mac_address: f.mac_address, vinculo_gateway_id: f.vinculo_gateway_id == null ? null : Number(f.vinculo_gateway_id), vinculo_gateway_nombre: f.vinculo_gateway_nombre || null });
+      let estado = "NUEVA";
+      if (nodoMismaMac && nodoMismoId && Number(nodoMismaMac.id) === Number(nodoMismoId.id)) estado = "COINCIDE_CON_FICHA";
+      else if (nodoMismoId || nodoMismaMac) estado = "CONFLICTO";
+      return { ...row, estado_identidad: estado, nodo_mismo_id: resumen(nodoMismoId), nodo_misma_mac: resumen(nodoMismaMac) };
+    });
+    return res.json({ schema_version: 1, candidates });
   } catch (error) {
     console.error("No fue posible consultar candidatos:", error.message);
     return res.status(500).json({ error: "No fue posible consultar candidatos" });
   }
 });
 
+function conflictoVinculo(res, codigo, error, extra = {}) {
+  return res.status(409).json({ codigo, error, ...extra });
+}
+
+// Vincula un nodo a un gateway. Por defecto exige que la ficha ya tenga el ID de placa y la MAC
+// indicados y que el nodo no esté vinculado a otro gateway. Dos opciones explícitas permiten
+// resolverlo en un solo paso, conservando el historial:
+//   reemplazar_placa: actualiza el ID de placa y la MAC de la ficha y cierra el vínculo anterior.
+//   mover_gateway: cierra el vínculo vigente en otro gateway antes de vincularlo a este.
 router.put("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) => {
   const gatewayId = Number(req.params.gateway_id);
   const nodeId = Number(req.body.nodo_id);
@@ -358,6 +387,8 @@ router.put("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
   const pollInterval = Number(req.body.management_poll_interval_seconds ?? 600);
   const requestedSampleInterval = req.body.sample_interval_s ?? req.body.intervalo_lectura_segundos;
   const parsedSampleInterval = requestedSampleInterval == null ? null : Number(requestedSampleInterval);
+  const reemplazarPlaca = req.body.reemplazar_placa === true;
+  const moverGateway = req.body.mover_gateway === true;
   if (!Number.isInteger(gatewayId) || gatewayId < 1 || !Number.isInteger(nodeId) || nodeId < 1 || !Number.isInteger(firmwareNodeId) || firmwareNodeId < 1 || firmwareNodeId > 4294967295 || !mac || !Number.isInteger(pollInterval) || pollInterval < 60 || pollInterval > 86400 ||
       (parsedSampleInterval !== null && !isAllowedSampleInterval(parsedSampleInterval))) {
     return res.status(400).json({ error: `gateway_id, nodo_id SQL, firmware_node_id uint32 positivo, mac_address, management_poll_interval_seconds (60-86400) y sample_interval_s (${describeSampleIntervalRange()}) deben ser válidos` });
@@ -366,69 +397,105 @@ router.put("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
   try {
     await connection.beginTransaction();
     const [gateway] = await connection.query("SELECT id FROM gateway WHERE id=? AND activo=1 FOR UPDATE", [gatewayId]);
-    const [node] = await connection.query("SELECT id,firmware_node_id,mac_address,intervalo_lectura_segundos FROM dispositivo WHERE id=? FOR UPDATE", [nodeId]);
+    const [node] = await connection.query("SELECT id,nombre,firmware_node_id,mac_address,intervalo_lectura_segundos FROM dispositivo WHERE id=? FOR UPDATE", [nodeId]);
     if (!gateway.length || !node.length) { await connection.rollback(); return res.status(404).json({ error: "No se encontró el gateway o nodo indicado" }); }
     const storedSampleInterval = Number(node[0].intervalo_lectura_segundos);
     const sampleInterval = parsedSampleInterval ?? (isAllowedSampleInterval(storedSampleInterval) ? storedSampleInterval : 600);
-    if (Number(node[0].firmware_node_id) !== firmwareNodeId || node[0].mac_address !== mac) {
+    const fichaAnterior = { firmware_node_id: node[0].firmware_node_id == null ? null : Number(node[0].firmware_node_id), mac_address: node[0].mac_address || null };
+    const identidadDistinta = fichaAnterior.firmware_node_id !== firmwareNodeId || fichaAnterior.mac_address !== mac;
+    if (identidadDistinta && !reemplazarPlaca) {
       await connection.rollback();
-      return res.status(409).json({ error: "El ID de placa y la MAC deben coincidir con los datos guardados en la ficha del nodo. Revise esa ficha antes de vincular." });
+      return conflictoVinculo(res, "IDENTIDAD_DISTINTA",
+        "El ID de placa y la MAC deben coincidir con los datos guardados en la ficha del nodo. Revise esa ficha antes de vincular, o use Reemplazar placa.",
+        { ficha: fichaAnterior });
     }
-    const [currentNodeAssignment] = await connection.query(`SELECT id,gateway_id,firmware_node_id,mac_address FROM gateway_node_assignment
-      WHERE dispositivo_id=? AND activo=1 LIMIT 1 FOR UPDATE`, [nodeId]);
-    if (currentNodeAssignment.length) {
-      const current = currentNodeAssignment[0];
-      if (Number(current.gateway_id) !== gatewayId) {
-        await connection.rollback();
-        return res.status(409).json({ error: "El nodo ya está vinculado a otro gateway. Revoque primero la asignación vigente y después asígnelo al nuevo gateway." });
-      }
-      if (Number(current.firmware_node_id) !== firmwareNodeId || current.mac_address !== mac) {
-        await connection.rollback();
-        return res.status(409).json({ error: "El nodo ya tiene una identidad de firmware y MAC activas. Revoque primero la asignación vigente para cambiar la placa o la MAC." });
-      }
+    const [currentNodeAssignment] = await connection.query(`SELECT a.id,a.gateway_id,a.firmware_node_id,a.mac_address,g.nombre AS gateway_nombre
+      FROM gateway_node_assignment a JOIN gateway g ON g.id=a.gateway_id
+      WHERE a.dispositivo_id=? AND a.activo=1 LIMIT 1 FOR UPDATE`, [nodeId]);
+    const current = currentNodeAssignment[0] || null;
+    if (current && Number(current.gateway_id) !== gatewayId && !moverGateway) {
+      await connection.rollback();
+      return conflictoVinculo(res, "VINCULADO_A_OTRO_GATEWAY",
+        `El nodo ya está vinculado al gateway "${current.gateway_nombre}". Desvincúlelo ahí o use Mover a este gateway.`,
+        { gateway_id: Number(current.gateway_id), gateway_nombre: current.gateway_nombre });
+    }
+    const vinculoIgual = current && Number(current.gateway_id) === gatewayId &&
+      Number(current.firmware_node_id) === firmwareNodeId && current.mac_address === mac;
+    if (current && Number(current.gateway_id) === gatewayId && !vinculoIgual && !reemplazarPlaca) {
+      await connection.rollback();
+      return conflictoVinculo(res, "IDENTIDAD_ACTIVA_DISTINTA",
+        "El nodo ya tiene otro ID de placa y MAC activos en este gateway. Use Reemplazar placa para cambiarlos sin perder el historial.");
+    }
+    if (vinculoIgual && !identidadDistinta) {
       await connection.query("UPDATE dispositivo SET intervalo_lectura_segundos=?,management_poll_interval_seconds=? WHERE id=?", [sampleInterval, pollInterval, nodeId]);
       await connection.commit();
       return res.status(200).json({ schema_version: 1, asignacion_id: current.id, gateway_id: gatewayId,
         nodo_id: nodeId, firmware_node_id: firmwareNodeId, mac_address: mac, sample_interval_s: sampleInterval, unchanged_identity: true });
     }
-    const [firmwareOwner] = await connection.query(`SELECT dispositivo_id,gateway_id FROM gateway_node_assignment
-      WHERE firmware_node_id=? AND activo=1 AND dispositivo_id<>? LIMIT 1 FOR UPDATE`, [firmwareNodeId,nodeId]);
-    if (firmwareOwner.length) { await connection.rollback(); return res.status(409).json({ error: "firmware_node_id ya está vinculado a otro dispositivo SQL", gateway_id: firmwareOwner[0].gateway_id, nodo_id: firmwareOwner[0].dispositivo_id }); }
+    // La placa nueva no puede pertenecer a otro nodo (ni en su ficha ni en un vínculo activo).
+    const [fichaDuena] = await connection.query(`SELECT id,nombre,firmware_node_id,mac_address FROM dispositivo
+      WHERE id<>? AND (firmware_node_id=? OR mac_address=?) LIMIT 1 FOR UPDATE`, [nodeId, firmwareNodeId, mac]);
+    if (fichaDuena.length) {
+      await connection.rollback();
+      const porId = Number(fichaDuena[0].firmware_node_id) === firmwareNodeId;
+      return conflictoVinculo(res, porId ? "ID_PLACA_EN_USO" : "MAC_EN_USO",
+        `${porId ? `El ID de placa ${firmwareNodeId}` : `La MAC ${mac}`} ya está registrado en el nodo "${fichaDuena[0].nombre}". Cámbielo en esa ficha o elija otro.`,
+        { nodo_id: Number(fichaDuena[0].id), nodo_nombre: fichaDuena[0].nombre });
+    }
+    const [firmwareOwner] = await connection.query(`SELECT a.dispositivo_id,a.gateway_id,d.nombre FROM gateway_node_assignment a
+      JOIN dispositivo d ON d.id=a.dispositivo_id
+      WHERE (a.firmware_node_id=? OR a.mac_address=?) AND a.activo=1 AND a.dispositivo_id<>? LIMIT 1 FOR UPDATE`, [firmwareNodeId, mac, nodeId]);
+    if (firmwareOwner.length) {
+      await connection.rollback();
+      return conflictoVinculo(res, "PLACA_VINCULADA_A_OTRO_NODO",
+        `Esa placa sigue vinculada al nodo "${firmwareOwner[0].nombre}". Desvincúlelo primero.`,
+        { gateway_id: firmwareOwner[0].gateway_id, nodo_id: firmwareOwner[0].dispositivo_id, nodo_nombre: firmwareOwner[0].nombre });
+    }
     const [activeAssignments] = await connection.query(`SELECT id FROM gateway_node_assignment
-      WHERE gateway_id=? AND activo=1 FOR UPDATE`, [gatewayId]);
+      WHERE gateway_id=? AND activo=1 AND dispositivo_id<>? FOR UPDATE`, [gatewayId, nodeId]);
     if (activeAssignments.length >= GATEWAY_MAX_NODE_ASSIGNMENTS) {
       await connection.rollback();
-      return res.status(409).json({ error: `El gateway admite como máximo ${GATEWAY_MAX_NODE_ASSIGNMENTS} nodos con el firmware actual`, max_nodos: GATEWAY_MAX_NODE_ASSIGNMENTS });
+      return conflictoVinculo(res, "GATEWAY_LLENO", `El gateway admite como máximo ${GATEWAY_MAX_NODE_ASSIGNMENTS} nodos con el firmware actual`, { max_nodos: GATEWAY_MAX_NODE_ASSIGNMENTS });
     }
     await connection.query("UPDATE gateway_node_assignment SET activo=0, vigente_hasta=NOW() WHERE dispositivo_id=? AND activo=1", [nodeId]);
+    if (identidadDistinta) {
+      await connection.query("UPDATE dispositivo SET firmware_node_id=?,mac_address=? WHERE id=?", [firmwareNodeId, mac, nodeId]);
+    }
     await connection.query("UPDATE dispositivo SET intervalo_lectura_segundos=?,management_poll_interval_seconds=? WHERE id=?", [sampleInterval, pollInterval, nodeId]);
     const [result] = await connection.query(`INSERT INTO gateway_node_assignment
       (gateway_id, dispositivo_id, firmware_node_id, mac_address) VALUES (?, ?, ?, ?)` , [gatewayId, nodeId, firmwareNodeId, mac]);
     await connection.commit();
-    return res.status(201).json({ schema_version: 1, asignacion_id: result.insertId, gateway_id: gatewayId, nodo_id: nodeId, firmware_node_id: firmwareNodeId, mac_address: mac, sample_interval_s: sampleInterval });
+    return res.status(201).json({ schema_version: 1, asignacion_id: result.insertId, gateway_id: gatewayId, nodo_id: nodeId,
+      firmware_node_id: firmwareNodeId, mac_address: mac, sample_interval_s: sampleInterval,
+      placa_reemplazada: identidadDistinta, ficha_anterior: identidadDistinta ? fichaAnterior : null,
+      movido_desde_gateway_id: current && Number(current.gateway_id) !== gatewayId ? Number(current.gateway_id) : null,
+      vinculo_anterior_id: current ? current.id : null });
   } catch (error) {
     await connection.rollback();
-    if (error.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "La MAC o el ID de firmware ya tienen una asignación vigente" });
+    if (error.code === "ER_DUP_ENTRY") return conflictoVinculo(res, "DUPLICADO", "La MAC o el ID de placa ya tienen una asignación vigente");
     console.error("No fue posible asignar el nodo al gateway:", error.message);
     return res.status(500).json({ error: "No fue posible asignar el nodo al gateway" });
   } finally { connection.release(); }
 });
 
-router.put("/v1/gateways/:gateway_id/nodes/:nodo_id/sensors", verificarToken, async (req, res) => {
-  const gatewayId = Number(req.params.gateway_id);
+// El ID lógico de firmware de cada sensor pertenece al nodo, no al gateway: se edita en la ficha
+// del nodo (PUT /v1/nodes/:nodo_id/sensors). La ruta por gateway se conserva por compatibilidad.
+async function asignarSensorFirmware(req, res, gatewayId) {
   const nodeId = Number(req.params.nodo_id);
   const sensorId = Number(req.body.sensor_id);
   const firmwareId = typeof req.body.sensor_firmware_id === "string" ? req.body.sensor_firmware_id.trim() : "";
-  if (![gatewayId, nodeId, sensorId].every((value) => Number.isInteger(value) && value > 0) || !/^[A-Za-z0-9._:-]{1,100}$/.test(firmwareId)) {
-    return res.status(400).json({ error: "gateway_id, nodo_id, sensor_id y sensor_firmware_id son obligatorios" });
+  if (![nodeId, sensorId, ...(gatewayId === null ? [] : [gatewayId])].every((value) => Number.isInteger(value) && value > 0) || !/^[A-Za-z0-9._:-]{1,100}$/.test(firmwareId)) {
+    return res.status(400).json({ error: "nodo_id, sensor_id y sensor_firmware_id son obligatorios" });
   }
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
     const [node] = await connection.query("SELECT id FROM dispositivo WHERE id=? FOR UPDATE", [nodeId]);
-    const [assignment] = await connection.query(`SELECT id FROM gateway_node_assignment WHERE gateway_id=? AND dispositivo_id=? AND activo=1 FOR UPDATE`, [gatewayId, nodeId]);
-    const [sensor] = await connection.query("SELECT id,estado FROM sensor WHERE id=? FOR UPDATE", [sensorId]);
+    const [assignment] = gatewayId === null ? [[{ id: null }]]
+      : await connection.query(`SELECT id FROM gateway_node_assignment WHERE gateway_id=? AND dispositivo_id=? AND activo=1 FOR UPDATE`, [gatewayId, nodeId]);
+    const [sensor] = await connection.query("SELECT id,estado,dispositivo_id FROM sensor WHERE id=? FOR UPDATE", [sensorId]);
     if (!node.length || !assignment.length || !sensor.length) { await connection.rollback(); return res.status(404).json({ error: "Nodo no asignado a ese gateway o sensor inexistente" }); }
+    if (gatewayId === null && Number(sensor[0].dispositivo_id) !== nodeId) { await connection.rollback(); return res.status(409).json({ error: "Ese sensor no está instalado en este nodo" }); }
     if (sensor[0].estado === "RETIRADO") { await connection.rollback(); return res.status(409).json({ error: "Un sensor retirado no se puede vincular; registre o reactive la instancia física primero" }); }
 
     // A physical sensor can belong to one active node mapping, and each firmware slot/channel
@@ -465,6 +532,22 @@ router.put("/v1/gateways/:gateway_id/nodes/:nodo_id/sensors", verificarToken, as
     console.error("No fue posible asignar el sensor:", error.message);
     return res.status(500).json({ error: "No fue posible asignar el sensor" });
   } finally { connection.release(); }
+}
+
+router.put("/v1/gateways/:gateway_id/nodes/:nodo_id/sensors", verificarToken, (req, res) => asignarSensorFirmware(req, res, Number(req.params.gateway_id)));
+router.put("/v1/nodes/:nodo_id/sensors", verificarToken, (req, res) => asignarSensorFirmware(req, res, null));
+
+router.get("/v1/nodes/:nodo_id/sensors", verificarToken, async (req, res) => {
+  const nodeId = Number(req.params.nodo_id);
+  if (!Number.isInteger(nodeId) || nodeId < 1) return res.status(400).json({ error: "nodo_id inválido" });
+  try {
+    const [rows] = await pool.query(`SELECT ns.id AS asignacion_sensor_id,ns.sensor_id,ns.sensor_firmware_id
+      FROM nodo_sensor ns WHERE ns.dispositivo_id=? AND ns.activo=1 ORDER BY ns.sensor_firmware_id,ns.sensor_id`, [nodeId]);
+    return res.json({ schema_version: 1, nodo_id: nodeId, sensores: rows });
+  } catch (error) {
+    console.error("No fue posible consultar mapeos de sensores:", error.message);
+    return res.status(500).json({ error: "No fue posible consultar mapeos de sensores" });
+  }
 });
 
 router.get("/v1/gateways/:gateway_id/nodes/:nodo_id/sensors", verificarToken, async (req, res) => {
