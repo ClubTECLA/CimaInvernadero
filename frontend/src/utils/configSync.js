@@ -79,12 +79,12 @@ export function etiquetaEstadoConfig(valor) {
 
 /**
  * Busca un cambio de estado guardado que aún no confirma el nodo.
- * `antes` es lo último que confirmó el nodo (o el gateway) y `despues` lo solicitado.
+ * `antes` es lo último que confirmó el gateway y `despues` lo solicitado.
  */
 export function cambioPendiente(nodos, campo, sensorId = null) {
   for (const item of nodos || []) {
     if (!item || item.resumen === "AL_DIA") continue;
-    const lista = item.nodo?.pendientes ?? item.gateway?.pendientes ?? [];
+    const lista = item.resumen === "PENDIENTE_NODO" ? (item.nodo?.pendientes ?? []) : (item.gateway?.pendientes ?? []);
     const cambio = lista.find((change) => change?.campo === campo &&
       (sensorId === null || Number(change.sensor_id) === Number(sensorId)));
     if (cambio) return { ...cambio, esperando: item.resumen === "PENDIENTE_GATEWAY" ? "gateway" : "nodo" };

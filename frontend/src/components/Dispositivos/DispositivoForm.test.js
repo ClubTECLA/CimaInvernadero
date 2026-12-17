@@ -90,7 +90,7 @@ describe("DispositivosForm: confirmación de cambios de inventario", () => {
     />);
 
     expect(await screen.findByText("Sensor dht22-1: Operativo → En mantenimiento (Ambiente)")).toBeInTheDocument();
-    expect(screen.getByText("Pendiente: falta que el gateway la reciba")).toBeInTheDocument();
+    expect(screen.getByText("Pendiente: esperando al gateway")).toBeInTheDocument();
     const solicitado = screen.getByText((_, element) => element?.classList?.contains("config-sync-requested"));
     expect(solicitado).toHaveTextContent("Confirmado: Operativo · Solicitado: En mantenimiento · esperando al gateway");
     expect(screen.queryByText(/no se envían al gateway ni al nodo/)).not.toBeInTheDocument();

@@ -557,10 +557,13 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   } });
   assert.equal(ackAfterSensorChange.status, 200);
   sync = await nodeSync();
-  assert.equal(sync.resumen, "PENDIENTE_NODO", "after the gateway receipt the node still has to apply it");
+  assert.equal(sync.resumen, "AL_DIA", "sensor states are applied by the gateway, so its receipt completes the change");
   assert.equal(sync.gateway.estado, "CURRENT");
+  assert.deepEqual(sync.gateway.pendientes, []);
   assert.ok(sync.gateway.confirmado_at);
-  assert.ok(sync.nodo.pendientes.some((change) => change.campo === "estado_sensor" && change.despues === "EN MANTENIMIENTO"));
+  assert.equal(sync.confirmacion_nodo_requerida, false);
+  assert.ok(sync.nodo.pendientes.some((change) => change.campo === "estado_sensor" && change.despues === "EN MANTENIMIENTO"),
+    "node revision diagnostics remain available");
 
   const appliedSensorChange = await request("/api/gateway/v1/heartbeat", { method: "POST", headers: gatewayHeaders, body: { nodes: [{
     ...heartbeatBase, seq: 101, manifest_revision_applied: desired.manifest_revision_desired,
@@ -568,7 +571,7 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   }] } });
   assert.equal(appliedSensorChange.status, 200);
   sync = await nodeSync();
-  assert.equal(sync.resumen, "AL_DIA", "node confirmation clears the pending list");
+  assert.equal(sync.resumen, "AL_DIA");
   assert.deepEqual(sync.nodo.pendientes, []);
   const allSync = await request("/api/gateway/v1/config-sync", { headers: adminHeaders });
   assert.equal(allSync.status, 200);

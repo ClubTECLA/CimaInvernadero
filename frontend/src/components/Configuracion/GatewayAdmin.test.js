@@ -53,7 +53,7 @@ describe("GatewayAdmin: errores y estados vacíos", () => {
         return respuesta({ assignments: [{
           asignacion_id: 1, nodo_id: 9, firmware_node_id: 4, nombre: "Nodo 4", activo: 1,
           gateway_sync_status: "CURRENT", manifest_sync_status: "OUT_OF_DATE",
-          config_sync: { resumen: "PENDIENTE_NODO", gateway: { estado: "CURRENT", pendientes: [] },
+          config_sync: { resumen: "PENDIENTE_GATEWAY", gateway: { estado: "OUT_OF_DATE", pendientes: [cambio] },
             nodo: { estado: "OUT_OF_DATE", pendientes: [cambio] } },
         }] });
       }
@@ -66,7 +66,7 @@ describe("GatewayAdmin: errores y estados vacíos", () => {
     try {
       render(<GatewayAdmin />);
       expect(await screen.findByText("Sensor sen0193-4: Operativo → En mantenimiento")).toBeInTheDocument();
-      expect(screen.getByText("Pendiente: falta que el nodo la aplique")).toBeInTheDocument();
+      expect(screen.getByText("Pendiente: esperando al gateway")).toBeInTheDocument();
       expect(screen.queryByText("El nodo reporta revisiones anteriores")).not.toBeInTheDocument();
       const antes = consultasNodos;
       jest.advanceTimersByTime(15000);

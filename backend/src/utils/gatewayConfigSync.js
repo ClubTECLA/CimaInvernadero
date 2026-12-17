@@ -164,6 +164,7 @@ export async function computeGatewayConfigSync(connection, gatewayId) {
     WHERE gateway_id=? AND manifest_revision=?`, [gatewayId, manifestRevision]);
   const [[receipt]] = await connection.query(`SELECT manifest_revision_received,assignment_revision_received,recibido_at
     FROM gateway_manifest_receipt WHERE gateway_id=?`, [gatewayId]);
+  const [[heartbeat]] = await connection.query("SELECT recibido_at FROM gateway_heartbeat WHERE gateway_id=?", [gatewayId]);
   const [presence] = await connection.query(`SELECT a.dispositivo_id AS nodo_id,
       p.manifest_revision_applied,p.assignment_revision_applied,p.recibido_at
     FROM gateway_node_assignment a
@@ -207,7 +208,12 @@ export async function computeGatewayConfigSync(connection, gatewayId) {
     const nodeChanges = allNodeChanges === null ? null : allNodeChanges.filter((change) => change.nodo_id === nodoId);
     const ownGatewayChanges = gatewayChanges === null || gatewayChanges === undefined ? gatewayChanges
       : gatewayChanges.filter((change) => change.nodo_id === nodoId);
-    const resumen = gatewayStatus !== "CURRENT" ? "PENDIENTE_GATEWAY" : nodeStatus !== "CURRENT" ? "PENDIENTE_NODO" : "AL_DIA";
+    // Los sensores y el estado del nodo los aplica el gateway (decide qué pedir y qué publicar);
+    // el nodo solo ejecuta lo que se le pide. Por eso la confirmación que cuenta es la del gateway.
+    // Si el gateway tiene una versión anterior pero sin cambios para este nodo, este nodo ya está al día.
+    const gatewayCurrentForNode = gatewayStatus === "CURRENT" ||
+      (Boolean(receipt) && Array.isArray(ownGatewayChanges) && ownGatewayChanges.length === 0);
+    const resumen = gatewayCurrentForNode ? "AL_DIA" : "PENDIENTE_GATEWAY";
     nodes.set(nodoId, {
       nodo_id: nodoId,
       gateway_id: Number(gatewayId),
@@ -215,10 +221,14 @@ export async function computeGatewayConfigSync(connection, gatewayId) {
       manifest_revision_desired: manifestRevision,
       assignment_revision_desired: assignmentRevision,
       cambio_detectado_at: desiredRow?.created_at || null,
+      // Hoy no hay actuadores en el manifiesto: ningún cambio necesita confirmación del nodo.
+      confirmacion_nodo_requerida: false,
       gateway: {
-        estado: gatewayStatus,
+        estado: gatewayCurrentForNode ? "CURRENT" : gatewayStatus,
+        version_gateway: gatewayStatus,
         confirmado_at: receipt?.recibido_at || null,
-        pendientes: gatewayStatus === "CURRENT" ? [] : ownGatewayChanges ?? null,
+        ultimo_contacto_at: heartbeat?.recibido_at || null,
+        pendientes: gatewayCurrentForNode ? [] : ownGatewayChanges ?? null,
       },
       nodo: {
         estado: nodeStatus,
@@ -233,5 +243,5 @@ export async function computeGatewayConfigSync(connection, gatewayId) {
   }
   return { gateway_id: Number(gatewayId), manifest_revision_desired: manifestRevision,
     assignment_revision_desired: assignmentRevision, gateway_status: gatewayStatus,
-    gateway_confirmado_at: receipt?.recibido_at || null, nodes };
+    gateway_confirmado_at: receipt?.recibido_at || null, gateway_ultimo_contacto_at: heartbeat?.recibido_at || null, nodes };
 }

@@ -79,9 +79,9 @@ describe("Dispositivos: paginación de la lista", () => {
     });
     fetchAuth.mockImplementation(async (url) => {
       if (url.endsWith("/api/gateway/v1/config-sync")) return { ok: true, status: 200, json: async () => ({ nodos: [{
-        nodo_id: 4, gateway_id: 1, resumen: "PENDIENTE_NODO",
-        gateway: { estado: "CURRENT", pendientes: [] },
-        nodo: { estado: "OUT_OF_DATE", pendientes: [{ nodo_id: 4, sensor_id: null, campo: "estado_nodo", antes: "OPERATIVO", despues: "EN MANTENIMIENTO", texto: "Estado del nodo: Operativo → En mantenimiento" }] },
+        nodo_id: 4, gateway_id: 1, resumen: "PENDIENTE_GATEWAY",
+        nodo: { estado: "OUT_OF_DATE", pendientes: [] },
+        gateway: { estado: "OUT_OF_DATE", pendientes: [{ nodo_id: 4, sensor_id: null, campo: "estado_nodo", antes: "OPERATIVO", despues: "EN MANTENIMIENTO", texto: "Estado del nodo: Operativo → En mantenimiento" }] },
       }] }) };
       return { ok: true, status: 200, json: async () => [] };
     });
@@ -91,7 +91,7 @@ describe("Dispositivos: paginación de la lista", () => {
     const list = await screen.findByRole("region", { name: "Nodos disponibles" });
     const card = await within(list).findByRole("group", { name: "Nodo 4" });
     await waitFor(() => expect(within(card).getByText("Operativo")).toBeInTheDocument());
-    expect(within(card).getByText((_, el) => el?.classList?.contains("config-sync-requested"))).toHaveTextContent("Solicitado: En mantenimiento · esperando al nodo");
+    expect(within(card).getByText((_, el) => el?.classList?.contains("config-sync-requested"))).toHaveTextContent("Solicitado: En mantenimiento · esperando al gateway");
   });
 
   test("muestra cinco nodos por página y permite recorrer los restantes", async () => {
