@@ -1312,17 +1312,8 @@ router.delete("/:id", verificarToken, async (req, res) => {
         error: `No se puede eliminar este nodo porque tiene ${lecturas} lecturas guardadas. Márcalo como INACTIVO para conservar su historial.`,
       });
     }
-    const [[{ vinculos }]] = await connection.query(
-      "SELECT COUNT(*) AS vinculos FROM gateway_node_assignment WHERE dispositivo_id = ? AND activo = 1", [id]);
-    if (Number(vinculos) > 0) {
-      await connection.rollback();
-      return res.status(409).json({
-        codigo: "VINCULADO_A_GATEWAY",
-        error: "Este nodo sigue vinculado a un gateway. Desvincúlalo en Configuración → Gateways y vuelve a intentarlo.",
-      });
-    }
-
-    // Sin lecturas ni vínculo activo, lo demás es configuración e historial del propio nodo.
+    // Sin lecturas, lo demás es configuración e historial del propio nodo. Si sigue vinculado,
+    // al borrar su vínculo deja de aparecer en el manifiesto del gateway.
     const [sensores] = await connection.query("SELECT id FROM sensor WHERE dispositivo_id = ?", [id]);
     const sensorIds = sensores.map((sensor) => sensor.id);
     const [[{ lecturasDeSensores }]] = sensorIds.length
