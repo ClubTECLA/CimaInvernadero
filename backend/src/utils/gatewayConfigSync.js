@@ -17,6 +17,10 @@ function textoEstado(valor) {
   return ESTADO_TEXTO[String(valor || "").toUpperCase()] || (valor ? String(valor) : "sin estado");
 }
 
+function textoAlimentacion(valor) {
+  return valor === "CORRIENTE_DIRECTA" ? "corriente directa" : valor === "BATERIA" ? "batería" : "sin definir";
+}
+
 function textoSegundos(valor) {
   return valor === null || valor === undefined ? "sin dato" : `${Number(valor)} s`;
 }
@@ -71,6 +75,12 @@ export function describeManifestChanges(before, after) {
       changes.push({ nodo_id: nodoId, sensor_id: null, campo: "intervalo_lectura",
         antes: prev.intervalo_lectura_segundos, despues: next.intervalo_lectura_segundos,
         texto: `Intervalo de lectura: ${textoSegundos(prev.intervalo_lectura_segundos)} → ${textoSegundos(next.intervalo_lectura_segundos)}` });
+    }
+    // Las copias guardadas antes de enviar la alimentación no la traen: sin dato no hay cambio que mostrar.
+    if (prev.tipo_alimentacion !== undefined && prev.tipo_alimentacion !== next.tipo_alimentacion) {
+      changes.push({ nodo_id: nodoId, sensor_id: null, campo: "alimentacion",
+        antes: prev.tipo_alimentacion, despues: next.tipo_alimentacion,
+        texto: `Alimentación: ${textoAlimentacion(prev.tipo_alimentacion)} → ${textoAlimentacion(next.tipo_alimentacion)}` });
     }
     if (Number(prev.management_poll_interval_seconds) !== Number(next.management_poll_interval_seconds)) {
       changes.push({ nodo_id: nodoId, sensor_id: null, campo: "consulta_gestion",

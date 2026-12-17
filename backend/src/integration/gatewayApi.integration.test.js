@@ -718,6 +718,23 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(Number(poweredNode.sample_interval_s), 35);
   assert.equal(poweredNode.tipo_alimentacion, "CORRIENTE_DIRECTA");
   assert.notEqual(manifestAfterPower.body.manifest_revision, manifestBeforePower.body.manifest_revision, "changing interval or power source changes the manifest revision");
+  // Cambiar solo la alimentación también queda pendiente hasta que el gateway confirme.
+  let powerDesired = (await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { headers: adminHeaders })).body;
+  await request("/api/gateway/v1/manifest/ack", { method: "POST", headers: gatewayHeaders, body: {
+    manifest_revision: powerDesired.manifest_revision_desired, assignment_revision: powerDesired.assignment_revision_desired } });
+  const powerSync = async () => (await request(`/api/gateway/v1/nodes/${nodeId}/config-sync`, { headers: adminHeaders }))
+    .body.nodos.find((item) => Number(item.gateway_id) === gatewayId);
+  assert.equal((await powerSync()).resumen, "AL_DIA");
+  const backToBattery = await request(`/api/dispositivos/nodos/${nodeId}`, { method: "PATCH", headers: adminHeaders, body: { tipo_alimentacion: "BATERIA" } });
+  assert.equal(backToBattery.status, 200);
+  const pendingPower = await powerSync();
+  assert.equal(pendingPower.resumen, "PENDIENTE_GATEWAY", "a power source change waits for the gateway");
+  assert.ok(pendingPower.gateway.pendientes.some((change) => change.campo === "alimentacion" &&
+    /corriente directa → batería/.test(change.texto)), JSON.stringify(pendingPower.gateway.pendientes));
+  powerDesired = (await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { headers: adminHeaders })).body;
+  await request("/api/gateway/v1/manifest/ack", { method: "POST", headers: gatewayHeaders, body: {
+    manifest_revision: powerDesired.manifest_revision_desired, assignment_revision: powerDesired.assignment_revision_desired } });
+  assert.equal((await powerSync()).resumen, "AL_DIA", "the gateway receipt confirms the power change");
 
   // Rechazar una placa detectada la oculta aunque el gateway la siga anunciando.
   await request("/api/gateway/v1/discovery/candidates", { method: "POST", headers: gatewayHeaders, body: { nodes: [
