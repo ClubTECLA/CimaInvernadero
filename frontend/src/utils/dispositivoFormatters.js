@@ -96,10 +96,10 @@ export function mostrarAntiguedad(fecha, ahora = Date.now()) {
 }
 
 // Una medición deja de ser actual tras dos intervalos sin otra nueva (mínimo 2 min).
+// El intervalo lo decide el gateway, así que se usa el observado entre reportes del nodo.
 export function plazoMedicionActualSegundos(dispositivo) {
-  const configurado = Number(dispositivo?.intervalo_lectura_segundos);
   const observado = Number(dispositivo?.intervalo_calculado_segundos);
-  const intervalo = configurado > 0 ? configurado : observado > 0 ? observado : 30;
+  const intervalo = observado > 0 ? observado : 30;
   return Math.max(120, intervalo * 2);
 }
 
