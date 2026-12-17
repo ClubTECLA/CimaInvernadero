@@ -102,6 +102,7 @@ export default function GatewayAdmin() {
   const [gatewayView, setGatewayView] = useState("nodes");
   const [assignments, setAssignments] = useState([]);
   const [candidates, setCandidates] = useState([]);
+  const [rejectedCandidates, setRejectedCandidates] = useState([]);
   const [selectedCandidateKey, setSelectedCandidateKey] = useState("");
   const [sqlNodeId, setSqlNodeId] = useState("");
   const [gatewayName, setGatewayName] = useState("");
@@ -163,6 +164,7 @@ export default function GatewayAdmin() {
     setGatewayDetailsUnavailable(false);
     setAssignments([]);
     setCandidates([]);
+    setRejectedCandidates([]);
     setAssignmentPage(1);
     setCandidatePage(1);
     setSelectedCandidateKey("");
@@ -236,6 +238,8 @@ export default function GatewayAdmin() {
       setNodes([]);
       setAssignments([]);
       setCandidates([]);
+    setRejectedCandidates([]);
+      setRejectedCandidates([]);
       setSelectedCandidateKey("");
       return "";
     } finally {
@@ -247,6 +251,8 @@ export default function GatewayAdmin() {
     if (!id) {
       setAssignments([]);
       setCandidates([]);
+    setRejectedCandidates([]);
+      setRejectedCandidates([]);
       setGatewayDetailsUnavailable(false);
       return;
     }
@@ -260,6 +266,7 @@ export default function GatewayAdmin() {
       }
       setAssignments(assignmentResponse.assignments);
       setCandidates(candidateResponse.candidates);
+      setRejectedCandidates(Array.isArray(candidateResponse.rejected) ? candidateResponse.rejected : []);
       setGatewayDetailsUnavailable(false);
       if (!silent) setSelectedCandidateKey("");
       setError("");
@@ -269,6 +276,8 @@ export default function GatewayAdmin() {
       setError(err.message || "No fue posible consultar asignaciones y observaciones.");
       setAssignments([]);
       setCandidates([]);
+    setRejectedCandidates([]);
+      setRejectedCandidates([]);
       setSelectedCandidateKey("");
       setGatewayDetailsUnavailable(true);
     }
@@ -369,6 +378,8 @@ export default function GatewayAdmin() {
       setGatewayId("");
       setAssignments([]);
       setCandidates([]);
+    setRejectedCandidates([]);
+      setRejectedCandidates([]);
       if (String(oneTimeKey?.gateway_id) === deletedId) setOneTimeKey(null);
       setNotice("Gateway eliminado.");
       await refreshInventory("__select_first__");
@@ -414,6 +425,29 @@ export default function GatewayAdmin() {
         setMoveOffer({ nodoId, macAddress, reemplazar, nombre, gatewayNombre: err.detalle?.gateway_nombre || "otro gateway" });
       }
       setError(err.message || "No fue posible vincular el nodo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function markCandidate(macAddress, reject) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await gatewayJson(`${gatewayApi}/gateways/${gatewayId}/candidates/${reject ? "reject" : "restore"}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mac_address: macAddress }),
+      });
+      setNotice(reject
+        ? `Placa ${macAddress} rechazada. Ya no aparecerá en Detectados; puede restaurarla abajo.`
+        : `Placa ${macAddress} restaurada en Detectados.`);
+      setSelectedCandidateKey("");
+      setSqlNodeId("");
+      await refreshGateway(gatewayId, { silent: true });
+    } catch (err) {
+      setError(err.message || "No fue posible actualizar la placa detectada.");
     } finally {
       setBusy(false);
     }
@@ -699,12 +733,19 @@ export default function GatewayAdmin() {
                     const suggested = candidate.nodo_misma_mac?.nodo_id || "";
                     return <article className={`gateway-candidate${selected ? " selected" : ""}`} key={key}>
                       <div className="gateway-candidate-details"><span className={`gateway-identity-tag is-${tag.tone}`}>{tag.text}</span><strong>MAC {candidate.mac_address}</strong><details className="gateway-technical-details"><summary>Más datos del equipo</summary><span>ID que reporta la placa: {candidate.firmware_node_id}</span><span>Firmware: {candidate.firmware_version || "No reportado"} · Protocolo: {candidate.wire_version || "No reportado"}</span><span>Componentes reportados: {capabilitiesText(candidate.capabilities)}</span><span>Última detección: {formatDate(candidate.last_seen_at)}</span></details></div>
-                      <button type="button" className="gateway-select-candidate" onClick={() => { setSelectedCandidateKey(selected ? "" : key); setSqlNodeId(selected ? "" : String(suggested)); setReplaceBoard(false); setMoveOffer(null); }}>{selected ? "Cancelar selección" : "Seleccionar para vincular"}</button>
+                      <div className="gateway-candidate-actions"><button type="button" className="gateway-select-candidate" onClick={() => { setSelectedCandidateKey(selected ? "" : key); setSqlNodeId(selected ? "" : String(suggested)); setReplaceBoard(false); setMoveOffer(null); }}>{selected ? "Cancelar" : "Aceptar y vincular"}</button><button type="button" className="gateway-reject-candidate" disabled={busy} onClick={() => markCandidate(candidate.mac_address, true)}>Rechazar</button></div>
                     </article>;
                   })}
                 </div>
                 <GatewayPagination page={candidatePage} pageCount={candidatePageCount} total={candidates.length} onChange={setCandidatePage} label="Páginas de nodos detectados" />
               </>}
+              {rejectedCandidates.length > 0 && <details className="gateway-history gateway-rejected">
+                <summary>Placas rechazadas ({rejectedCandidates.length})</summary>
+                <ul>{rejectedCandidates.map((item) => <li key={item.mac_address}>
+                  <span>MAC {item.mac_address} · rechazada {formatDate(item.rechazado_en)}</span>
+                  <button type="button" disabled={busy} onClick={() => markCandidate(item.mac_address, false)}>Restaurar</button>
+                </li>)}</ul>
+              </details>}
 
               {selectedCandidate && <form className="gateway-assignment-form" onSubmit={assignCandidate}>
                 <h4>Vincular placa detectada</h4>

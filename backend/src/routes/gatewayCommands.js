@@ -680,7 +680,7 @@ router.get("/v1/manifest", verificarGateway, async (req, res) => {
   try {
     const [nodes] = await pool.query(`SELECT a.dispositivo_id AS nodo_id, a.firmware_node_id, a.mac_address,
       d.estado AS estado_administrativo, d.intervalo_lectura_segundos, d.management_poll_interval_seconds,
-      d.config_revision, p.recibido_at AS ultimo_heartbeat_at,
+      d.config_revision, d.tipo_alimentacion, p.recibido_at AS ultimo_heartbeat_at,
       p.manifest_revision_applied, p.assignment_revision_applied,
       DATE_ADD(p.recibido_at, INTERVAL d.management_poll_interval_seconds SECOND) AS next_expected_management_window,
       DATE_ADD(p.recibido_at, INTERVAL (d.management_poll_interval_seconds + ?) SECOND) AS management_deadline_at,
@@ -766,6 +766,8 @@ router.get("/v1/manifest", verificarGateway, async (req, res) => {
       estado_administrativo: node.estado_administrativo, intervalo_lectura_segundos: node.intervalo_lectura_segundos,
       sample_interval_s: node.sample_interval_s,
       management_poll_interval_seconds: node.management_poll_interval_seconds,
+      // Con CORRIENTE_DIRECTA el gateway no alarga la cadencia por batería.
+      tipo_alimentacion: node.tipo_alimentacion,
       sensores: node.sensores,
     }));
     const manifestRevision = createHash("sha256").update(JSON.stringify(manifestSnapshot)).digest("hex");

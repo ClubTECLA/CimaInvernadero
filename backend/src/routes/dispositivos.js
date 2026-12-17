@@ -1,4 +1,5 @@
 import { siguienteFirmwareNodeId } from "../utils/firmwareNodeId.js";
+import { isAllowedSampleInterval, describeSampleIntervalRange } from "../utils/sampleInterval.js";
 import { Router } from "express";
 import { pool } from "../db.js";
 
@@ -803,7 +804,12 @@ router.patch("/nodos/:id", verificarToken, async (req, res) => {
     image_path,
     firmware_node_id,
     mac_address,
+    intervalo_lectura_segundos,
   } = req.body;
+  const intervaloLectura = intervalo_lectura_segundos === undefined ? undefined : Number(intervalo_lectura_segundos);
+  if (intervaloLectura !== undefined && !isAllowedSampleInterval(intervaloLectura)) {
+    return res.status(400).json({ error: `El intervalo entre lecturas debe estar entre ${describeSampleIntervalRange()}` });
+  }
   const coordenadas = ubicacion === undefined ? undefined : validarUbicacion(ubicacion);
   const rutaImagen = Object.hasOwn(req.body, "image_path")
     ? validarRutaImagen(image_path)
@@ -914,6 +920,11 @@ router.patch("/nodos/:id", verificarToken, async (req, res) => {
     if (estado !== undefined) {
       campos.push("estado = ?");
       valores.push(estado);
+    }
+    if (intervaloLectura !== undefined) {
+      // El gateway lo toma de su siguiente manifiesto y el nodo en su siguiente despertar.
+      campos.push("intervalo_lectura_segundos = ?");
+      valores.push(intervaloLectura);
     }
     if (tipo_alimentacion !== undefined) {
       campos.push("tipo_alimentacion = ?");
@@ -1309,7 +1320,7 @@ router.delete("/:id", verificarToken, async (req, res) => {
       await connection.rollback();
       return res.status(409).json({
         codigo: "TIENE_LECTURAS",
-        error: `No se puede eliminar este nodo porque tiene ${lecturas} lecturas guardadas. Márquelo como INACTIVO para conservar su historial.`,
+        error: `No se puede eliminar este nodo porque tiene ${lecturas} lecturas guardadas. Márcalo como INACTIVO para conservar su historial.`,
       });
     }
     // Sin lecturas, lo demás es configuración e historial del propio nodo. Si sigue vinculado,
@@ -1323,7 +1334,7 @@ router.delete("/:id", verificarToken, async (req, res) => {
       await connection.rollback();
       return res.status(409).json({
         codigo: "TIENE_LECTURAS",
-        error: `No se puede eliminar este nodo porque sus sensores tienen ${lecturasDeSensores} lecturas guardadas. Márquelo como INACTIVO para conservar su historial.`,
+        error: `No se puede eliminar este nodo porque sus sensores tienen ${lecturasDeSensores} lecturas guardadas. Márcalo como INACTIVO para conservar su historial.`,
       });
     }
     if (sensorIds.length) {

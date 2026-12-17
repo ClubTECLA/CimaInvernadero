@@ -634,3 +634,11 @@
   .gateway-replace-form label, .gateway-replace-form input, .gateway-replace-form button { grid-row: auto; }
   .gateway-history li { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
 }
+
+/* Detectados: aceptar o rechazar una placa */
+.gateway-candidate-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; }
+.gateway-admin .gateway-reject-candidate { background: transparent; color: var(--ui-muted); border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-md); padding: 0.45rem 0.9rem; font-weight: 600; cursor: pointer; }
+.gateway-admin .gateway-reject-candidate:hover:not(:disabled) { color: var(--ui-text); border-color: var(--ui-text); }
+.gateway-rejected ul { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.4rem; }
+.gateway-rejected li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; color: var(--ui-muted); }
+.gateway-rejected li button { background: transparent; color: var(--ui-primary); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); padding: 0.3rem 0.75rem; cursor: pointer; }

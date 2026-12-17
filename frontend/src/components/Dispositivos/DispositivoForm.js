@@ -50,6 +50,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
   const [identityLoadFailed, setIdentityLoadFailed] = useState(false);
   const [estado, setEstado] = useState(null);
   const [tipoAlimentacion, setTipoAlimentacion] = useState("BATERIA");
+  const [intervaloLectura, setIntervaloLectura] = useState("600");
   const [largo, setLargo] = useState("0");
   const [ancho, setAncho] = useState("0");
   const [altura, setAltura] = useState("0");
@@ -230,6 +231,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
       setFirmwareNodeId("");
       setMacAddress("");
       setTipoAlimentacion(dispositivo.tipo_alimentacion || "BATERIA");
+      setIntervaloLectura(String(dispositivo.intervalo_lectura_segundos || 600));
       const estadoGuardado = String(dispositivo.estado || "").toUpperCase();
       setEstado(
         estadoOpciones.find((e) => e.value === estadoGuardado) ||
@@ -343,6 +345,11 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
       enfocarCampo("nombre", nombreRef);
       return;
     }
+    const intervaloNumero = Number(intervaloLectura);
+    if (esEdicion && (!Number.isInteger(intervaloNumero) || intervaloNumero < 30 || intervaloNumero > 65535)) {
+      setError("El intervalo entre lecturas debe ser un número entero de 30 a 65535 segundos.");
+      return;
+    }
     if (!estado) {
       setError("Seleccione el estado del nodo.");
       enfocarCampo("estado", estadoRef);
@@ -350,7 +357,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
     }
 
     if (!dimensionesSitio) {
-      setError("No se pudieron cargar las medidas del sitio. Inténtalo de nuevo.");
+      setError("No se pudieron cargar las medidas del sitio. Inténtelo de nuevo.");
       enfocarCampo("ubicacion", mapaFrameRef);
       return;
     }
@@ -395,7 +402,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
           body: JSON.stringify({
             nombre,
             descripcion: descripcion.trim() || null,
-            ...(esEdicion ? { firmware_node_id: firmwareNodeId.trim() || null } : {}),
+            ...(esEdicion ? { firmware_node_id: firmwareNodeId.trim() || null, intervalo_lectura_segundos: Number(intervaloLectura) } : {}),
             mac_address: macAddress.trim() || null,
             tipo_alimentacion: tipoAlimentacion,
             bateria_quimica: null,
@@ -462,6 +469,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
     setFirmwareNodeId("");
     setMacAddress("");
     setTipoAlimentacion("BATERIA");
+    setIntervaloLectura("600");
     setEstado({ value: "SIN INICIALIZAR", label: "Sin inicializar (automático)", isDisabled: true });
     setLargo("0");
     setAltura("0");
@@ -645,6 +653,12 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
 
         <div className="node-location-card node-communication-card">
           <strong>Comunicación del nodo</strong>
+          {esEdicion && <label className="node-interval-field" htmlFor="node-sample-interval">
+            <span><strong>Intervalo entre lecturas (s)</strong></span>
+            <input id="node-sample-interval" type="number" min="30" max="65535" step="1" className="form-control"
+              value={intervaloLectura} onChange={(event) => setIntervaloLectura(event.target.value)} required />
+            <small>De 30 a 65535 s (10 min = 600 s). Con batería baja el gateway puede alargarlo; con corriente directa se usa tal cual. Se aplica en el siguiente despertar del nodo.</small>
+          </label>}
           <span><strong>Intervalo entre reportes:</strong> {dispositivo?.intervalo_calculado_segundos ? `${dispositivo.intervalo_calculado_segundos} s según las últimas lecturas recibidas` : "pendiente; se estimará con las lecturas recibidas."}</span>
         </div>
 

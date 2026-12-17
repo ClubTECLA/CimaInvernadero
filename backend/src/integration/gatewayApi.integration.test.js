@@ -707,6 +707,37 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   const nodeSensorList = await request(`/api/gateway/v1/nodes/${nodeId}/sensors`, { headers: adminHeaders });
   assert.equal(nodeSensorList.status, 200);
   assert.ok(nodeSensorList.body.sensores.some((row) => Number(row.sensor_id) === sensorId && row.sensor_firmware_id === "dht22-1"));
+  // El intervalo entre lecturas y la alimentación se editan en la ficha y viajan en el manifiesto.
+  const badInterval = await request(`/api/dispositivos/nodos/${nodeId}`, { method: "PATCH", headers: adminHeaders, body: { intervalo_lectura_segundos: 10 } });
+  assert.equal(badInterval.status, 400);
+  const manifestBeforePower = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });
+  const setInterval35 = await request(`/api/dispositivos/nodos/${nodeId}`, { method: "PATCH", headers: adminHeaders, body: { intervalo_lectura_segundos: 35, tipo_alimentacion: "CORRIENTE_DIRECTA" } });
+  assert.equal(setInterval35.status, 200, JSON.stringify(setInterval35.body));
+  const manifestAfterPower = await request("/api/gateway/v1/manifest", { headers: gatewayHeaders });
+  const poweredNode = manifestAfterPower.body.nodes.find((item) => Number(item.nodo_id) === nodeId);
+  assert.equal(Number(poweredNode.sample_interval_s), 35);
+  assert.equal(poweredNode.tipo_alimentacion, "CORRIENTE_DIRECTA");
+  assert.notEqual(manifestAfterPower.body.manifest_revision, manifestBeforePower.body.manifest_revision, "changing interval or power source changes the manifest revision");
+
+  // Rechazar una placa detectada la oculta aunque el gateway la siga anunciando.
+  await request("/api/gateway/v1/discovery/candidates", { method: "POST", headers: gatewayHeaders, body: { nodes: [
+    { firmware_node_id: 88001, mac_address: "02:00:00:00:09:01", boot_id: randomUUID(), wire_version: "v3", firmware_version: "integration-test", capabilities: [] },
+  ] } });
+  const rejected = await request(`/api/gateway/v1/gateways/${gatewayId}/candidates/reject`, { method: "POST", headers: adminHeaders, body: { mac_address: "02:00:00:00:09:01" } });
+  assert.equal(rejected.status, 200);
+  await request("/api/gateway/v1/discovery/candidates", { method: "POST", headers: gatewayHeaders, body: { nodes: [
+    { firmware_node_id: 88001, mac_address: "02:00:00:00:09:01", boot_id: randomUUID(), wire_version: "v3", firmware_version: "integration-test", capabilities: [] },
+  ] } });
+  const afterReject = await request(`/api/gateway/v1/gateways/${gatewayId}/candidates`, { headers: adminHeaders });
+  assert.ok(!afterReject.body.candidates.some((item) => item.mac_address === "02:00:00:00:09:01"), "a rejected board stays hidden");
+  assert.ok(afterReject.body.rejected.some((item) => item.mac_address === "02:00:00:00:09:01"));
+  const unknownReject = await request(`/api/gateway/v1/gateways/${gatewayId}/candidates/reject`, { method: "POST", headers: adminHeaders, body: { mac_address: "02:00:00:00:09:99" } });
+  assert.equal(unknownReject.status, 404);
+  const restored = await request(`/api/gateway/v1/gateways/${gatewayId}/candidates/restore`, { method: "POST", headers: adminHeaders, body: { mac_address: "02:00:00:00:09:01" } });
+  assert.equal(restored.status, 200);
+  const afterRestore = await request(`/api/gateway/v1/gateways/${gatewayId}/candidates`, { headers: adminHeaders });
+  assert.ok(afterRestore.body.candidates.some((item) => item.mac_address === "02:00:00:00:09:01"));
+
   // Borrar un nodo: las lecturas lo protegen; el historial de configuración no.
   assert.equal(protectedNodeDelete.body.codigo, "TIENE_LECTURAS", "the error says what blocks the delete");
   const [retiredSensor] = await pool.query("INSERT INTO sensor (dispositivo_id,tipo_dispositivo_id,nombre,estado) VALUES (?,?,?,'RETIRADO')",

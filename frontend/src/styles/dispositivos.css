@@ -483,3 +483,8 @@
   .node-component-display-name > div { flex-wrap: wrap; }
   .node-component-display-name .btn { flex: 1 1 100%; }
 }
+
+/* Intervalo entre lecturas en la ficha del nodo */
+.node-interval-field { display: grid; gap: 0.3rem; margin: 0.4rem 0; }
+.node-interval-field input { max-width: 12rem; }
+.node-interval-field small { color: var(--ui-muted); }

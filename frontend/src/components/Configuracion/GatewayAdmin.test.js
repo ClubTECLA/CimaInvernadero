@@ -425,7 +425,7 @@ describe("GatewayAdmin: identidad registrada en el nodo", () => {
     render(<GatewayAdmin />);
     await screen.findByRole("button", { name: /Gateway principal/ });
     fireEvent.click(screen.getByRole("button", { name: /Detectados/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Seleccionar para vincular" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Aceptar y vincular" }));
     fireEvent.change(screen.getByLabelText("Nodo al que pertenece"), { target: { value: "12" } });
 
     expect(await screen.findByText("La ficha tiene otra placa")).toBeInTheDocument();
@@ -439,6 +439,38 @@ describe("GatewayAdmin: identidad registrada en el nodo", () => {
       expect.objectContaining({ method: "PUT",
         body: JSON.stringify({ nodo_id: 12, mac_address: "24:6F:28:AA:BB:99", reemplazar_placa: true }) }),
     ));
+  });
+
+  test("rechaza una placa detectada y la puede restaurar", async () => {
+    useLocation.mockReturnValue({ ubicaciones: [] });
+    fetchJson.mockResolvedValue([]);
+    let rechazada = false;
+    fetchAuth.mockImplementation(async (url, options = {}) => {
+      if (url.endsWith("/api/gateway/v1/gateways")) return respuesta({ gateways: [{ gateway_id: 4, nombre: "Gateway principal", activo: 1 }] });
+      if (url.endsWith("/api/gateway/v1/gateways/4/nodes")) return respuesta({ assignments: [] });
+      if (url.endsWith("/candidates/reject")) { rechazada = true; return respuesta({ rechazado: true }); }
+      if (url.endsWith("/candidates/restore")) { rechazada = false; return respuesta({ rechazado: false }); }
+      if (url.endsWith("/api/gateway/v1/gateways/4/candidates")) {
+        const placa = { firmware_node_id: 4, mac_address: "E0:8C:FE:5D:04:EC", estado_identidad: "NUEVA", nodo_misma_mac: null };
+        return respuesta(rechazada
+          ? { candidates: [], rejected: [{ ...placa, rechazado_en: "2026-12-17T22:10:00Z" }] }
+          : { candidates: [placa], rejected: [] });
+      }
+      throw new Error(`Solicitud inesperada: ${url}`);
+    });
+
+    render(<GatewayAdmin />);
+    await screen.findByRole("button", { name: /Gateway principal/ });
+    fireEvent.click(screen.getByRole("button", { name: /Detectados/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Rechazar" }));
+    await waitFor(() => expect(fetchAuth).toHaveBeenCalledWith(
+      "/api/gateway/v1/gateways/4/candidates/reject",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ mac_address: "E0:8C:FE:5D:04:EC" }) }),
+    ));
+    expect(await screen.findByText("Placas rechazadas (1)")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aceptar y vincular" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Restaurar" }));
+    expect(await screen.findByRole("button", { name: "Aceptar y vincular" })).toBeInTheDocument();
   });
 
   test("reemplaza la placa de un nodo vinculado y ofrece moverlo si está en otro gateway", async () => {

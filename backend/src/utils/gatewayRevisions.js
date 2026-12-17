@@ -31,7 +31,7 @@ export async function calculateGatewayManifestRevision(connection, gatewayId) {
 // Copia del manifiesto deseado, con la misma forma y orden que hashea GET /v1/manifest.
 export async function buildGatewayManifestSnapshot(connection, gatewayId) {
   const [nodes] = await connection.query(`SELECT a.dispositivo_id AS nodo_id,a.firmware_node_id,a.mac_address,
-    d.estado AS estado_administrativo,d.intervalo_lectura_segundos,d.management_poll_interval_seconds
+    d.estado AS estado_administrativo,d.intervalo_lectura_segundos,d.management_poll_interval_seconds,d.tipo_alimentacion
     FROM gateway_node_assignment a JOIN dispositivo d ON d.id=a.dispositivo_id
     WHERE a.gateway_id=? AND a.activo=1 ORDER BY a.firmware_node_id`, [gatewayId]);
   const snapshot = [];
@@ -81,6 +81,7 @@ export async function buildGatewayManifestSnapshot(connection, gatewayId) {
       // GET /v1/manifest incluye este alias numérico en el hash publicado.
       sample_interval_s: node.intervalo_lectura_segundos == null ? 600 : Number(node.intervalo_lectura_segundos),
       management_poll_interval_seconds: node.management_poll_interval_seconds,
+      tipo_alimentacion: node.tipo_alimentacion,
       sensores: sensorSnapshot,
     });
   }
