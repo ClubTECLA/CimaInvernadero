@@ -271,6 +271,10 @@ export async function migrate() {
     const [sensorFirmwareSlotCol] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='nodo_sensor' AND COLUMN_NAME='sensor_firmware_id'`);
     if (!sensorFirmwareSlotCol.length) await connection.query(`ALTER TABLE nodo_sensor ADD COLUMN sensor_firmware_id VARCHAR(100) NULL AFTER sensor_id`);
     // Keep legacy channel data and indexes until a verified mapping migration exists.
+    // Bases creadas antes de quitar `canal` lo tienen NOT NULL sin default; el código actual ya no lo envía.
+    const [legacyChannelCol] = await connection.query(`SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='nodo_sensor' AND COLUMN_NAME='canal'`);
+    if (legacyChannelCol.length && legacyChannelCol[0].IS_NULLABLE === 'NO')
+      await connection.query(`ALTER TABLE nodo_sensor MODIFY COLUMN canal VARCHAR(100) NULL`);
     const [sensorHistoryIndex] = await connection.query(`SELECT INDEX_NAME FROM information_schema.STATISTICS
       WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='nodo_sensor' AND INDEX_NAME='idx_nodo_sensor_historial'`);
     if (!sensorHistoryIndex.length)
