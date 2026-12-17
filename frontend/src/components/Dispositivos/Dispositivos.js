@@ -30,6 +30,8 @@ import {
   mostrarIntervaloConfigurado,
   mostrarFecha,
   estadoEtiquetas,
+  mostrarAntiguedad,
+  esMedicionVieja,
 } from "../../utils/dispositivoFormatters";
 
 const INTERVALO_ACTUALIZACION_NODOS_MS = 15000;
@@ -284,6 +286,13 @@ function Dispositivos() {
     return () => { vigente = false; };
   }, [display?.id]);
 
+  const fechaDeLectura = (lectura) => lectura.captured_at || lectura.received_at || lectura.created_at;
+  const ahora = Date.now();
+  const lecturaMasNueva = lecturasRecientes.reduce((nueva, lectura) => {
+    const fecha = parsearFechaHora(fechaDeLectura(lectura));
+    return fecha && (!nueva || fecha > nueva) ? fecha : nueva;
+  }, null);
+  const medicionesViejas = lecturasRecientes.length > 0 && esMedicionVieja(lecturaMasNueva, display, ahora);
   const totalPaginasLecturas = Math.max(1, Math.ceil(lecturasRecientes.length / LECTURAS_POR_PAGINA));
   const lecturasVisibles = lecturasRecientes.slice((paginaLecturas - 1) * LECTURAS_POR_PAGINA, paginaLecturas * LECTURAS_POR_PAGINA);
   const totalPaginasActuadores = Math.max(1, Math.ceil(actuadoresNodo.length / ACTUADORES_POR_PAGINA));
@@ -500,20 +509,23 @@ function Dispositivos() {
                   </div>
                   <section className="node-readings-section" aria-labelledby="node-readings-title">
                     <div className="node-readings-heading">
-                      <div><h3 id="node-readings-title">Mediciones recientes</h3><p>Último valor de cada punto de medición, sin combinar lecturas.</p></div>
-                      {lecturasRecientes.length > 0 && <span className="node-readings-count" aria-label={`${lecturasRecientes.length} mediciones`} title={`${lecturasRecientes.length} mediciones`}>{lecturasRecientes.length}</span>}
+                      <div><h3 id="node-readings-title">Últimas mediciones válidas</h3><p>Último valor aceptado de cada sensor y hace cuánto llegó.</p></div>
+                      {lecturasRecientes.length > 0 && <span className="node-readings-count" aria-label={`${lecturasRecientes.length} ${lecturasRecientes.length === 1 ? "sensor" : "sensores"} con medición`} title={`${lecturasRecientes.length} ${lecturasRecientes.length === 1 ? "sensor" : "sensores"} con medición`}>{lecturasRecientes.length}</span>}
                     </div>
+                    {!cargandoDetalleNodo && medicionesViejas && <p className="node-readings-stale-note" role="status">
+                      {lecturaMasNueva ? `Sin mediciones nuevas desde ${mostrarAntiguedad(lecturaMasNueva, ahora)}.` : "Sin mediciones nuevas."} Se muestran los últimos valores válidos recibidos.
+                    </p>}
                     {cargandoDetalleNodo ? <p className="node-detail-status" role="status">Cargando información reciente…</p>
                       : lecturasVisibles.length ? <>
                         <div className="node-readings-list">{lecturasVisibles.map((lectura) => {
-                          const fechaLectura = lectura.captured_at || lectura.received_at || lectura.created_at;
+                          const fechaLectura = fechaDeLectura(lectura);
                           const fechaLecturaLocal = parsearFechaHora(fechaLectura);
                           const IconoDato = iconoTipoDato(lectura.icono, lectura.tipo_dato);
                           const origen = origenLectura(lectura, display?.id);
                           const identificadorLectura = lectura.sensor_catalog_id ?? lectura.sensor_id ?? lectura.tipo_dato_id ?? lectura.tipo_dato;
-                          return <article className="node-reading-row" key={`${identificadorLectura ?? "sin-sensor"}-${lectura.tipo_dato_id || lectura.tipo_dato}`}>
+                          return <article className={`node-reading-row${esMedicionVieja(fechaLectura, display, ahora) ? " is-stale" : ""}`} key={`${identificadorLectura ?? "sin-sensor"}-${lectura.tipo_dato_id || lectura.tipo_dato}`}>
                             <div className="node-reading-copy"><span className="node-reading-icon"><IconoDato aria-hidden="true" /></span><div><strong title={lectura.tipo_dato}>{lectura.tipo_dato}</strong><span title={origen}>{origen}</span></div></div>
-                            <div className="node-reading-measure"><b title={`${lectura.dato ?? "Sin lectura"} ${lectura.unidad || ""}`}>{formatearValorLectura(lectura.dato)} <small>{lectura.unidad}</small></b>{fechaLecturaLocal && <time dateTime={fechaLecturaLocal.toISOString()}><FiClock aria-hidden="true" />{fechaLecturaLocal.toLocaleString("es-MX", { timeZone: "America/Tijuana", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</time>}</div>
+                            <div className="node-reading-measure"><b title={`${lectura.dato ?? "Sin lectura"} ${lectura.unidad || ""}`}>{formatearValorLectura(lectura.dato)} <small>{lectura.unidad}</small></b>{fechaLecturaLocal ? <time dateTime={fechaLecturaLocal.toISOString()} title={fechaLecturaLocal.toLocaleString("es-MX", { timeZone: "America/Tijuana" })}><FiClock aria-hidden="true" /><span className="node-reading-age">{mostrarAntiguedad(fechaLecturaLocal, ahora)}</span><span className="node-reading-date">{fechaLecturaLocal.toLocaleString("es-MX", { timeZone: "America/Tijuana", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span></time> : <time>Fecha no registrada</time>}</div>
                           </article>;
                         })}</div>
                         {totalPaginasLecturas > 1 && <PaginationControls

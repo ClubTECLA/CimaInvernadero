@@ -667,3 +667,19 @@
   .monitorin-nodes .nodo-telemetria__item:not(:first-child) { border-left: 0; border-top: 1px solid color-mix(in srgb, var(--nodes-line) 62%, transparent); }
   .monitorin-nodes .nodo-telemetria__item { padding-inline: 0; }
 }
+
+/* Antigüedad de las mediciones: lo viejo se atenúa y se avisa sin usar rojo. */
+.monitorin-nodes .node-readings-stale-note {
+  margin: 0 0 .6rem;
+  padding: .55rem .75rem;
+  border: 1px solid color-mix(in srgb, #c9952b 45%, var(--ui-border));
+  border-radius: .7rem .95rem .7rem .9rem;
+  background: color-mix(in srgb, #c9952b 12%, var(--nodes-paper));
+  color: var(--nodes-ink);
+  font: .78rem/1.4 var(--monitorin-font-ui);
+}
+.monitorin-nodes .node-reading-measure time { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .1rem .3rem; }
+.monitorin-nodes .node-reading-age { font-weight: 700; }
+.monitorin-nodes .node-reading-date { opacity: .8; }
+.monitorin-nodes .node-reading-row.is-stale .node-reading-measure b { opacity: .7; }
+.monitorin-nodes .node-reading-row.is-stale .node-reading-age { color: #c9952b; }

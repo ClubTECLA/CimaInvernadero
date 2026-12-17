@@ -80,3 +80,31 @@ export function mostrarFecha(valor) {
   const fecha = parsearFechaHora(valor);
   return fecha ? fecha.toLocaleString("es-MX", { timeZone: "America/Tijuana" }) : "Sin comunicación";
 }
+
+// Antigüedad en palabras cortas ("hace 4 días") para que una lectura vieja no parezca actual.
+export function mostrarAntiguedad(fecha, ahora = Date.now()) {
+  const instante = parsearFechaHora(fecha);
+  if (!instante) return "";
+  const segundos = Math.max(0, Math.round((Number(ahora) - instante.getTime()) / 1000));
+  if (segundos < 60) return "hace un momento";
+  const minutos = Math.floor(segundos / 60);
+  if (minutos < 60) return `hace ${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) return `hace ${horas} h`;
+  const dias = Math.floor(horas / 24);
+  return `hace ${dias} ${dias === 1 ? "día" : "días"}`;
+}
+
+// Una medición deja de ser actual tras dos intervalos sin otra nueva (mínimo 2 min).
+export function plazoMedicionActualSegundos(dispositivo) {
+  const configurado = Number(dispositivo?.intervalo_lectura_segundos);
+  const observado = Number(dispositivo?.intervalo_calculado_segundos);
+  const intervalo = configurado > 0 ? configurado : observado > 0 ? observado : 30;
+  return Math.max(120, intervalo * 2);
+}
+
+export function esMedicionVieja(fecha, dispositivo, ahora = Date.now()) {
+  const instante = parsearFechaHora(fecha);
+  if (!instante) return true;
+  return (Number(ahora) - instante.getTime()) / 1000 > plazoMedicionActualSegundos(dispositivo);
+}

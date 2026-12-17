@@ -169,7 +169,7 @@ describe("Dispositivos: paginación de la lista", () => {
 
     render(<Dispositivos />);
 
-    const contador = await screen.findByLabelText("1 mediciones");
+    const contador = await screen.findByLabelText("1 sensor con medición");
     expect(contador).toHaveTextContent("1");
     expect(contador).not.toHaveTextContent("mediciones");
     expect(await screen.findByText("Sensor #4102")).toBeInTheDocument();
