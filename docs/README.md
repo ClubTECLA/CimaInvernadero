@@ -12,6 +12,7 @@ Use este índice para encontrar el área correcta. Este repositorio contiene la 
 
 ## Mapa de carpetas y guías
 
+- [Mantenimiento del sistema](mantenimiento/README.md): cómo funciona la plataforma y cómo se comunica con el gateway y los nodos.
 - [README.md](../README.md): arranque local, desarrollo y despliegue.
 - [backend/README.md](../backend/README.md): rutas, servicio, pruebas y configuración.
 - [frontend/README.md](../frontend/README.md): pantallas y generación de la aplicación.
