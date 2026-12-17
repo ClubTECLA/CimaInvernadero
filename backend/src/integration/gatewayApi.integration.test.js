@@ -707,4 +707,23 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   const nodeSensorList = await request(`/api/gateway/v1/nodes/${nodeId}/sensors`, { headers: adminHeaders });
   assert.equal(nodeSensorList.status, 200);
   assert.ok(nodeSensorList.body.sensores.some((row) => Number(row.sensor_id) === sensorId && row.sensor_firmware_id === "dht22-1"));
+  // Borrar un nodo: las lecturas lo protegen; el historial de configuración no.
+  assert.equal(protectedNodeDelete.body.codigo, "TIENE_LECTURAS", "the error says what blocks the delete");
+  const [retiredSensor] = await pool.query("INSERT INTO sensor (dispositivo_id,tipo_dispositivo_id,nombre,estado) VALUES (?,?,?,'RETIRADO')",
+    [replaceNodeId, sensorRows[0].tipo_dispositivo_id, "DHT22 retirado"]);
+  await pool.query("INSERT INTO nodo_sensor (dispositivo_id,sensor_id,sensor_firmware_id,activo,retirado_en) VALUES (?,?,?,0,NOW())",
+    [replaceNodeId, Number(retiredSensor.insertId), "dht22-retirado"]);
+  const linkedNodeDelete = await request(`/api/dispositivos/${replaceNodeId}`, { method: "DELETE", headers: adminHeaders });
+  assert.equal(linkedNodeDelete.status, 409);
+  assert.equal(linkedNodeDelete.body.codigo, "VINCULADO_A_GATEWAY");
+  const unlinked = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes/${replaceNodeId}`, { method: "DELETE", headers: adminHeaders });
+  assert.equal(unlinked.status, 200);
+  const historyOnlyDelete = await request(`/api/dispositivos/${replaceNodeId}`, { method: "DELETE", headers: adminHeaders });
+  assert.equal(historyOnlyDelete.status, 200, "a node without readings is deleted with its retired sensors and link history");
+  const [[leftovers]] = await pool.query(`SELECT
+    (SELECT COUNT(*) FROM dispositivo WHERE id=?) AS nodos,
+    (SELECT COUNT(*) FROM sensor WHERE dispositivo_id=?) AS sensores,
+    (SELECT COUNT(*) FROM nodo_sensor WHERE dispositivo_id=?) AS mapeos,
+    (SELECT COUNT(*) FROM gateway_node_assignment WHERE dispositivo_id=?) AS vinculos`, [replaceNodeId, replaceNodeId, replaceNodeId, replaceNodeId]);
+  assert.deepEqual(Object.values(leftovers).map(Number), [0, 0, 0, 0]);
 });

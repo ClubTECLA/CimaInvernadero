@@ -1302,28 +1302,48 @@ router.delete("/:id", verificarToken, async (req, res) => {
       return res.status(404).json({ error: `Dispositivo ${id} no encontrado` });
     }
 
-    const [references] = await connection.query(`
-      SELECT TABLE_NAME AS table_name, COLUMN_NAME AS column_name
-      FROM information_schema.KEY_COLUMN_USAGE
-      WHERE REFERENCED_TABLE_SCHEMA = DATABASE()
-        AND REFERENCED_TABLE_NAME = 'dispositivo'
-    `);
-    let hasRelatedData = false;
-    for (const reference of references) {
-      const table = `\`${String(reference.table_name).replace(/`/g, "``")}\``;
-      const column = `\`${String(reference.column_name).replace(/`/g, "``")}\``;
-      const [rows] = await connection.query(`SELECT 1 FROM ${table} WHERE ${column} = ? LIMIT 1`, [id]);
-      if (rows.length) {
-        hasRelatedData = true;
-        break;
-      }
-    }
-    if (hasRelatedData) {
+    // Las lecturas son datos medidos: nunca se borran junto con el nodo.
+    const [[{ lecturas }]] = await connection.query(
+      "SELECT COUNT(*) AS lecturas FROM lecturas WHERE dispositivo_id = ?", [id]);
+    if (Number(lecturas) > 0) {
       await connection.rollback();
       return res.status(409).json({
-        error: "No se puede eliminar este nodo porque ya tiene lecturas, componentes, vínculos u otro historial asociado.",
+        codigo: "TIENE_LECTURAS",
+        error: `No se puede eliminar este nodo porque tiene ${lecturas} lecturas guardadas. Márcalo como INACTIVO para conservar su historial.`,
       });
     }
+    const [[{ vinculos }]] = await connection.query(
+      "SELECT COUNT(*) AS vinculos FROM gateway_node_assignment WHERE dispositivo_id = ? AND activo = 1", [id]);
+    if (Number(vinculos) > 0) {
+      await connection.rollback();
+      return res.status(409).json({
+        codigo: "VINCULADO_A_GATEWAY",
+        error: "Este nodo sigue vinculado a un gateway. Desvincúlalo en Configuración → Gateways y vuelve a intentarlo.",
+      });
+    }
+
+    // Sin lecturas ni vínculo activo, lo demás es configuración e historial del propio nodo.
+    const [sensores] = await connection.query("SELECT id FROM sensor WHERE dispositivo_id = ?", [id]);
+    const sensorIds = sensores.map((sensor) => sensor.id);
+    const [[{ lecturasDeSensores }]] = sensorIds.length
+      ? await connection.query("SELECT COUNT(*) AS lecturasDeSensores FROM lecturas WHERE sensor_id IN (?)", [sensorIds])
+      : [[{ lecturasDeSensores: 0 }]];
+    if (Number(lecturasDeSensores) > 0) {
+      await connection.rollback();
+      return res.status(409).json({
+        codigo: "TIENE_LECTURAS",
+        error: `No se puede eliminar este nodo porque sus sensores tienen ${lecturasDeSensores} lecturas guardadas. Márcalo como INACTIVO para conservar su historial.`,
+      });
+    }
+    if (sensorIds.length) {
+      await connection.query("DELETE FROM gateway_telemetry_dedupe WHERE sensor_id IN (?)", [sensorIds]);
+      await connection.query("DELETE FROM sensor_measurement_config WHERE sensor_id IN (?)", [sensorIds]);
+      await connection.query("DELETE FROM nodo_sensor WHERE sensor_id IN (?)", [sensorIds]);
+    }
+    await connection.query("DELETE FROM nodo_sensor WHERE dispositivo_id = ?", [id]);
+    await connection.query("DELETE FROM gateway_telemetry_rejection WHERE dispositivo_id = ?", [id]);
+    await connection.query("DELETE FROM gateway_node_presence WHERE dispositivo_id = ?", [id]);
+    await connection.query("DELETE FROM gateway_node_assignment WHERE dispositivo_id = ?", [id]);
 
     const [result] = await connection.query(
       "DELETE FROM dispositivo WHERE id = ?",
