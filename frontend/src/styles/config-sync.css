@@ -1,0 +1,59 @@
+/* Confirmación de configuración: guardado → gateway → nodo. Ámbar para pendiente; rojo reservado a errores. */
+.config-sync {
+  border: 1px solid #d6d3c4;
+  border-left: 4px solid #8a8a8a;
+  border-radius: 8px;
+  background: #fbfaf6;
+  padding: 0.75rem 0.9rem;
+  margin: 0.75rem 0;
+  font-size: 0.92rem;
+}
+.config-sync.is-pending { border-left-color: #c98a00; }
+.config-sync.is-current { border-left-color: var(--verde-principal, #007200); }
+.config-sync-heading { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; }
+.config-sync-gateway { display: block; color: #5c5c5c; margin-top: 0.15rem; }
+.config-sync-badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.1rem 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: #ecebe4;
+  color: #333;
+  white-space: nowrap;
+}
+.config-sync-badge.is-pending { background: #fff1cc; color: #6b4a00; }
+.config-sync-badge.is-current { background: #e1f2e1; color: #11520f; }
+.config-sync-steps { list-style: none; margin: 0.6rem 0 0; padding: 0; display: grid; gap: 0.35rem; }
+.config-sync-steps li { position: relative; padding-left: 1.6rem; display: flex; flex-direction: column; }
+.config-sync-steps li::before {
+  content: "";
+  position: absolute;
+  left: 0.2rem;
+  top: 0.3rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  border: 2px solid #9a9a9a;
+  background: #fff;
+}
+.config-sync-steps li.is-done::before { border-color: var(--verde-principal, #007200); background: var(--verde-principal, #007200); }
+.config-sync-steps li.is-waiting::before { border-color: #c98a00; background: #fff1cc; }
+.config-sync-steps li span { font-weight: 600; }
+.config-sync-steps li small { color: #555; }
+.config-sync-pending { margin-top: 0.6rem; }
+.config-sync-pending ul, .config-sync-pending p { margin: 0.25rem 0 0; }
+.config-sync-pending ul { padding-left: 1.2rem; }
+.config-sync-sensor-tag { margin-left: 0.4rem; }
+.node-card-sync { display: block; margin-top: 0.25rem; }
+.config-sync-requested {
+  display: inline-block;
+  margin-top: 0.25rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 6px;
+  background: #fff1cc;
+  color: #6b4a00;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.config-sync-requested-wait { font-style: italic; }

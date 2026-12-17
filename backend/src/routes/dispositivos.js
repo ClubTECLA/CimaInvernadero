@@ -449,6 +449,19 @@ const FUENTE_ULTIMA_COMUNICACION_SQL = `CASE
   ELSE 'LECTURA_RECIBIDA'
 END`;
 
+// Las lecturas de un mismo reporte pueden guardarse con segundos distintos. Para estimar el
+// intervalo entre reportes se toma solo la última marca de cada grupo de lecturas cercanas.
+export const SEPARACION_MINIMA_CICLOS_SEGUNDOS = 10;
+const CICLOS_LECTURA_SQL = `
+  SELECT dispositivo_id, created_at
+  FROM (
+    SELECT dispositivo_id, created_at,
+      LEAD(created_at) OVER (PARTITION BY dispositivo_id ORDER BY created_at) AS siguiente_at
+    FROM (SELECT DISTINCT dispositivo_id, created_at FROM lecturas) marcas
+  ) agrupadas
+  WHERE siguiente_at IS NULL
+     OR TIMESTAMPDIFF(SECOND, created_at, siguiente_at) > ${SEPARACION_MINIMA_CICLOS_SEGUNDOS}`;
+
 // GET /api/dispositivos -> dispositivos con sus especificaciones, zona y tipo.
 router.get("/", async (req, res) => {
   try {
@@ -529,10 +542,7 @@ router.get("/", async (req, res) => {
           ),
           ciclos.created_at
         ) AS intervalo_bruto_segundos
-      FROM (
-        SELECT DISTINCT dispositivo_id, created_at
-        FROM lecturas
-      ) ciclos
+      FROM (${CICLOS_LECTURA_SQL}) ciclos
       JOIN dispositivo d2 ON d2.id = ciclos.dispositivo_id
     ) intervalos
   ) intervalo
@@ -632,10 +642,7 @@ router.get("/:id", async (req, res) => {
               ),
               ciclos.created_at
             ) AS intervalo_bruto_segundos
-          FROM (
-            SELECT DISTINCT dispositivo_id, created_at
-            FROM lecturas
-          ) ciclos
+          FROM (${CICLOS_LECTURA_SQL}) ciclos
           JOIN dispositivo d2 ON d2.id = ciclos.dispositivo_id
         ) intervalos
       ) intervalo

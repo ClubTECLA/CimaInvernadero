@@ -64,4 +64,35 @@ describe("DispositivosForm: confirmación de cambios de inventario", () => {
       expect.objectContaining({ method: "POST" }),
     ));
   });
+
+  test("muestra qué estado de sensor sigue pendiente de confirmar por gateway y nodo", async () => {
+    fetchAuth.mockImplementation(async (url) => {
+      if (url.endsWith("/api/dispositivos/nodos/7/configuracion")) return respuesta({ firmware_node_id: 70007 });
+      if (url.endsWith("/api/gateway/v1/nodes/7/config-sync")) return respuesta({ nodos: [{
+        nodo_id: 7, gateway_id: 3, gateway_nombre: "Gate Inv", resumen: "PENDIENTE_GATEWAY",
+        gateway: { estado: "OUT_OF_DATE", pendientes: [{ nodo_id: 7, sensor_id: 5, campo: "estado_sensor", antes: "OPERATIVO", despues: "EN MANTENIMIENTO", texto: "Sensor dht22-1: Operativo → En mantenimiento" }] },
+        nodo: { estado: "OUT_OF_DATE", pendientes: [{ nodo_id: 7, sensor_id: 5, campo: "estado_sensor", antes: "OPERATIVO", despues: "EN MANTENIMIENTO", texto: "Sensor dht22-1: Operativo → En mantenimiento" }] },
+      }] });
+      throw new Error(`Solicitud inesperada: ${url}`);
+    });
+    global.fetch = jest.fn(async (url) => {
+      if (String(url).includes("/api/catalogos/zonas")) return respuesta([]);
+      if (String(url).endsWith("/api/catalogos/tipos-dispositivo")) return respuesta([{ id: 1, nombre: "DHT22", categoria: "SENSOR" }]);
+      if (String(url).endsWith("/api/dispositivos/nodos/7/componentes")) return respuesta([{ id: 5, tipo_id: 1, tipo: "DHT22", categoria: "SENSOR", estado: "EN MANTENIMIENTO", nombre_personalizado: "Ambiente" }]);
+      throw new Error(`Solicitud inesperada: ${url}`);
+    });
+
+    render(<DispositivosForm
+      show
+      onHide={jest.fn()}
+      onGuardado={jest.fn()}
+      dispositivo={{ id: 7, nombre: "Nodo 7", ubicacion_id: 2, estado: "OPERATIVO", tipo_alimentacion: "CORRIENTE_DIRECTA", largo: 1, ancho: 1, altura: 1 }}
+    />);
+
+    expect(await screen.findByText("Sensor dht22-1: Operativo → En mantenimiento (Ambiente)")).toBeInTheDocument();
+    expect(screen.getByText("Pendiente: falta que el gateway la reciba")).toBeInTheDocument();
+    const solicitado = screen.getByText((_, element) => element?.classList?.contains("config-sync-requested"));
+    expect(solicitado).toHaveTextContent("Confirmado: Operativo · Solicitado: En mantenimiento · esperando al gateway");
+    expect(screen.queryByText(/no se envían al gateway ni al nodo/)).not.toBeInTheDocument();
+  });
 });

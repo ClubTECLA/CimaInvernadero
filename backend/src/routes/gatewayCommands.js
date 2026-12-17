@@ -7,6 +7,7 @@ import { parseHeartbeatGraceSeconds } from "../utils/heartbeat.js";
 import { validateGatewayCommandAck } from "../utils/gatewayCommandAck.js";
 import { validateSensorMeasurementConfig } from "../utils/sensorMeasurementValidation.js";
 import { calculateGatewayAssignmentRevision, calculateGatewayManifestRevision } from "../utils/gatewayRevisions.js";
+import { computeGatewayConfigSync, rememberManifestSnapshot } from "../utils/gatewayConfigSync.js";
 import { describeSampleIntervalRange, isAllowedSampleInterval } from "../utils/sampleInterval.js";
 import { normalizarMacGateway } from "../utils/gatewayIdentity.js";
 
@@ -147,6 +148,8 @@ router.delete("/v1/gateways/:gateway_id", verificarToken, async (req, res) => {
         AND REFERENCED_TABLE_NAME = 'gateway'
     `);
     for (const reference of references) {
+      // Las copias del manifiesto son solo caché de diagnóstico; se borran en cascada con el gateway.
+      if (String(reference.table_name) === "gateway_manifest_snapshot") continue;
       const table = `\`${String(reference.table_name).replace(/`/g, "``")}\``;
       const column = `\`${String(reference.column_name).replace(/`/g, "``")}\``;
       const [rows] = await connection.query(`SELECT 1 FROM ${table} WHERE ${column} = ? LIMIT 1`, [gatewayId]);
@@ -212,6 +215,7 @@ router.get("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
     const [desiredAssignmentRevision,desiredManifestRevision] = await Promise.all([
       calculateGatewayAssignmentRevision(pool,gatewayId),calculateGatewayManifestRevision(pool,gatewayId),
     ]);
+    const configSync = await computeGatewayConfigSync(pool, gatewayId);
     const assignments = rows.map((row) => {
       const active = Boolean(Number(row.activo));
       const hasApplied = Boolean(row.manifest_revision_applied && row.assignment_revision_applied);
@@ -222,6 +226,7 @@ router.get("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
         manifest_revision_desired: active ? desiredManifestRevision : null,
         assignment_revision_desired: active ? desiredAssignmentRevision : null,
         gateway_sync_status: gatewaySyncStatus,
+        config_sync: active ? configSync.nodes.get(Number(row.nodo_id)) || null : null,
         manifest_sync_status: !active ? "REVOKED" : !hasApplied ? "UNKNOWN"
           : row.manifest_revision_applied === desiredManifestRevision && row.assignment_revision_applied === desiredAssignmentRevision ? "CURRENT" : "OUT_OF_DATE",
       };
@@ -231,6 +236,50 @@ router.get("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
   } catch (error) {
     console.error("No fue posible listar asignaciones:", error.message);
     return res.status(500).json({ error: "No fue posible consultar asignaciones" });
+  }
+});
+
+async function configSyncForNodes(nodoId = null) {
+  const params = [];
+  let filter = "";
+  if (nodoId !== null) { filter = " AND a.dispositivo_id=?"; params.push(nodoId); }
+  const [assignments] = await pool.query(`SELECT a.gateway_id,a.dispositivo_id AS nodo_id,g.nombre AS gateway_nombre
+    FROM gateway_node_assignment a JOIN gateway g ON g.id=a.gateway_id
+    WHERE a.activo=1 AND g.activo=1${filter} ORDER BY a.gateway_id,a.dispositivo_id`, params);
+  const byGateway = new Map();
+  for (const row of assignments) {
+    if (!byGateway.has(row.gateway_id)) byGateway.set(row.gateway_id, []);
+    byGateway.get(row.gateway_id).push(row);
+  }
+  const nodos = [];
+  for (const [gatewayId, rows] of byGateway) {
+    const sync = await computeGatewayConfigSync(pool, gatewayId);
+    for (const row of rows) {
+      const entry = sync.nodes.get(Number(row.nodo_id));
+      if (entry) nodos.push({ ...entry, gateway_nombre: row.gateway_nombre });
+    }
+  }
+  return nodos;
+}
+
+// Estado de confirmación de la configuración de todos los nodos vinculados (solo administración).
+router.get("/v1/config-sync", verificarToken, async (_req, res) => {
+  try {
+    return res.json({ schema_version: 1, generated_at: new Date().toISOString(), nodos: await configSyncForNodes() });
+  } catch (error) {
+    console.error("No fue posible calcular la sincronización de configuración:", error.message);
+    return res.status(500).json({ error: "No fue posible consultar qué configuración está pendiente" });
+  }
+});
+
+router.get("/v1/nodes/:nodo_id/config-sync", verificarToken, async (req, res) => {
+  const nodoId = Number(req.params.nodo_id);
+  if (!Number.isInteger(nodoId) || nodoId < 1) return res.status(400).json({ error: "nodo_id inválido" });
+  try {
+    return res.json({ schema_version: 1, generated_at: new Date().toISOString(), nodo_id: nodoId, nodos: await configSyncForNodes(nodoId) });
+  } catch (error) {
+    console.error("No fue posible calcular la sincronización del nodo:", error.message);
+    return res.status(500).json({ error: "No fue posible consultar qué configuración está pendiente" });
   }
 });
 
@@ -612,6 +661,11 @@ router.get("/v1/manifest", verificarGateway, async (req, res) => {
       const hasAppliedRevisions = Boolean(node.manifest_revision_applied && node.assignment_revision_applied);
       node.manifest_sync_status = !hasAppliedRevisions ? "UNKNOWN"
         : node.manifest_revision_applied === manifestRevision && node.assignment_revision_applied === assignmentRevision ? "CURRENT" : "OUT_OF_DATE";
+    }
+    try {
+      await rememberManifestSnapshot(pool, req.gateway.id, manifestSnapshot, { manifestRevision, assignmentRevision });
+    } catch (snapshotError) {
+      console.error("No fue posible guardar la copia del manifiesto publicado:", snapshotError.message);
     }
     res.set("ETag", `"${manifestRevision}"`);
     return res.json({ schema_version: 1, gateway_id: req.gateway.id, generated_at: new Date().toISOString(), assignment_revision: assignmentRevision, manifest_revision: manifestRevision, nodes });

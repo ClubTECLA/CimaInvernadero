@@ -447,6 +447,18 @@ CREATE TABLE IF NOT EXISTS gateway_manifest_receipt (
     INDEX idx_manifest_receipt_received (recibido_at)
 );
 
+-- Copia de cada revisión del manifiesto, para mostrar qué cambio está pendiente de confirmar.
+CREATE TABLE IF NOT EXISTS gateway_manifest_snapshot (
+    gateway_id INT NOT NULL,
+    manifest_revision CHAR(64) NOT NULL,
+    assignment_revision CHAR(64) NOT NULL,
+    snapshot_json MEDIUMTEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (gateway_id, manifest_revision),
+    CONSTRAINT fk_manifest_snapshot_gateway FOREIGN KEY (gateway_id) REFERENCES gateway(id) ON DELETE CASCADE,
+    INDEX idx_manifest_snapshot_created (gateway_id, created_at)
+);
+
 CREATE TABLE IF NOT EXISTS gateway_telemetry_dedupe (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     gateway_id INT NOT NULL,

@@ -753,6 +753,8 @@ router.post("/", verificarGateway, async (req, res) => {
   try {
     await connection.beginTransaction();
     await connection.query("SELECT id FROM gateway WHERE id=? AND activo=1 FOR UPDATE", [req.gateway.id]);
+    // Todas las lecturas de este reporte comparten la misma hora de recepción.
+    const [[{ recibido_at: recibidoAt }]] = await connection.query("SELECT DATE_FORMAT(NOW(), '%Y-%m-%d %H:%i:%s') AS recibido_at");
 
     // Verifica que el dispositivo exista
     const [dispositivo] = await connection.query(
@@ -880,8 +882,8 @@ router.post("/", verificarGateway, async (req, res) => {
     for (const reading of prepared) {
       const [result] = await connection.query(`INSERT INTO lecturas
         (dato, dispositivo_id, tipo_dato_id, sensor_id, bateria_porcentaje, created_at, captured_at, sample_uptime_ms)
-        VALUES (?, ?, ?, ?, ?, NOW(), ?, ?)` ,
-        [reading.dato, dispositivo_id, reading.tipo_dato_id, reading.sensor_id, bateriaActualizada, time_quality === "SYNCED" && captured_at ? new Date(captured_at) : null, Number(sample_uptime_ms)]);
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)` ,
+        [reading.dato, dispositivo_id, reading.tipo_dato_id, reading.sensor_id, bateriaActualizada, recibidoAt, time_quality === "SYNCED" && captured_at ? new Date(captured_at) : null, Number(sample_uptime_ms)]);
       await connection.query(`INSERT INTO gateway_telemetry_dedupe
         (gateway_id, firmware_node_id, boot_id, seq, sensor_id, tipo_dato_id, manifest_revision, assignment_revision, lectura_id)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [req.gateway.id, Number(firmware_node_id), boot_id, Number(seq), reading.sensor_id, reading.tipo_dato_id, reading.manifest_revision, reading.assignment_revision, result.insertId]);

@@ -14,6 +14,9 @@ import { GiPlug } from "react-icons/gi";
 import { iconoTipoDato } from "../../utils/tipoDatoIconos";
 
 import FallbackImage from "../ui/FallbackImage";
+import ConfigSyncStatus, { ConfigSyncBadge } from "../ui/ConfigSyncStatus";
+import { cambioPendiente, useConfigSync } from "../../utils/configSync";
+import EstadoSolicitado from "../ui/EstadoSolicitado";
 
 import { useAuth } from "../../context/AuthContext";
 import { useLocation } from "../../context/LocationContext";
@@ -82,6 +85,11 @@ function origenLectura(lectura, nodoId) {
 
 function Dispositivos() {
   const { isAuthenticated } = useAuth();
+  const { nodos: configSync, refresh: refreshConfigSync } = useConfigSync({ enabled: Boolean(isAuthenticated) && !DEMO_HOME });
+  const syncPorNodo = (id) => configSync.find((item) => Number(item.nodo_id) === Number(id)) || null;
+  // Hasta que el nodo confirme, el estado principal es el último confirmado y el nuevo se muestra como solicitado.
+  const cambioEstadoNodo = (id) => cambioPendiente(configSync.filter((item) => Number(item.nodo_id) === Number(id)), "estado_nodo");
+  const estadoVisible = (nodo) => cambioEstadoNodo(nodo?.id)?.antes || nodo?.estado;
   const { ubicacionId } = useLocation();
 
   const [display, setDisplay] = useState();
@@ -375,9 +383,14 @@ function Dispositivos() {
                     className={`dispositivo-img-list${d?.image_path ? "" : " dispositivo-img--default"}${d?.image_variant === "chip-default" ? " dispositivo-img--chip-default" : ""}`}
                   />
                   <span className="node-card-name">{d.nombre}</span>
-                  <span className={`estado-badge ${estadoClases[d?.estado]}`}>
-                    {estadoEtiquetas[d.estado] || d.estado}
+                  <span className={`estado-badge ${estadoClases[estadoVisible(d)]}`}>
+                    {estadoEtiquetas[estadoVisible(d)] || estadoVisible(d)}
                   </span>
+                  {cambioEstadoNodo(d.id) ? (
+                    <span className="node-card-sync"><EstadoSolicitado cambio={cambioEstadoNodo(d.id)} mostrarConfirmado={false} /></span>
+                  ) : syncPorNodo(d.id) && syncPorNodo(d.id).resumen !== "AL_DIA" && (
+                    <span className="node-card-sync"><ConfigSyncBadge sync={syncPorNodo(d.id)} /></span>
+                  )}
                   {d?.tipo_alimentacion === "CORRIENTE_DIRECTA" ? (
                     <span className="node-card-direct-power" role="img" aria-label="Corriente directa" title="Corriente directa">
                       <span className="node-card-direct-power-icon" aria-hidden="true">
@@ -426,10 +439,11 @@ function Dispositivos() {
                 <div className="node-detail-heading">
                   <div className="node-detail-title">
                   <span
-                    className={`estado-badge ${estadoClases[display?.estado]}`}
+                    className={`estado-badge ${estadoClases[estadoVisible(display)]}`}
                   >
-                    {estadoEtiquetas[display?.estado] || display?.estado}
+                    {estadoEtiquetas[estadoVisible(display)] || estadoVisible(display)}
                   </span>{" "}
+                  {cambioEstadoNodo(display?.id) && <EstadoSolicitado cambio={cambioEstadoNodo(display?.id)} mostrarConfirmado={false} />}
                     <h2>{display?.nombre}</h2>
                     <h6 className="mb-0">Nodo de monitoreo</h6>
                     {isAuthenticated && <small className="admin-record-id">ID del nodo: {display?.id}</small>}
@@ -459,6 +473,9 @@ function Dispositivos() {
                   </div>
                 </div>
                   {display?.descripcion_nodo && <p>{display.descripcion_nodo}</p>}
+                  {isAuthenticated && !DEMO_HOME && syncPorNodo(display?.id) && (
+                    <ConfigSyncStatus sync={syncPorNodo(display?.id)} />
+                  )}
                   <div className="node-detail-location">
                     <span><strong>Zona:</strong> {display?.zona || "Sin zona asignada"}</span>
                     {renderUbicacion(display)}
@@ -546,6 +563,7 @@ function Dispositivos() {
         onHide={() => {
           setMostrarForm(false);
           setEditarDispositivo(null);
+          refreshConfigSync();
         }}
         onGuardado={handleGuardado}
         dispositivo={editarDispositivo}

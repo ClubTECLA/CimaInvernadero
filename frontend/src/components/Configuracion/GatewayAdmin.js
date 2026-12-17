@@ -3,6 +3,8 @@ import Modal from "react-bootstrap/Modal";
 import { API_URL, fetchJson } from "../../utils/api";
 import { parsearFechaHora } from "../../utils/fechaHora";
 import { fetchAuth } from "../../utils/fetchAuth";
+import ConfigSyncStatus from "../ui/ConfigSyncStatus";
+import { INTERVALO_SYNC_PENDIENTE_MS } from "../../utils/configSync";
 import { useLocation } from "../../context/LocationContext";
 import FeedbackState from "../ui/FeedbackState";
 import PaginationControls from "../ui/PaginationControls";
@@ -226,7 +228,7 @@ export default function GatewayAdmin() {
     }
   }, []);
 
-  const refreshGateway = useCallback(async (id = gatewayId) => {
+  const refreshGateway = useCallback(async (id = gatewayId, { silent = false } = {}) => {
     if (!id) {
       setAssignments([]);
       setCandidates([]);
@@ -244,9 +246,11 @@ export default function GatewayAdmin() {
       setAssignments(assignmentResponse.assignments);
       setCandidates(candidateResponse.candidates);
       setGatewayDetailsUnavailable(false);
-      setSelectedCandidateKey("");
+      if (!silent) setSelectedCandidateKey("");
       setError("");
     } catch (err) {
+      // Una consulta automática fallida no borra lo que el usuario ya ve.
+      if (silent) return;
       setError(err.message || "No fue posible consultar asignaciones y observaciones.");
       setAssignments([]);
       setCandidates([]);
@@ -262,6 +266,13 @@ export default function GatewayAdmin() {
 
   useEffect(() => { refreshInventory(); }, [refreshInventory]);
   useEffect(() => { refreshGateway(gatewayId); }, [gatewayId, refreshGateway]);
+  // Mientras algún nodo tenga configuración sin confirmar, se vuelve a consultar sin recargar la página.
+  const hasPendingConfig = assignments.some((item) => item.config_sync && item.config_sync.resumen !== "AL_DIA");
+  useEffect(() => {
+    if (!gatewayId || !hasPendingConfig) return undefined;
+    const timer = setInterval(() => { refreshGateway(gatewayId, { silent: true }); }, INTERVALO_SYNC_PENDIENTE_MS);
+    return () => clearInterval(timer);
+  }, [gatewayId, hasPendingConfig, refreshGateway]);
   async function createGateway(event) {
     event.preventDefault();
     if (!gatewayName.trim()) return;
@@ -603,7 +614,8 @@ export default function GatewayAdmin() {
                         </dl>
                       </details>
                     </div>
-                    <div className="gateway-assignment-status"><span className="gateway-status-pill">{Number(item.activo) ? "Vínculo guardado" : "Vínculo revocado"}</span><span>Estado del nodo: {item.estado || "Sin dato"}</span><span>{gatewayManifestStatusText(item.gateway_sync_status)}</span><span>{manifestStatusText(item.manifest_sync_status)}</span>{item.gateway_recibio_at && <span>Gateway confirmó: {formatDate(item.gateway_recibio_at)}</span>}</div>
+                    <div className="gateway-assignment-status"><span className="gateway-status-pill">{Number(item.activo) ? "Vínculo guardado" : "Vínculo revocado"}</span><span>Estado del nodo: {item.estado || "Sin dato"}</span>{!item.config_sync && <span>{gatewayManifestStatusText(item.gateway_sync_status)}</span>}{!item.config_sync && <span>{manifestStatusText(item.manifest_sync_status)}</span>}{!item.config_sync && item.gateway_recibio_at && <span>Gateway confirmó: {formatDate(item.gateway_recibio_at)}</span>}</div>
+                    {item.config_sync && <ConfigSyncStatus sync={item.config_sync} titulo="Configuración en este gateway" />}
                     {Number(item.activo) && <button type="button" className="gateway-revoke" disabled={busy} onClick={() => setPendingConfirmation({
                       title: "Revocar vínculo",
                       message: `Se quitará el vínculo entre “${item.nombre || `Nodo ${item.nodo_id}`}” y este gateway.`,

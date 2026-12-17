@@ -2,6 +2,9 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import Modal from "react-bootstrap/Modal";
 
 import { fetchAuth } from "../../utils/fetchAuth";
+import ConfigSyncStatus from "../ui/ConfigSyncStatus";
+import { cambioPendiente, useConfigSync } from "../../utils/configSync";
+import EstadoSolicitado from "../ui/EstadoSolicitado";
 import { API_URL, getAssetUrl } from "../../utils/api";
 import { mostrarPorcentajeBateria } from "../../utils/dispositivoFormatters";
 import { useSiteDimensions } from "../../context/SiteDimensionsContext";
@@ -37,6 +40,8 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
   const [nodoPersistidoId, setNodoPersistidoId] = useState(dispositivo?.id || null);
   const nodoActivoId = dispositivo?.id || nodoPersistidoId;
   const esEdicion = Boolean(nodoActivoId);
+  const { nodos: configSync, cargado: configSyncCargado, refresh: refreshConfigSync } = useConfigSync({ nodoId: nodoActivoId, enabled: Boolean(show && nodoActivoId) });
+  const cambioEstadoNodo = cambioPendiente(configSync, "estado_nodo");
   const [nombre, setNombre] = useState("");
   const [descripcion, setDescripcion] = useState("");
   const [firmwareNodeId, setFirmwareNodeId] = useState("");
@@ -248,7 +253,10 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
       });
       await leerRespuesta(respuesta, "No fue posible actualizar el componente");
       await cargarComponentes(nodoActivoId);
-      setComponentSaveStatus("Cambios guardados en Monitorin. Esta acción no envió una orden al gateway ni confirma su recepción por el nodo.");
+      refreshConfigSync();
+      setComponentSaveStatus(cambios.estado
+        ? "Estado guardado en Monitorin. Abajo verá cuándo lo confirman el gateway y el nodo."
+        : "Cambios guardados en Monitorin.");
       return true;
     } catch (errorComponente) {
       setError(errorComponente.message);
@@ -518,6 +526,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
               </option>
             ))}
           </select>
+          {cambioEstadoNodo && <div><EstadoSolicitado cambio={cambioEstadoNodo} /></div>}
           {!dispositivo && <small className="node-state-hint">Al guardarlo aparecerá como “Sin inicializar” hasta recibir la primera comunicación.</small>}
         </div>
 
@@ -597,7 +606,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
 
         <div className="node-location-card node-communication-card">
           <strong>Comunicación del nodo</strong>
-          <span><strong>Intervalo entre reportes:</strong> pendiente; se estimará con las lecturas recibidas.</span>
+          <span><strong>Intervalo entre reportes:</strong> {dispositivo?.intervalo_calculado_segundos ? `${dispositivo.intervalo_calculado_segundos} s según las últimas lecturas recibidas` : "pendiente; se estimará con las lecturas recibidas."}</span>
         </div>
 
         {nodoActivoId && (
@@ -607,9 +616,13 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
               <span>{componentes.length}</span>
             </div>
             <div className="hardware-note hardware-note--compact" role="note">
-              <strong>Inventario de Monitorin:</strong> aquí se registra o edita qué componentes están instalados. Estos cambios no se envían al gateway ni al nodo; su recepción física no se confirma desde este formulario.
+              <strong>Inventario de Monitorin:</strong> aquí se registra qué componentes están instalados. El estado de cada sensor y del nodo forma parte de la configuración que descarga el gateway; el nodo la aplica cuando despierta y consulta al gateway.
             </div>
             {componentSaveStatus && <div className="hardware-note hardware-note--compact" role="status" aria-live="polite">{componentSaveStatus}</div>}
+            {configSync.length > 0 ? configSync.map((sync) => (
+              <ConfigSyncStatus key={sync.gateway_id} sync={sync}
+                nombresSensores={Object.fromEntries(componentes.filter((item) => item.categoria === "SENSOR").map((item) => [item.id, item.nombre_personalizado || item.tipo || item.nombre]))} />
+            )) : configSyncCargado && <small className="text-muted">Este nodo no está vinculado a un gateway; sus cambios no se envían a ningún equipo.</small>}
             <div className="node-component-add">
               <select className="form-select" value={nuevoTipoComponente} onChange={(e) => setNuevoTipoComponente(e.target.value)} aria-label="Tipo de dispositivo o actuador" disabled={!tiposDisponibles.length || guardandoComponente}>
                 <option value="" disabled>{tiposDisponibles.length ? "Seleccionar tipo" : "Sin tipos disponibles"}</option>
@@ -634,6 +647,9 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
                     {item.estado === "RETIRADO" && <option value="RETIRADO">Retirado (historial conservado)</option>}
                     {estadoOpciones.map((opcion) => <option key={opcion.value} value={opcion.value}>{opcion.label}</option>)}
                   </select>
+                  {item.categoria === "SENSOR" && (cambioPendiente(configSync, "estado_sensor", item.id)
+                    ? <EstadoSolicitado cambio={cambioPendiente(configSync, "estado_sensor", item.id)} />
+                    : cambioPendiente(configSync, "sensor_asignado", item.id) && <span className="config-sync-badge is-pending config-sync-sensor-tag" title="Sensor guardado que el nodo aún no confirma">Pendiente de confirmar</span>)}
                   {item.categoria === "SENSOR" && item.estado !== "RETIRADO" ? <button type="button" className="btn btn-outline-danger btn-sm node-component-remove" onClick={() => eliminarComponente(item)} aria-label={`Retirar ${item.tipo || item.nombre}`}>Retirar</button> : item.categoria !== "SENSOR" ? <button type="button" className="btn btn-outline-danger btn-sm node-component-remove" onClick={() => eliminarComponente(item)} aria-label={`Quitar ${item.tipo || item.nombre}`}>Quitar</button> : null}
                 </div>
               ))}

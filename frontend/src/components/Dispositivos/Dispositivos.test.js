@@ -3,6 +3,7 @@ import Dispositivos from "./Dispositivos";
 import { useAuth } from "../../context/AuthContext";
 import { useLocation } from "../../context/LocationContext";
 import { fetchJson } from "../../utils/api";
+import { fetchAuth } from "../../utils/fetchAuth";
 
 jest.mock("../../context/AuthContext", () => ({ useAuth: jest.fn() }));
 jest.mock("../../context/LocationContext", () => ({ useLocation: jest.fn() }));
@@ -66,6 +67,31 @@ describe("Dispositivos: paginación de la lista", () => {
 
     expect(consultasNodos).toBe(2);
     expect(screen.getAllByText("Sin respuesta reciente").length).toBeGreaterThan(0);
+  });
+
+  test("con sesión muestra el estado confirmado y el solicitado mientras el nodo no confirma", async () => {
+    useAuth.mockReturnValue({ isAuthenticated: true });
+    fetchJson.mockImplementation((url) => {
+      if (url === "/api/dispositivos") return Promise.resolve([{ id: 4, nombre: "Nodo 4", ubicacion_id: 1, estado: "EN MANTENIMIENTO",
+        tipo_alimentacion: "CORRIENTE_DIRECTA", zona: "Zona A" }]);
+      if (url.includes("/api/lecturas/ultimas")) return Promise.resolve({ datos: [] });
+      return Promise.resolve([]);
+    });
+    fetchAuth.mockImplementation(async (url) => {
+      if (url.endsWith("/api/gateway/v1/config-sync")) return { ok: true, status: 200, json: async () => ({ nodos: [{
+        nodo_id: 4, gateway_id: 1, resumen: "PENDIENTE_NODO",
+        gateway: { estado: "CURRENT", pendientes: [] },
+        nodo: { estado: "OUT_OF_DATE", pendientes: [{ nodo_id: 4, sensor_id: null, campo: "estado_nodo", antes: "OPERATIVO", despues: "EN MANTENIMIENTO", texto: "Estado del nodo: Operativo → En mantenimiento" }] },
+      }] }) };
+      return { ok: true, status: 200, json: async () => [] };
+    });
+
+    render(<Dispositivos />);
+
+    const list = await screen.findByRole("region", { name: "Nodos disponibles" });
+    const card = await within(list).findByRole("group", { name: "Nodo 4" });
+    await waitFor(() => expect(within(card).getByText("Operativo")).toBeInTheDocument());
+    expect(within(card).getByText((_, el) => el?.classList?.contains("config-sync-requested"))).toHaveTextContent("Solicitado: En mantenimiento · esperando al nodo");
   });
 
   test("muestra cinco nodos por página y permite recorrer los restantes", async () => {

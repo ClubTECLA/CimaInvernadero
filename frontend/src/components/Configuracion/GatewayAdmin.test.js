@@ -41,6 +41,41 @@ describe("GatewayAdmin: errores y estados vacíos", () => {
     expect(screen.getByText("El nodo aún no reporta sus revisiones")).toBeInTheDocument();
   });
 
+  test("muestra qué configuración falta confirmar y vuelve a consultar mientras está pendiente", async () => {
+    jest.useFakeTimers();
+    useLocation.mockReturnValue({ ubicaciones: [] });
+    const cambio = { nodo_id: 9, sensor_id: 8, campo: "estado_sensor", texto: "Sensor sen0193-4: Operativo → En mantenimiento" };
+    let consultasNodos = 0;
+    fetchAuth.mockImplementation(async (url) => {
+      if (url.endsWith("/api/gateway/v1/gateways")) return respuesta({ gateways: [{ gateway_id: 7, nombre: "Gateway de prueba", activo: 1 }] });
+      if (/\/api\/gateway\/v1\/gateways\/7\/nodes$/.test(url)) {
+        consultasNodos += 1;
+        return respuesta({ assignments: [{
+          asignacion_id: 1, nodo_id: 9, firmware_node_id: 4, nombre: "Nodo 4", activo: 1,
+          gateway_sync_status: "CURRENT", manifest_sync_status: "OUT_OF_DATE",
+          config_sync: { resumen: "PENDIENTE_NODO", gateway: { estado: "CURRENT", pendientes: [] },
+            nodo: { estado: "OUT_OF_DATE", pendientes: [cambio] } },
+        }] });
+      }
+      if (/\/api\/gateway\/v1\/gateways\/7\/candidates$/.test(url)) return respuesta({ candidates: [] });
+      if (/\/api\/gateway\/v1\/gateways\/7\/nodes\/9\/sensors$/.test(url)) return respuesta({ sensors: [] });
+      throw new Error(`Solicitud inesperada: ${url}`);
+    });
+    fetchJson.mockResolvedValue([]);
+
+    try {
+      render(<GatewayAdmin />);
+      expect(await screen.findByText("Sensor sen0193-4: Operativo → En mantenimiento")).toBeInTheDocument();
+      expect(screen.getByText("Pendiente: falta que el nodo la aplique")).toBeInTheDocument();
+      expect(screen.queryByText("El nodo reporta revisiones anteriores")).not.toBeInTheDocument();
+      const antes = consultasNodos;
+      jest.advanceTimersByTime(15000);
+      await waitFor(() => expect(consultasNodos).toBeGreaterThan(antes));
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   test("explica la falta de conexión y permite reintentar", async () => {
     useLocation.mockReturnValue({ ubicaciones: [] });
     fetchAuth

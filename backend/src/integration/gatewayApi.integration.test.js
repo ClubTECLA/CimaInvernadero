@@ -517,6 +517,64 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(unsupportedDeviceCommand.status, 400, "the API does not queue component operations without firmware support");
   const queueAfterDisabledCommand = await request("/api/gateway/v1/commands/pending", { headers: gatewayHeaders });
   assert.equal(queueAfterDisabledCommand.body.length, 0, "disabled interval changes are never offered to the gateway");
+  // Flujo visible en la web: cambio guardado → recibido por el gateway → aplicado por el nodo.
+  const syncPath = `/api/gateway/v1/nodes/${nodeId}/config-sync`;
+  const nodeSync = async () => {
+    const response = await request(syncPath, { headers: adminHeaders });
+    assert.equal(response.status, 200);
+    return response.body.nodos.find((item) => Number(item.gateway_id) === gatewayId);
+  };
+  const unauthenticatedSync = await request(syncPath);
+  assert.equal(unauthenticatedSync.status, 401, "configuration sync status is admin-only");
+  let desired = (await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { headers: adminHeaders })).body;
+  const syncAck = await request("/api/gateway/v1/manifest/ack", { method: "POST", headers: gatewayHeaders, body: {
+    manifest_revision: desired.manifest_revision_desired, assignment_revision: desired.assignment_revision_desired,
+  } });
+  assert.equal(syncAck.status, 200);
+  const syncHeartbeat = await request("/api/gateway/v1/heartbeat", { method: "POST", headers: gatewayHeaders, body: { nodes: [{
+    ...heartbeatBase, seq: 100, manifest_revision_applied: desired.manifest_revision_desired,
+    assignment_revision_applied: desired.assignment_revision_desired,
+  }] } });
+  assert.equal(syncHeartbeat.status, 200);
+  let sync = await nodeSync();
+  assert.equal(sync.resumen, "AL_DIA");
+  assert.deepEqual(sync.nodo.pendientes, []);
+
+  await pool.query("UPDATE sensor SET estado='EN MANTENIMIENTO' WHERE id=?", [sensorId]);
+  sync = await nodeSync();
+  assert.equal(sync.resumen, "PENDIENTE_GATEWAY", "a saved sensor state waits for the gateway first");
+  assert.equal(sync.gateway.estado, "OUT_OF_DATE");
+  assert.ok(sync.gateway.pendientes.some((change) => change.campo === "estado_sensor" && Number(change.sensor_id) === sensorId &&
+    /Operativo → En mantenimiento/.test(change.texto)), "the pending list says which sensor state is waiting");
+  assert.ok(sync.nodo.pendientes.some((change) => change.campo === "estado_sensor"));
+  const sensorsSyncAssignment = (await request(`/api/gateway/v1/gateways/${gatewayId}/nodes`, { headers: adminHeaders })).body;
+  assert.equal(sensorsSyncAssignment.assignments.find((item) => Number(item.nodo_id) === nodeId && Number(item.activo)).config_sync.resumen,
+    "PENDIENTE_GATEWAY", "gateway administration exposes the same pending detail");
+
+  desired = sensorsSyncAssignment;
+  const ackAfterSensorChange = await request("/api/gateway/v1/manifest/ack", { method: "POST", headers: gatewayHeaders, body: {
+    manifest_revision: desired.manifest_revision_desired, assignment_revision: desired.assignment_revision_desired,
+  } });
+  assert.equal(ackAfterSensorChange.status, 200);
+  sync = await nodeSync();
+  assert.equal(sync.resumen, "PENDIENTE_NODO", "after the gateway receipt the node still has to apply it");
+  assert.equal(sync.gateway.estado, "CURRENT");
+  assert.ok(sync.gateway.confirmado_at);
+  assert.ok(sync.nodo.pendientes.some((change) => change.campo === "estado_sensor" && change.despues === "EN MANTENIMIENTO"));
+
+  const appliedSensorChange = await request("/api/gateway/v1/heartbeat", { method: "POST", headers: gatewayHeaders, body: { nodes: [{
+    ...heartbeatBase, seq: 101, manifest_revision_applied: desired.manifest_revision_desired,
+    assignment_revision_applied: desired.assignment_revision_desired,
+  }] } });
+  assert.equal(appliedSensorChange.status, 200);
+  sync = await nodeSync();
+  assert.equal(sync.resumen, "AL_DIA", "node confirmation clears the pending list");
+  assert.deepEqual(sync.nodo.pendientes, []);
+  const allSync = await request("/api/gateway/v1/config-sync", { headers: adminHeaders });
+  assert.equal(allSync.status, 200);
+  assert.ok(allSync.body.nodos.some((item) => Number(item.nodo_id) === nodeId && item.resumen === "AL_DIA"));
+  await pool.query("UPDATE sensor SET estado='OPERATIVO' WHERE id=?", [sensorId]);
+
   const revoked = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes/${nodeId}`, { method: "DELETE", headers: adminHeaders });
   assert.equal(revoked.status, 200);
   assert.equal(revoked.body.historical_assignment_preserved, true);  const [[assignmentHistory]] = await pool.query("SELECT activo,vigente_hasta FROM gateway_node_assignment WHERE id=?", [assign.body.asignacion_id]);
