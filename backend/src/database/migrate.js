@@ -443,6 +443,9 @@ export async function migrate() {
       CONSTRAINT fk_gateway_candidate_gateway FOREIGN KEY (gateway_id) REFERENCES gateway(id) ON DELETE RESTRICT,
       INDEX idx_gateway_candidate_seen (gateway_id, last_seen_at)
     )`);
+    // Una placa detectada que el administrador rechaza deja de mostrarse aunque el gateway la siga escuchando.
+    const [candidateRejectedCol] = await connection.query(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='gateway_discovery_candidate' AND COLUMN_NAME='rechazado_en'`);
+    if (!candidateRejectedCol.length) await connection.query(`ALTER TABLE gateway_discovery_candidate ADD COLUMN rechazado_en DATETIME NULL DEFAULT NULL`);
     const [activeFirmwareDuplicates] = await connection.query(`SELECT firmware_node_id,COUNT(*) AS total
       FROM gateway_node_assignment WHERE activo=1 GROUP BY firmware_node_id HAVING COUNT(*)>1 LIMIT 1`);
     if (activeFirmwareDuplicates.length) throw new Error(`Conflicto de inventario: firmware_node_id ${activeFirmwareDuplicates[0].firmware_node_id} tiene más de una asignación activa; resuélvelo explícitamente antes de imponer unicidad global`);

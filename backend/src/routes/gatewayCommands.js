@@ -354,21 +354,46 @@ router.get("/v1/gateways/:gateway_id/candidates", verificarToken, async (req, re
       WHERE d.mac_address IS NOT NULL`);
     const vistas = new Set();
     const candidates = [];
+    const rejected = [];
     for (const row of rows) {
       if (vistas.has(row.mac_address)) continue; // una placa por MAC, la más reciente
       vistas.add(row.mac_address);
       const ficha = fichas.find((f) => f.mac_address === row.mac_address) || null;
-      candidates.push({ ...row, estado_identidad: ficha ? "COINCIDE_CON_FICHA" : "NUEVA",
+      const item = { ...row, estado_identidad: ficha ? "COINCIDE_CON_FICHA" : "NUEVA",
         nodo_misma_mac: ficha && { nodo_id: Number(ficha.id), nombre: ficha.nombre, mac_address: ficha.mac_address,
           vinculo_gateway_id: ficha.vinculo_gateway_id == null ? null : Number(ficha.vinculo_gateway_id),
-          vinculo_gateway_nombre: ficha.vinculo_gateway_nombre || null } });
+          vinculo_gateway_nombre: ficha.vinculo_gateway_nombre || null } };
+      // Una MAC rechazada se queda rechazada mientras alguna de sus filas lo esté.
+      if (rows.some((other) => other.mac_address === row.mac_address && other.rechazado_en)) rejected.push(item);
+      else candidates.push(item);
     }
-    return res.json({ schema_version: 1, candidates });
+    return res.json({ schema_version: 1, candidates, rejected });
   } catch (error) {
     console.error("No fue posible consultar candidatos:", error.message);
     return res.status(500).json({ error: "No fue posible consultar candidatos" });
   }
 });
+
+// Rechazar una placa detectada solo la oculta de la lista: no toca vínculos, nodos ni lecturas.
+// "Volver a mostrar" deshace el rechazo.
+async function marcarCandidato(req, res, rechazar) {
+  const gatewayId = Number(req.params.gateway_id);
+  if (!Number.isInteger(gatewayId) || gatewayId < 1) return res.status(400).json({ error: "gateway_id inválido" });
+  const mac = leerMac(req.body?.mac_address);
+  if (!mac) return res.status(400).json({ error: "mac_address inválida" });
+  try {
+    const [result] = await pool.query(`UPDATE gateway_discovery_candidate SET rechazado_en=${rechazar ? "NOW()" : "NULL"}
+      WHERE gateway_id=? AND mac_address=?`, [gatewayId, mac]);
+    if (!result.affectedRows) return res.status(404).json({ error: "El gateway no ha detectado esa placa" });
+    return res.json({ schema_version: 1, mac_address: mac, rechazado: rechazar });
+  } catch (error) {
+    console.error("No fue posible actualizar la placa detectada:", error.message);
+    return res.status(500).json({ error: "No fue posible actualizar la placa detectada" });
+  }
+}
+
+router.post("/v1/gateways/:gateway_id/candidates/reject", verificarToken, (req, res) => marcarCandidato(req, res, true));
+router.post("/v1/gateways/:gateway_id/candidates/restore", verificarToken, (req, res) => marcarCandidato(req, res, false));
 
 function conflictoVinculo(res, codigo, error, extra = {}) {
   return res.status(409).json({ codigo, error, ...extra });
