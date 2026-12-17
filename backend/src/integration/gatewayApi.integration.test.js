@@ -649,9 +649,8 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   ] } });
   const conflictCandidates = await request(`/api/gateway/v1/gateways/${gatewayId}/candidates`, { headers: adminHeaders });
   const replacementCandidate = conflictCandidates.body.candidates.find((item) => item.mac_address === "02:00:00:00:02:99");
-  assert.ok(replacementCandidate, "a board whose ID is already linked with another MAC is listed instead of hidden");
-  assert.equal(replacementCandidate.estado_identidad, "CONFLICTO");
-  assert.equal(replacementCandidate.nodo_mismo_id.nodo_id, replaceNodeId);
+  assert.ok(replacementCandidate, "a board is identified by MAC: a reused board ID with a new MAC is still listed");
+  assert.equal(replacementCandidate.estado_identidad, "NUEVA");
   const replaceWithoutFlag = await request(`/api/gateway/v1/gateways/${otherGatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
     nodo_id: replaceNodeId, firmware_node_id: 74001, mac_address: "02:00:00:00:02:99", management_poll_interval_seconds: 600,
   } });
@@ -663,8 +662,9 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.equal(replaceTakenId.status, 409, "a replacement cannot take a board ID stored in another node profile");
   assert.equal(replaceTakenId.body.codigo, "ID_PLACA_EN_USO");
   const replaced = await request(`/api/gateway/v1/gateways/${otherGatewayId}/nodes`, { method: "PUT", headers: adminHeaders, body: {
-    nodo_id: replaceNodeId, firmware_node_id: 74001, mac_address: "02:00:00:00:02:99", management_poll_interval_seconds: 600, reemplazar_placa: true,
+    nodo_id: replaceNodeId, mac_address: "02:00:00:00:02:99", management_poll_interval_seconds: 600, reemplazar_placa: true,
   } });
+  assert.equal(replaced.body.firmware_node_id, 74001, "without a board ID the node keeps the ID from its profile");
   assert.equal(replaced.status, 201, "replacing a board updates profile and link in one step");
   assert.equal(replaced.body.placa_reemplazada, true);
   assert.equal(replaced.body.ficha_anterior.mac_address, "02:00:00:00:02:01");
@@ -674,6 +674,13 @@ test("gateway assignment, telemetry validation/statistics and command lifecycle 
   assert.deepEqual(replaceHistory.map((row) => [row.mac_address, Number(row.activo)]), [["02:00:00:00:02:01", 0], ["02:00:00:00:02:99", 1]], "old board stays in history");
   const candidatesAfterReplace = await request(`/api/gateway/v1/gateways/${gatewayId}/candidates`, { headers: adminHeaders });
   assert.ok(!candidatesAfterReplace.body.candidates.some((item) => item.mac_address === "02:00:00:00:02:99"), "a linked board is no longer listed as detected");
+
+  await request("/api/gateway/v1/discovery/candidates", { method: "POST", headers: gatewayHeaders, body: { nodes: [
+    { firmware_node_id: 2779412524, mac_address: "02:00:00:00:02:01", boot_id: randomUUID(), wire_version: "v3", firmware_version: "integration-test", capabilities: [] },
+  ] } });
+  const profileCandidates = await request(`/api/gateway/v1/gateways/${gatewayId}/candidates`, { headers: adminHeaders });
+  const oldBoard = profileCandidates.body.candidates.find((item) => item.mac_address === "02:00:00:00:02:01");
+  assert.equal(oldBoard.estado_identidad, "NUEVA", "the replaced board MAC no longer belongs to any profile");
 
   for (const capacityNodeId of capacityNodeIds.slice(0, 2)) {
     const freed = await request(`/api/gateway/v1/gateways/${gatewayId}/nodes/${capacityNodeId}`, { method: "DELETE", headers: adminHeaders });

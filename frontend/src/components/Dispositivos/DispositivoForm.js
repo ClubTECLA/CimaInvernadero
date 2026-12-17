@@ -519,7 +519,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
 
         <section className="node-hardware-identity mb-3" aria-labelledby="node-hardware-identity-title">
           <h3 id="node-hardware-identity-title" className="h6 fw-bold">Identificación de la placa</h3>
-          <p className="form-text">El ID se asigna automáticamente en orden y sin duplicados. Para comunicarse con el gateway, la placa debe usar este mismo ID en su firmware.</p>
+          <p className="form-text">La placa se identifica por su MAC de radio. El ID lo asigna Monitorin y el gateway se lo entrega a la placa; no hace falta grabarlo a mano.</p>
           {identityLoading && <p role="status" className="form-text">Cargando identificación guardada…</p>}
           <div className="form-group mb-3">
             <label className="form-label" htmlFor="node-firmware-id">ID automático</label>

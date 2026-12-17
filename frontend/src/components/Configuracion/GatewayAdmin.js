@@ -86,12 +86,8 @@ function gatewayManifestStatusText(value) {
 }
 
 function candidateTag(candidate) {
-  const porId = candidate.nodo_mismo_id;
-  const porMac = candidate.nodo_misma_mac;
-  if (candidate.estado_identidad === "COINCIDE_CON_FICHA" && porId) return { tone: "match", text: `Coincide con la ficha de ${porId.nombre}` };
-  if (porMac && candidate.estado_identidad === "CONFLICTO") return { tone: "conflict", text: `Esta MAC está registrada en ${porMac.nombre}` };
-  if (porId && candidate.estado_identidad === "CONFLICTO") return { tone: "conflict", text: `El ID de placa ${candidate.firmware_node_id} ya es de ${porId.nombre}: ¿placa de reemplazo?` };
-  if (candidate.estado_identidad === "CONFLICTO") return { tone: "conflict", text: "Coincide en parte con otro nodo" };
+  const ficha = candidate.nodo_misma_mac;
+  if (candidate.estado_identidad === "COINCIDE_CON_FICHA" && ficha) return { tone: "match", text: `MAC registrada en la ficha de ${ficha.nombre}` };
   return { tone: "new", text: "Placa nueva" };
 }
 
@@ -130,7 +126,6 @@ export default function GatewayAdmin() {
   const [notice, setNotice] = useState("");
   const [pendingConfirmation, setPendingConfirmation] = useState(null);
   const [replaceBoard, setReplaceBoard] = useState(false);
-  const [manualFirmwareId, setManualFirmwareId] = useState("");
   const [manualMac, setManualMac] = useState("");
   const [moveOffer, setMoveOffer] = useState(null);
   const [replacingAssignment, setReplacingAssignment] = useState(null);
@@ -150,11 +145,10 @@ export default function GatewayAdmin() {
   const selectedCandidate = candidates.find((item) => `${item.firmware_node_id}:${item.mac_address}` === selectedCandidateKey);
   const selectedGateway = activeGateways.find((item) => String(item.gateway_id) === String(gatewayId));
   const identityNodeId = selectedCandidate ? sqlNodeId : manualSqlNodeId;
-  const manualIdentityDiffers = Boolean(registeredIdentity && manualSqlNodeId && (
-    String(manualFirmwareId).trim() !== String(registeredIdentity.firmware_node_id ?? "") ||
-    normalizeMac(manualMac) !== normalizeMac(registeredIdentity.mac_address)));
+  const manualIdentityDiffers = Boolean(registeredIdentity && manualSqlNodeId &&
+    normalizeMac(manualMac) !== normalizeMac(registeredIdentity.mac_address));
+  // La placa se identifica por su MAC; el ID lo asigna la plataforma.
   const candidateIdentityMatches = Boolean(selectedCandidate && registeredIdentity &&
-    Number(registeredIdentity.firmware_node_id) === Number(selectedCandidate.firmware_node_id) &&
     normalizeMac(registeredIdentity.mac_address) === normalizeMac(selectedCandidate.mac_address));
 
   useEffect(() => {
@@ -197,7 +191,6 @@ export default function GatewayAdmin() {
       .then((body) => {
         if (!active) return;
         setRegisteredIdentity(body);
-        setManualFirmwareId(body?.firmware_node_id == null ? "" : String(body.firmware_node_id));
         setManualMac(body?.mac_address || "");
       })
       .catch((error) => { if (active) setIdentityError(error.message || "No fue posible consultar los datos registrados del nodo."); })
@@ -388,7 +381,7 @@ export default function GatewayAdmin() {
 
   // Un solo camino para vincular: con la ficha tal cual, reemplazando la placa (ID y MAC) o
   // trasladando el nodo desde otro gateway. La API hace cada caso en una transacción.
-  async function linkNode({ nodoId, firmwareNodeId, macAddress, reemplazar = false, mover = false, nombre = "" }) {
+  async function linkNode({ nodoId, macAddress, reemplazar = false, mover = false, nombre = "" }) {
     setBusy(true);
     setError("");
     setNotice("");
@@ -399,14 +392,13 @@ export default function GatewayAdmin() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nodo_id: Number(nodoId),
-          firmware_node_id: Number(firmwareNodeId),
           mac_address: macAddress,
           ...(reemplazar ? { reemplazar_placa: true } : {}),
           ...(mover ? { mover_gateway: true } : {}),
         }),
       });
       const partes = [];
-      if (result.placa_reemplazada) partes.push(`la ficha ahora usa el ID de placa ${result.firmware_node_id} y la MAC ${result.mac_address}`);
+      if (result.placa_reemplazada) partes.push(`la ficha ahora usa la MAC ${result.mac_address}`);
       if (result.movido_desde_gateway_id) partes.push("se cerró el vínculo en el gateway anterior");
       setNotice(`${nombre || "Nodo"} vinculado${partes.length ? `: ${partes.join("; ")}` : ""}. El historial se conserva. El gateway lo aplicará en su siguiente consulta.`);
       setSelectedCandidateKey("");
@@ -419,7 +411,7 @@ export default function GatewayAdmin() {
       setGatewayView("nodes");
     } catch (err) {
       if (err.codigo === "VINCULADO_A_OTRO_GATEWAY") {
-        setMoveOffer({ nodoId, firmwareNodeId, macAddress, reemplazar, nombre, gatewayNombre: err.detalle?.gateway_nombre || "otro gateway" });
+        setMoveOffer({ nodoId, macAddress, reemplazar, nombre, gatewayNombre: err.detalle?.gateway_nombre || "otro gateway" });
       }
       setError(err.message || "No fue posible vincular el nodo.");
     } finally {
@@ -434,22 +426,22 @@ export default function GatewayAdmin() {
   async function assignCandidate(event) {
     event.preventDefault();
     if (!selectedCandidate || !sqlNodeId || (!candidateIdentityMatches && !replaceBoard)) return;
-    await linkNode({ nodoId: sqlNodeId, firmwareNodeId: selectedCandidate.firmware_node_id, macAddress: selectedCandidate.mac_address,
+    await linkNode({ nodoId: sqlNodeId, macAddress: selectedCandidate.mac_address,
       reemplazar: !candidateIdentityMatches, nombre: nodeName(sqlNodeId) });
   }
 
   async function assignKnownNode(event) {
     event.preventDefault();
-    if (!gatewayId || !manualSqlNodeId || !String(manualFirmwareId).trim() || !manualMac.trim() || (manualIdentityDiffers && !replaceBoard)) return;
-    await linkNode({ nodoId: manualSqlNodeId, firmwareNodeId: manualFirmwareId, macAddress: manualMac.trim(),
+    if (!gatewayId || !manualSqlNodeId || !manualMac.trim() || (manualIdentityDiffers && !replaceBoard)) return;
+    await linkNode({ nodoId: manualSqlNodeId, macAddress: manualMac.trim(),
       reemplazar: manualIdentityDiffers, nombre: nodeName(manualSqlNodeId) });
   }
 
   async function replaceAssignedBoard(event) {
     event.preventDefault();
     if (!replacingAssignment) return;
-    await linkNode({ nodoId: replacingAssignment.nodo_id, firmwareNodeId: replacingAssignment.firmware_node_id,
-      macAddress: replacingAssignment.mac_address.trim(), reemplazar: true, nombre: replacingAssignment.nombre });
+    await linkNode({ nodoId: replacingAssignment.nodo_id, macAddress: replacingAssignment.mac_address.trim(),
+      reemplazar: true, nombre: replacingAssignment.nombre });
   }
 
   async function revokeAssignment(assignment) {
@@ -642,7 +634,7 @@ export default function GatewayAdmin() {
                       <div className="gateway-assignment-main">
                         <strong>{item.nombre || `Nodo ${item.nodo_id}`}</strong>
                         <span>{ubicaciones.find((location) => Number(location.id) === Number(node?.ubicacion_id))?.nombre || "Ubicación pendiente"} · {node?.zona || "Sin zona"}</span>
-                        <span className="gateway-assignment-identity">ID de placa {item.firmware_node_id} · <code>{item.mac_address}</code></span>
+                        <span className="gateway-assignment-identity">MAC <code>{item.mac_address}</code> · ID {item.firmware_node_id}</span>
                         <details className="gateway-technical-details"><summary>Datos de identificación</summary>
                           <dl className="gateway-technical-grid">
                             <div><dt>Registro web</dt><dd>#{item.nodo_id}</dd></div>
@@ -658,7 +650,7 @@ export default function GatewayAdmin() {
                         <small>Vinculado desde {formatDate(item.vigente_desde)}</small>
                       </div>
                       <div className="gateway-assignment-actions">
-                        <button type="button" className="gateway-secondary-action" disabled={busy} onClick={() => setReplacingAssignment(replacing ? null : { nodo_id: item.nodo_id, nombre: item.nombre, firmware_node_id: String(item.firmware_node_id), mac_address: item.mac_address, antes: item })}>{replacing ? "Cancelar" : "Reemplazar placa"}</button>
+                        <button type="button" className="gateway-secondary-action" disabled={busy} onClick={() => setReplacingAssignment(replacing ? null : { nodo_id: item.nodo_id, nombre: item.nombre, mac_address: "" })}>{replacing ? "Cancelar" : "Reemplazar placa"}</button>
                         <button type="button" className="gateway-revoke" disabled={busy} onClick={() => setPendingConfirmation({
                           title: "Desvincular nodo",
                           message: `“${item.nombre || `Nodo ${item.nodo_id}`}” dejará de estar vinculado a este gateway.`,
@@ -669,12 +661,10 @@ export default function GatewayAdmin() {
                       </div>
                       {item.config_sync && <div className="gateway-assignment-sync"><ConfigSyncStatus sync={item.config_sync} titulo={`Configuración de ${item.nombre || "este nodo"}`} /></div>}
                       {replacing && <form className="gateway-replace-form" onSubmit={replaceAssignedBoard}>
-                        <p>Escriba los datos de la placa nueva. Se cierra el vínculo con la placa {item.firmware_node_id} · {item.mac_address}, se actualiza la ficha del nodo y se vincula la nueva. Sensores e historial se conservan.</p>
-                        <label htmlFor={`replace-id-${item.nodo_id}`}>ID de placa nueva</label>
-                        <input id={`replace-id-${item.nodo_id}`} inputMode="numeric" pattern="[0-9]+" value={replacingAssignment.firmware_node_id} onChange={(event) => setReplacingAssignment((current) => ({ ...current, firmware_node_id: event.target.value }))} required />
+                        <p>Escriba la MAC de radio de la placa nueva. Se cierra el vínculo con la placa {item.mac_address}, se actualiza la ficha y el gateway le entrega a la nueva el ID {item.firmware_node_id}. Sensores e historial se conservan.</p>
                         <label htmlFor={`replace-mac-${item.nodo_id}`}>MAC de radio nueva</label>
                         <input id={`replace-mac-${item.nodo_id}`} maxLength={17} value={replacingAssignment.mac_address} onChange={(event) => setReplacingAssignment((current) => ({ ...current, mac_address: event.target.value.toUpperCase() }))} placeholder="38:3E:51:70:78:2C" autoComplete="off" spellCheck="false" required />
-                        <button type="submit" disabled={busy || (String(replacingAssignment.firmware_node_id) === String(item.firmware_node_id) && normalizeMac(replacingAssignment.mac_address) === normalizeMac(item.mac_address))}>Reemplazar placa</button>
+                        <button type="submit" disabled={busy || !replacingAssignment.mac_address.trim() || normalizeMac(replacingAssignment.mac_address) === normalizeMac(item.mac_address)}>Reemplazar placa</button>
                       </form>}
                     </article>;
                   })}
@@ -687,7 +677,7 @@ export default function GatewayAdmin() {
                 <ul>
                   {assignmentHistory.map((item) => <li key={item.asignacion_id}>
                     <strong>{item.nombre || `Nodo ${item.nodo_id}`}</strong>
-                    <span>ID de placa {item.firmware_node_id} · <code>{item.mac_address}</code></span>
+                    <span>MAC <code>{item.mac_address}</code> · ID {item.firmware_node_id}</span>
                     <small>{formatDate(item.vigente_desde)} – {formatDate(item.vigente_hasta)}</small>
                   </li>)}
                 </ul>
@@ -695,20 +685,20 @@ export default function GatewayAdmin() {
             </section>}
 
             {gatewayView === "detected" && <section className="gateway-workspace-panel" aria-label="Nodos detectados">
-              <p className="gateway-panel-help">Placas que el gateway escucha y que aún no están vinculadas tal cual. Revise su identidad antes de vincular.</p>
+              <p className="gateway-panel-help">Placas que el gateway escucha y cuya MAC aún no está vinculada.</p>
               {moveOffer && <div className="gateway-move-offer" role="status">
                 <span>{moveOffer.nombre || "El nodo"} está vinculado a “{moveOffer.gatewayNombre}”.</span>
                 <button type="button" disabled={busy} onClick={() => linkNode({ ...moveOffer, mover: true })}>Mover a este gateway</button>
               </div>}
-              {!candidates.length ? <p className="gateway-empty">Aún no se detectan placas. Compruebe que el gateway y el nodo estén encendidos. Si la placa usa un ID de placa ya vinculado, el gateway no la anuncia: use “Reemplazar placa” en Nodos vinculados o “Vincular con los datos de la placa”.</p> : <>
+              {!candidates.length ? <p className="gateway-empty">Aún no se detectan placas. Compruebe que el gateway y el nodo estén encendidos, o vincule la placa con su MAC abajo.</p> : <>
                 <div className="gateway-candidate-list">
                   {candidatesOnPage.map((candidate) => {
                     const key = `${candidate.firmware_node_id}:${candidate.mac_address}`;
                     const selected = key === selectedCandidateKey;
                     const tag = candidateTag(candidate);
-                    const suggested = candidate.nodo_misma_mac?.nodo_id || candidate.nodo_mismo_id?.nodo_id || "";
+                    const suggested = candidate.nodo_misma_mac?.nodo_id || "";
                     return <article className={`gateway-candidate${selected ? " selected" : ""}`} key={key}>
-                      <div className="gateway-candidate-details"><span className={`gateway-identity-tag is-${tag.tone}`}>{tag.text}</span><strong>ID de placa {candidate.firmware_node_id}</strong><code>{candidate.mac_address}</code><details className="gateway-technical-details"><summary>Más datos del equipo</summary><span>Firmware: {candidate.firmware_version || "No reportado"} · Protocolo: {candidate.wire_version || "No reportado"}</span><span>Componentes reportados: {capabilitiesText(candidate.capabilities)}</span><span>Última detección: {formatDate(candidate.last_seen_at)}</span></details></div>
+                      <div className="gateway-candidate-details"><span className={`gateway-identity-tag is-${tag.tone}`}>{tag.text}</span><strong>MAC {candidate.mac_address}</strong><details className="gateway-technical-details"><summary>Más datos del equipo</summary><span>ID que reporta la placa: {candidate.firmware_node_id}</span><span>Firmware: {candidate.firmware_version || "No reportado"} · Protocolo: {candidate.wire_version || "No reportado"}</span><span>Componentes reportados: {capabilitiesText(candidate.capabilities)}</span><span>Última detección: {formatDate(candidate.last_seen_at)}</span></details></div>
                       <button type="button" className="gateway-select-candidate" onClick={() => { setSelectedCandidateKey(selected ? "" : key); setSqlNodeId(selected ? "" : String(suggested)); setReplaceBoard(false); setMoveOffer(null); }}>{selected ? "Cancelar selección" : "Seleccionar para vincular"}</button>
                     </article>;
                   })}
@@ -718,7 +708,7 @@ export default function GatewayAdmin() {
 
               {selectedCandidate && <form className="gateway-assignment-form" onSubmit={assignCandidate}>
                 <h4>Vincular placa detectada</h4>
-                <p>Placa detectada: ID {selectedCandidate.firmware_node_id} · {selectedCandidate.mac_address}</p>
+                <p>Placa detectada: MAC {selectedCandidate.mac_address}</p>
                 <label htmlFor="gateway-sql-node">Nodo al que pertenece</label>
                 <select id="gateway-sql-node" value={sqlNodeId} onChange={(event) => { setSqlNodeId(event.target.value); setReplaceBoard(false); }} required disabled={!nodesWithLocation.length}>
                   <option value="">{nodesWithLocation.length ? "Seleccione un nodo" : "No hay nodos con ubicación asignada"}</option>
@@ -730,12 +720,12 @@ export default function GatewayAdmin() {
                 <p className="gateway-assignment-location-help">Solo aparecen nodos con ubicación asignada. Para crear uno nuevo, regístrelo en Nodos y vuelva aquí.</p>
                 {sqlNodeId && <div className="gateway-registered-identity" aria-live="polite">
                   {identityLoading ? <span>Consultando la ficha…</span> : identityError ? <span role="alert">{identityError}</span> : registeredIdentity ? (candidateIdentityMatches
-                    ? <span>La ficha ya tiene este ID de placa y esta MAC.</span>
+                    ? <span>La ficha ya tiene esta MAC.</span>
                     : <>
-                      <strong>La ficha tiene otra placa</strong>
-                      <span>Ficha: ID {registeredIdentity.firmware_node_id || "sin registrar"} · {registeredIdentity.mac_address || "MAC sin registrar"}</span>
-                      <span>Detectada: ID {selectedCandidate.firmware_node_id} · {selectedCandidate.mac_address}</span>
-                      <label className="gateway-confirm-check"><input type="checkbox" checked={replaceBoard} onChange={(event) => setReplaceBoard(event.target.checked)} /> Reemplazar la placa de este nodo por la detectada. Se cierra el vínculo anterior y se conservan sensores e historial.</label>
+                      <strong>{registeredIdentity.mac_address ? "La ficha tiene otra placa" : "La ficha aún no tiene placa"}</strong>
+                      <span>Ficha: {registeredIdentity.mac_address || "sin MAC registrada"}</span>
+                      <span>Detectada: {selectedCandidate.mac_address}</span>
+                      <label className="gateway-confirm-check"><input type="checkbox" checked={replaceBoard} onChange={(event) => setReplaceBoard(event.target.checked)} /> Usar la placa detectada para este nodo. Si tenía otra, se cierra su vínculo y se conservan sensores e historial.</label>
                     </>) : null}
                 </div>}
                 <button type="submit" disabled={busy || !sqlNodeId || identityLoading || Boolean(identityError) || (!candidateIdentityMatches && !replaceBoard)}>{candidateIdentityMatches || !registeredIdentity ? "Vincular" : "Reemplazar placa y vincular"}</button>
@@ -743,7 +733,7 @@ export default function GatewayAdmin() {
 
               <details className="gateway-manual-assignment-card">
                 <summary>Vincular con los datos de la placa</summary>
-                <p className="gateway-panel-help">Use esta opción si la placa no aparece entre las detectadas, por ejemplo una placa de reemplazo con un ID ya usado.</p>
+                <p className="gateway-panel-help">Use esta opción si la placa no aparece entre las detectadas. Solo necesita su MAC de radio; el gateway le entrega el ID.</p>
                 <form className="gateway-assignment-form" onSubmit={assignKnownNode}>
                   <label htmlFor="gateway-manual-node">Nodo</label>
                   <select id="gateway-manual-node" value={manualSqlNodeId} onChange={(event) => { setManualSqlNodeId(event.target.value); setReplaceBoard(false); }} required disabled={!nodesWithLocation.length}>
@@ -754,13 +744,11 @@ export default function GatewayAdmin() {
                     })}
                   </select>
                   {manualSqlNodeId && (identityLoading ? <span className="gateway-help">Consultando la ficha…</span> : identityError ? <span role="alert">{identityError}</span> : <>
-                    <label htmlFor="gateway-manual-firmware-id">ID de placa</label>
-                    <input id="gateway-manual-firmware-id" inputMode="numeric" pattern="[0-9]+" value={manualFirmwareId} onChange={(event) => setManualFirmwareId(event.target.value)} required />
                     <label htmlFor="gateway-manual-mac">MAC de radio</label>
                     <input id="gateway-manual-mac" maxLength={17} value={manualMac} onChange={(event) => setManualMac(event.target.value.toUpperCase())} placeholder="24:6F:28:AB:CD:EF" autoComplete="off" spellCheck="false" required />
-                    {manualIdentityDiffers && <label className="gateway-confirm-check"><input type="checkbox" checked={replaceBoard} onChange={(event) => setReplaceBoard(event.target.checked)} /> Estos datos son distintos a la ficha (ID {registeredIdentity?.firmware_node_id || "sin registrar"} · {registeredIdentity?.mac_address || "sin MAC"}). Reemplazar la placa del nodo.</label>}
+                    {manualIdentityDiffers && <label className="gateway-confirm-check"><input type="checkbox" checked={replaceBoard} onChange={(event) => setReplaceBoard(event.target.checked)} /> Esta MAC es distinta a la de la ficha ({registeredIdentity?.mac_address || "sin MAC"}). Usarla como la placa de este nodo.</label>}
                   </>)}
-                  <button type="submit" disabled={busy || !manualSqlNodeId || identityLoading || Boolean(identityError) || !String(manualFirmwareId).trim() || !manualMac.trim() || (manualIdentityDiffers && !replaceBoard)}>{manualIdentityDiffers ? "Reemplazar placa y vincular" : "Vincular nodo"}</button>
+                  <button type="submit" disabled={busy || !manualSqlNodeId || identityLoading || Boolean(identityError) || !manualMac.trim() || (manualIdentityDiffers && !replaceBoard)}>{manualIdentityDiffers ? "Reemplazar placa y vincular" : "Vincular nodo"}</button>
                 </form>
               </details>
             </section>}

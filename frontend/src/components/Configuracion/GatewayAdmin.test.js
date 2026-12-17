@@ -397,14 +397,14 @@ describe("GatewayAdmin: identidad registrada en el nodo", () => {
     fireEvent.click(screen.getByText("Vincular con los datos de la placa").closest("summary"));
     fireEvent.change(screen.getByLabelText("Nodo"), { target: { value: "12" } });
 
-    expect(await screen.findByLabelText("ID de placa")).toHaveValue("70012");
-    expect(screen.getByLabelText("MAC de radio")).toHaveValue("24:6F:28:AA:BB:CC");
+    expect(await screen.findByLabelText("MAC de radio")).toHaveValue("24:6F:28:AA:BB:CC");
+    expect(screen.queryByLabelText("ID de placa")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Vincular nodo" }));
     await waitFor(() => expect(fetchAuth).toHaveBeenCalledWith(
       "/api/gateway/v1/gateways/4/nodes",
       expect.objectContaining({
         method: "PUT",
-        body: JSON.stringify({ nodo_id: 12, firmware_node_id: 70012, mac_address: "24:6F:28:AA:BB:CC" }),
+        body: JSON.stringify({ nodo_id: 12, mac_address: "24:6F:28:AA:BB:CC" }),
       }),
     ));
   });
@@ -416,8 +416,8 @@ describe("GatewayAdmin: identidad registrada en el nodo", () => {
       if (url.endsWith("/api/gateway/v1/gateways")) return respuesta({ gateways: [{ gateway_id: 4, nombre: "Gateway principal", activo: 1 }] });
       if (url.endsWith("/api/gateway/v1/gateways/4/nodes") && options.method === "PUT") return respuesta({ asignacion_id: 9, placa_reemplazada: true, firmware_node_id: 70099, mac_address: "24:6F:28:AA:BB:99" }, 201);
       if (url.endsWith("/api/gateway/v1/gateways/4/nodes")) return respuesta({ assignments: [] });
-      if (url.endsWith("/api/gateway/v1/gateways/4/candidates")) return respuesta({ candidates: [{ firmware_node_id: 70099, mac_address: "24:6F:28:AA:BB:99", estado_identidad: "CONFLICTO",
-        nodo_mismo_id: null, nodo_misma_mac: null }] });
+      if (url.endsWith("/api/gateway/v1/gateways/4/candidates")) return respuesta({ candidates: [{ firmware_node_id: 70099, mac_address: "24:6F:28:AA:BB:99", estado_identidad: "NUEVA",
+        nodo_misma_mac: null }] });
       if (url.endsWith("/api/dispositivos/nodos/12/configuracion")) return respuesta({ id: 12, firmware_node_id: 70012, mac_address: "24:6F:28:AA:BB:CC" });
       throw new Error(`Solicitud inesperada: ${url}`);
     });
@@ -431,13 +431,13 @@ describe("GatewayAdmin: identidad registrada en el nodo", () => {
     expect(await screen.findByText("La ficha tiene otra placa")).toBeInTheDocument();
     const submit = screen.getByRole("button", { name: "Reemplazar placa y vincular" });
     expect(submit).toBeDisabled();
-    fireEvent.click(screen.getByRole("checkbox", { name: /Reemplazar la placa de este nodo/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Usar la placa detectada para este nodo/ }));
     expect(submit).toBeEnabled();
     fireEvent.click(submit);
     await waitFor(() => expect(fetchAuth).toHaveBeenCalledWith(
       "/api/gateway/v1/gateways/4/nodes",
       expect.objectContaining({ method: "PUT",
-        body: JSON.stringify({ nodo_id: 12, firmware_node_id: 70099, mac_address: "24:6F:28:AA:BB:99", reemplazar_placa: true }) }),
+        body: JSON.stringify({ nodo_id: 12, mac_address: "24:6F:28:AA:BB:99", reemplazar_placa: true }) }),
     ));
   });
 
@@ -464,9 +464,10 @@ describe("GatewayAdmin: identidad registrada en el nodo", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Reemplazar placa" }));
     fireEvent.change(screen.getByLabelText("MAC de radio nueva"), { target: { value: "38:3e:51:70:78:2c" } });
     fireEvent.click(screen.getAllByRole("button", { name: "Reemplazar placa" }).at(-1));
-    await waitFor(() => expect(enviados[0]).toEqual({ nodo_id: 6, firmware_node_id: 4, mac_address: "38:3E:51:70:78:2C", reemplazar_placa: true }));
+    expect(screen.queryByLabelText("ID de placa nueva")).not.toBeInTheDocument();
+    await waitFor(() => expect(enviados[0]).toEqual({ nodo_id: 6, mac_address: "38:3E:51:70:78:2C", reemplazar_placa: true }));
 
     fireEvent.click(await screen.findByRole("button", { name: "Mover a este gateway" }));
-    await waitFor(() => expect(enviados[1]).toEqual({ nodo_id: 6, firmware_node_id: 4, mac_address: "38:3E:51:70:78:2C", reemplazar_placa: true, mover_gateway: true }));
+    await waitFor(() => expect(enviados[1]).toEqual({ nodo_id: 6, mac_address: "38:3E:51:70:78:2C", reemplazar_placa: true, mover_gateway: true }));
   });
 });

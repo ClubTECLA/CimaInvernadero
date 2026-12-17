@@ -10,6 +10,7 @@ import { calculateGatewayAssignmentRevision, calculateGatewayManifestRevision } 
 import { computeGatewayConfigSync, rememberManifestSnapshot } from "../utils/gatewayConfigSync.js";
 import { describeSampleIntervalRange, isAllowedSampleInterval } from "../utils/sampleInterval.js";
 import { normalizarMacGateway } from "../utils/gatewayIdentity.js";
+import { siguienteFirmwareNodeId } from "../utils/firmwareNodeId.js";
 
 const router = Router();
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -336,33 +337,32 @@ router.post("/v1/discovery/candidates", verificarGateway, async (req, res) => {
   } finally { connection.release(); }
 });
 
-// Placas detectadas por el gateway que no están vinculadas tal cual. Una placa cuyo ID o MAC ya
-// pertenece a otro nodo se muestra marcada como conflicto (por ejemplo, una placa de reemplazo),
-// en vez de ocultarse.
+// Placas detectadas por el gateway cuya MAC no está vinculada. La placa se identifica
+// por su MAC; el ID que reporta es solo el que tiene guardado (o uno provisional) y
+// no se usa para decidir. Si la MAC ya está en la ficha de un nodo, se indica cuál.
 router.get("/v1/gateways/:gateway_id/candidates", verificarToken, async (req, res) => {
   const gatewayId = Number(req.params.gateway_id);
   if (!Number.isInteger(gatewayId) || gatewayId < 1) return res.status(400).json({ error: "gateway_id inválido" });
   try {
     const [rows] = await pool.query(`SELECT c.* FROM gateway_discovery_candidate c
-      LEFT JOIN gateway_node_assignment a ON a.firmware_node_id=c.firmware_node_id AND a.mac_address=c.mac_address AND a.activo=1
+      LEFT JOIN gateway_node_assignment a ON a.mac_address=c.mac_address AND a.activo=1
       WHERE c.gateway_id=? AND a.id IS NULL ORDER BY c.last_seen_at DESC`, [gatewayId]);
-    const [fichas] = await pool.query(`SELECT d.id,d.nombre,d.firmware_node_id,d.mac_address,
-      a.gateway_id AS vinculo_gateway_id,g.nombre AS vinculo_gateway_nombre,a.firmware_node_id AS vinculo_firmware_node_id,a.mac_address AS vinculo_mac_address
+    const [fichas] = await pool.query(`SELECT d.id,d.nombre,d.mac_address,a.gateway_id AS vinculo_gateway_id,g.nombre AS vinculo_gateway_nombre
       FROM dispositivo d
       LEFT JOIN gateway_node_assignment a ON a.dispositivo_id=d.id AND a.activo=1
       LEFT JOIN gateway g ON g.id=a.gateway_id
-      WHERE d.firmware_node_id IS NOT NULL OR d.mac_address IS NOT NULL OR a.id IS NOT NULL`);
-    const candidates = rows.map((row) => {
-      const firmwareNodeId = Number(row.firmware_node_id);
-      const nodoMismaMac = fichas.find((f) => f.mac_address === row.mac_address || f.vinculo_mac_address === row.mac_address) || null;
-      const nodoMismoId = fichas.find((f) => Number(f.firmware_node_id) === firmwareNodeId || Number(f.vinculo_firmware_node_id) === firmwareNodeId) || null;
-      const resumen = (f) => f && ({ nodo_id: Number(f.id), nombre: f.nombre, firmware_node_id: f.firmware_node_id == null ? null : Number(f.firmware_node_id),
-        mac_address: f.mac_address, vinculo_gateway_id: f.vinculo_gateway_id == null ? null : Number(f.vinculo_gateway_id), vinculo_gateway_nombre: f.vinculo_gateway_nombre || null });
-      let estado = "NUEVA";
-      if (nodoMismaMac && nodoMismoId && Number(nodoMismaMac.id) === Number(nodoMismoId.id)) estado = "COINCIDE_CON_FICHA";
-      else if (nodoMismoId || nodoMismaMac) estado = "CONFLICTO";
-      return { ...row, estado_identidad: estado, nodo_mismo_id: resumen(nodoMismoId), nodo_misma_mac: resumen(nodoMismaMac) };
-    });
+      WHERE d.mac_address IS NOT NULL`);
+    const vistas = new Set();
+    const candidates = [];
+    for (const row of rows) {
+      if (vistas.has(row.mac_address)) continue; // una placa por MAC, la más reciente
+      vistas.add(row.mac_address);
+      const ficha = fichas.find((f) => f.mac_address === row.mac_address) || null;
+      candidates.push({ ...row, estado_identidad: ficha ? "COINCIDE_CON_FICHA" : "NUEVA",
+        nodo_misma_mac: ficha && { nodo_id: Number(ficha.id), nombre: ficha.nombre, mac_address: ficha.mac_address,
+          vinculo_gateway_id: ficha.vinculo_gateway_id == null ? null : Number(ficha.vinculo_gateway_id),
+          vinculo_gateway_nombre: ficha.vinculo_gateway_nombre || null } });
+    }
     return res.json({ schema_version: 1, candidates });
   } catch (error) {
     console.error("No fue posible consultar candidatos:", error.message);
@@ -382,14 +382,17 @@ function conflictoVinculo(res, codigo, error, extra = {}) {
 router.put("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) => {
   const gatewayId = Number(req.params.gateway_id);
   const nodeId = Number(req.body.nodo_id);
-  const firmwareNodeId = Number(req.body.firmware_node_id);
+  // Identidad por MAC: el ID de placa es opcional. Si no se envía, se usa el de la
+  // ficha (o se reserva uno nuevo) y el gateway se lo entrega a la placa.
+  const firmwareNodeIdEnviado = req.body.firmware_node_id != null && req.body.firmware_node_id !== "";
+  let firmwareNodeId = firmwareNodeIdEnviado ? Number(req.body.firmware_node_id) : null;
   const mac = leerMac(req.body.mac_address);
   const pollInterval = Number(req.body.management_poll_interval_seconds ?? 600);
   const requestedSampleInterval = req.body.sample_interval_s ?? req.body.intervalo_lectura_segundos;
   const parsedSampleInterval = requestedSampleInterval == null ? null : Number(requestedSampleInterval);
   const reemplazarPlaca = req.body.reemplazar_placa === true;
   const moverGateway = req.body.mover_gateway === true;
-  if (!Number.isInteger(gatewayId) || gatewayId < 1 || !Number.isInteger(nodeId) || nodeId < 1 || !Number.isInteger(firmwareNodeId) || firmwareNodeId < 1 || firmwareNodeId > 4294967295 || !mac || !Number.isInteger(pollInterval) || pollInterval < 60 || pollInterval > 86400 ||
+  if (!Number.isInteger(gatewayId) || gatewayId < 1 || !Number.isInteger(nodeId) || nodeId < 1 || (firmwareNodeIdEnviado && (!Number.isInteger(firmwareNodeId) || firmwareNodeId < 1 || firmwareNodeId > 4294967295)) || !mac || !Number.isInteger(pollInterval) || pollInterval < 60 || pollInterval > 86400 ||
       (parsedSampleInterval !== null && !isAllowedSampleInterval(parsedSampleInterval))) {
     return res.status(400).json({ error: `gateway_id, nodo_id SQL, firmware_node_id uint32 positivo, mac_address, management_poll_interval_seconds (60-86400) y sample_interval_s (${describeSampleIntervalRange()}) deben ser válidos` });
   }
@@ -401,6 +404,8 @@ router.put("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
     if (!gateway.length || !node.length) { await connection.rollback(); return res.status(404).json({ error: "No se encontró el gateway o nodo indicado" }); }
     const storedSampleInterval = Number(node[0].intervalo_lectura_segundos);
     const sampleInterval = parsedSampleInterval ?? (isAllowedSampleInterval(storedSampleInterval) ? storedSampleInterval : 600);
+    if (!firmwareNodeIdEnviado) firmwareNodeId = node[0].firmware_node_id == null
+      ? await siguienteFirmwareNodeId(connection) : Number(node[0].firmware_node_id);
     const fichaAnterior = { firmware_node_id: node[0].firmware_node_id == null ? null : Number(node[0].firmware_node_id), mac_address: node[0].mac_address || null };
     const identidadDistinta = fichaAnterior.firmware_node_id !== firmwareNodeId || fichaAnterior.mac_address !== mac;
     if (identidadDistinta && !reemplazarPlaca) {
