@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import nodemailer from "nodemailer";
 
 const RESEND_API_URL = "https://api.resend.com/emails";
@@ -72,16 +73,27 @@ function base64Lines(value) {
   return Buffer.from(value, "utf8").toString("base64").match(/.{1,76}/g)?.join("\r\n") || "";
 }
 
-function gmailRawMessage({ from, fromName, to, subject, text }) {
+function gmailRawMessage({ from, fromName, to, subject, text, html }) {
   const headers = [
     `From: ${encodeAddress(from, fromName)}`,
     `To: ${assertHeaderValue(to)}`,
     `Subject: ${encodeHeader(subject)}`,
     "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=UTF-8",
-    "Content-Transfer-Encoding: base64",
   ];
-  return Buffer.from(`${headers.join("\r\n")}\r\n\r\n${base64Lines(text)}`, "utf8").toString("base64url");
+  let body;
+  if (html) {
+    const boundary = `monitorin-${randomUUID()}`;
+    headers.push(`Content-Type: multipart/alternative; boundary="${boundary}"`);
+    body = [
+      `--${boundary}`, "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", "", base64Lines(text),
+      `--${boundary}`, "Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: base64", "", base64Lines(html),
+      `--${boundary}--`, "",
+    ].join("\r\n");
+  } else {
+    headers.push("Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64");
+    body = base64Lines(text);
+  }
+  return Buffer.from(`${headers.join("\r\n")}\r\n\r\n${body}`, "utf8").toString("base64url");
 }
 
 async function getGmailAccessToken(config) {
@@ -146,11 +158,11 @@ export function correoConfigurado() {
   return Boolean(selected.configuration) && selected.provider !== "invalid";
 }
 
-export async function enviarCorreo({ to, subject, text }) {
+export async function enviarCorreo({ to, subject, text, html }) {
   const selected = selectedProvider();
   const config = selected.configuration;
   if (!config || selected.provider === "invalid") throw emailError("EMAIL_NOT_CONFIGURED");
-  if (selected.provider === "gmail") return sendWithGmail(config, { to, subject, text });
+  if (selected.provider === "gmail") return sendWithGmail(config, { to, subject, text, html });
 
   if (selected.provider === "resend") {
     let response;
@@ -161,7 +173,7 @@ export async function enviarCorreo({ to, subject, text }) {
           Authorization: `Bearer ${config.apiKey}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ from: config.from, to: [to], subject, text }),
+        body: JSON.stringify({ from: config.from, to: [to], subject, text, ...(html ? { html } : {}) }),
         signal: AbortSignal.timeout(10_000),
       });
     } catch {
@@ -185,5 +197,6 @@ export async function enviarCorreo({ to, subject, text }) {
     to,
     subject,
     text,
+    ...(html ? { html } : {}),
   });
 }

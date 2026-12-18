@@ -159,6 +159,7 @@ test("envía como Gmail mediante HTTPS y usa el destinatario elegido aunque Rese
     to: "destinatario@example.test",
     subject: "Alerta: sin comunicación",
     text: "Nodo 2 sin comunicación",
+    html: "<p>Nodo 2 sin comunicación</p>",
   });
 
   assert.equal(result.id, "gmail-message-123");
@@ -172,8 +173,10 @@ test("envía como Gmail mediante HTTPS y usa el destinatario elegido aunque Rese
   assert.match(mime, /From: Monitorin prueba <monitorin\.test@gmail\.com>/);
   assert.match(mime, /To: destinatario@example\.test/);
   assert.match(mime, /Subject: =\?UTF-8\?B\?/);
-  const encodedText = mime.split("\r\n\r\n")[1];
-  assert.equal(Buffer.from(encodedText, "base64").toString("utf8"), "Nodo 2 sin comunicación");
+  assert.match(mime, /Content-Type: multipart\/alternative/);
+  const parts = [...mime.matchAll(/Content-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+/=\r\n]+)/g)].map((match) => match[1]);
+  assert.equal(Buffer.from(parts[0], "base64").toString("utf8"), "Nodo 2 sin comunicación");
+  assert.equal(Buffer.from(parts[1], "base64").toString("utf8"), "<p>Nodo 2 sin comunicación</p>");
 });
 
 test("no cae a Resend ni SMTP si Gmail está seleccionado pero incompleto", async (t) => {

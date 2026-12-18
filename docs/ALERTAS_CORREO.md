@@ -12,6 +12,12 @@
 - Los mensajes reintentan con espera exponencial hasta ocho intentos. Si no hay proveedor de correo configurado, permanecen pendientes; si se agotan los intentos, quedan `FAILED` en la outbox.
 - La pantalla indica si el correo está pendiente, enviado o falló. Para una alerta que sigue activa, el administrador puede reintentar los mensajes fallidos después de corregir la configuración del proveedor.
 
+## Contenido de los avisos
+
+Los avisos incluyen ubicación, zona, nodo, evento, inicio y último contacto disponible. Las fechas se muestran en la zona horaria de Tijuana. Se envían versiones de texto y HTML para compatibilidad con los clientes de correo.
+
+Configure `MONITORIN_WEB_URL` en el backend con la URL pública de la web. Si se omite, se usa `https://monitorin-tecla.vercel.app`. En Railway defina la variable en el servicio del backend.
+
 ## Correo
 
 El backend envía el correo; el firmware ESP32 no conserva credenciales ni conoce destinatarios. Para usar una cuenta Gmail personal desde Railway, se usa Gmail API por HTTPS con el alcance exclusivo `gmail.send`. Gmail SMTP no funciona en los planes Free, Trial y Hobby de Railway porque bloquean la salida SMTP; SMTP queda disponible para instalaciones locales y planes Railway Pro.

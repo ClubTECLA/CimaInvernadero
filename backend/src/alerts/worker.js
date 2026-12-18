@@ -1,6 +1,7 @@
 import { pool } from "../db.js";
 import { enviarCorreo, correoConfigurado } from "./mailer.js";
 import { ALERT_EVENT_TYPES, evaluateNodeAlerts } from "./rules.js";
+import { buildAlertMessage } from "./message.js";
 
 const ALERT_LOCK_NAME = "monitorin_alerts_cycle_v1";
 const MAX_DELIVERY_ATTEMPTS = 8;
@@ -52,22 +53,26 @@ export async function sendPending(connection, {
     WHERE o.status='PENDING' AND i.status='OPEN' AND s.enabled=1 AND o.next_attempt_at<=NOW()
     ORDER BY o.created_at,o.id LIMIT 20`);
   for (const message of pending) {
-    const [rows] = await connection.query(`SELECT i.event_type,i.observed_value,i.opened_at,d.nombre AS nodo,u.nombre AS ubicacion
+    const [rows] = await connection.query(`SELECT i.event_type,i.observed_value,i.opened_at,UNIX_TIMESTAMP(i.opened_at)*1000 AS opened_ms,
+      d.nombre AS nodo,u.nombre AS ubicacion,z.zona AS zona,
+      CASE WHEN d.ultimo_heartbeat_at IS NULL AND d.ultima_comunicacion IS NULL AND l.ultima_at IS NULL THEN NULL
+        ELSE UNIX_TIMESTAMP(GREATEST(COALESCE(d.ultimo_heartbeat_at,'1970-01-02'),
+          COALESCE(d.ultima_comunicacion,'1970-01-02'),COALESCE(l.ultima_at,'1970-01-02')))*1000 END AS contact_ms
       FROM alert_incident i JOIN dispositivo d ON d.id=i.dispositivo_id
       JOIN alert_subscription s ON s.id=i.subscription_id JOIN ubicacion u ON u.id=s.ubicacion_id
+      LEFT JOIN zona z ON z.id=d.zona_id
+      LEFT JOIN (SELECT dispositivo_id,MAX(created_at) AS ultima_at FROM lecturas GROUP BY dispositivo_id) l
+        ON l.dispositivo_id=d.id
       WHERE i.id=? LIMIT 1`, [message.incident_id]);
     if (!rows.length) {
       await connection.query("UPDATE alert_email_outbox SET status='FAILED',last_error='INCIDENT_NOT_FOUND' WHERE id=?", [message.id]);
       continue;
     }
     const incident = rows[0];
-    const battery = incident.event_type === ALERT_EVENT_TYPES.LOW_BATTERY && incident.observed_value !== null
-      ? ` Nivel reportado: ${Number(incident.observed_value).toFixed(1)}%.` : "";
-    const subject = `[Monitorin] ${eventLabel(incident.event_type)}: ${incident.nodo}`;
-    const text = `Se abrió una alerta de ${eventLabel(incident.event_type).toLowerCase()}.\n\nUbicación: ${incident.ubicacion}\nNodo: ${incident.nodo}\nEvento: ${eventLabel(incident.event_type)}.${battery}\nInicio: ${new Date(incident.opened_at).toLocaleString("es-MX")}\n\nSe envía un aviso al abrir la incidencia; no se repetirá mientras continúe activa.`;
+    const { subject, text, html } = buildAlertMessage(incident, eventLabel(incident.event_type));
     const attempts = Number(message.attempts) + 1;
     try {
-      await enviar({ to: message.recipient_email, subject, text });
+      await enviar({ to: message.recipient_email, subject, text, html });
       await connection.query("UPDATE alert_email_outbox SET status='SENT',attempts=?,sent_at=NOW(),last_error=NULL WHERE id=?", [attempts, message.id]);
     } catch (error) {
       const state = attempts >= MAX_DELIVERY_ATTEMPTS ? "FAILED" : "PENDING";
