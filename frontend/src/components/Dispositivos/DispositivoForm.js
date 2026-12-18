@@ -58,11 +58,9 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
   const [componentes, setComponentes] = useState([]);
   const [componentSaveStatus, setComponentSaveStatus] = useState("");
   const [nombresSensores, setNombresSensores] = useState({});
-  const [guardandoNombreSensor, setGuardandoNombreSensor] = useState(null);
   // ID lógico con el que el firmware reporta cada sensor (por ejemplo dht22-1 o sen0193-1).
   const [idsFirmwareSensores, setIdsFirmwareSensores] = useState({});
   const [idsFirmwareGuardados, setIdsFirmwareGuardados] = useState({});
-  const [guardandoIdFirmware, setGuardandoIdFirmware] = useState(null);
   const [nuevoTipoComponente, setNuevoTipoComponente] = useState("");
   const [nuevoEstadoComponente, setNuevoEstadoComponente] = useState("OPERATIVO");
   const [guardandoComponente, setGuardandoComponente] = useState(false);
@@ -174,26 +172,39 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
     }
   }, []);
 
-  async function guardarIdFirmwareSensor(componente) {
-    const valor = String(idsFirmwareSensores[componente.id] ?? "").trim();
-    if (!valor) return;
-    setGuardandoIdFirmware(componente.id);
-    setError(null);
-    setComponentSaveStatus("");
-    try {
-      const respuesta = await fetchAuth(`${API_URL}/api/gateway/v1/nodes/${nodoActivoId}/sensors`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sensor_id: Number(componente.id), sensor_firmware_id: valor }),
-      });
-      await leerRespuesta(respuesta, "No fue posible guardar el ID de firmware del sensor");
-      setIdsFirmwareGuardados((actuales) => ({ ...actuales, [componente.id]: valor }));
-      refreshConfigSync();
-      setComponentSaveStatus("ID de firmware guardado. El gateway lo aplicará en su siguiente consulta.");
-    } catch (errorId) {
-      setError(errorId.message);
-    } finally {
-      setGuardandoIdFirmware(null);
+  // Cambios de nombre e ID de firmware de los sensores que aún no se guardan.
+  function cambiosSensoresPendientes() {
+    return componentes.filter((item) => item.categoria === "SENSOR").map((item) => {
+      const nombreNuevo = nombresSensores[item.id] ?? item.nombre_personalizado ?? "";
+      const idNuevo = String(idsFirmwareSensores[item.id] ?? "").trim();
+      return {
+        item,
+        nombre: nombreNuevo !== (item.nombre_personalizado ?? "") ? nombreNuevo : null,
+        idFirmware: item.estado !== "RETIRADO" && idNuevo && idNuevo !== (idsFirmwareGuardados[item.id] ?? "") ? idNuevo : null,
+      };
+    }).filter((cambio) => cambio.nombre !== null || cambio.idFirmware !== null);
+  }
+
+  async function guardarCambiosSensores(cambios) {
+    for (const { item, nombre: nombreSensor, idFirmware } of cambios) {
+      const etiqueta = nombreSensor || item.nombre_personalizado || item.tipo || item.nombre || `sensor ${item.id}`;
+      if (nombreSensor !== null) {
+        const respuesta = await fetchAuth(`${API_URL}/api/dispositivos/nodos/${nodoActivoId}/componentes/sensor/${item.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ nombre_personalizado: nombreSensor }),
+        });
+        await leerRespuesta(respuesta, `El nodo se guardó, pero no fue posible guardar el nombre de ${etiqueta}`);
+      }
+      if (idFirmware !== null) {
+        const respuesta = await fetchAuth(`${API_URL}/api/gateway/v1/nodes/${nodoActivoId}/sensors`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sensor_id: Number(item.id), sensor_firmware_id: idFirmware }),
+        });
+        await leerRespuesta(respuesta, `El nodo se guardó, pero no fue posible guardar el ID de firmware de ${etiqueta}`);
+        setIdsFirmwareGuardados((actuales) => ({ ...actuales, [item.id]: idFirmware }));
+      }
     }
   }
 
@@ -303,13 +314,6 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
     }
   }
 
-  async function guardarNombreSensor(componente) {
-    setGuardandoNombreSensor(componente.id);
-    setError(null);
-    await actualizarComponente(componente, { nombre_personalizado: nombresSensores[componente.id] ?? "" });
-    setGuardandoNombreSensor(null);
-  }
-
   async function eliminarComponente(componente) {
     if (!window.confirm(`¿Eliminar ${componente.tipo || "este componente"} del nodo?`)) return;
     const categoria = componente.categoria === "ACTUADOR" ? "actuador" : "sensor";
@@ -365,6 +369,13 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
       enfocarCampo(["largo", "ancho", "altura"][campoUbicacionInvalido], [largoRef, anchoRef, alturaRef][campoUbicacionInvalido]);
       return;
     }
+    const cambiosSensores = esEdicion ? cambiosSensoresPendientes() : [];
+    const idInvalido = cambiosSensores.find((cambio) => cambio.idFirmware !== null && !/^[A-Za-z0-9._:-]+$/.test(cambio.idFirmware));
+    if (idInvalido) {
+      setError("Revise el ID en el firmware de los sensores: use solo letras, números, punto, guion, guion bajo o dos puntos.");
+      document.getElementById(`sensor-firmware-id-${idInvalido.item.id}`)?.focus();
+      return;
+    }
     setGuardando(true);
     setError(null);
     let nuevaImagenSubida = null;
@@ -413,6 +424,8 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
       );
 
       const guardado = await leerRespuesta(res, "No fue posible guardar el nodo");
+      // La imagen ya quedó asociada al nodo; un error posterior no debe borrarla.
+      nuevaImagenSubida = null;
 
       const imagenAnterior = imagePathNodo;
       setImagePathNodo(imagePath);
@@ -422,6 +435,12 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ image_path: imagenAnterior }),
         }).catch(() => {});
+      }
+
+      if (cambiosSensores.length) {
+        await guardarCambiosSensores(cambiosSensores);
+        await cargarComponentes(nodoActivoId);
+        refreshConfigSync();
       }
 
       const idNodoGuardado = nodoActivoId || guardado.id;
@@ -652,7 +671,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
         {nodoActivoId && (
           <div className="node-components-card">
             <div className="node-components-heading">
-              <div><h3>Dispositivos y actuadores</h3><small>Asigne aquí los sensores y actuadores instalados en este nodo.</small></div>
+              <div><h3>Dispositivos y actuadores</h3><small>Asigne aquí los sensores y actuadores instalados en este nodo. Los nombres e ID se guardan con el botón de abajo.</small></div>
               <span>{componentes.length}</span>
             </div>
             <div className="hardware-note hardware-note--compact" role="note">
@@ -678,7 +697,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
               {componentes.map((item) => (
                 <div className={`node-component-item node-component-item--${item.categoria === "ACTUADOR" ? "actuator" : "sensor"}`} key={`${item.categoria}-${item.id}`}>
                   <div className="node-component-info"><strong>{item.categoria === "ACTUADOR" ? "Actuador" : "Sensor"}</strong><small>{item.tipos_dato || item.tipo || item.nombre}</small><small className="admin-record-id">ID del dispositivo: {item.id}</small></div>
-                  {item.categoria === "SENSOR" && <div className="node-component-display-name node-component-fields"><div className="node-component-field"><label htmlFor={`sensor-display-name-${item.id}`}>Nombre para mostrar</label><div><input id={`sensor-display-name-${item.id}`} className="form-control" maxLength={255} placeholder={`Por ejemplo, ${item.nombre || "Sensor"} 1 o Tomate norte`} value={nombresSensores[item.id] ?? item.nombre_personalizado ?? ""} onChange={(event) => setNombresSensores((actuales) => ({ ...actuales, [item.id]: event.target.value }))} /><button type="button" className="btn btn-outline-success btn-sm" disabled={guardandoNombreSensor === item.id || (nombresSensores[item.id] ?? item.nombre_personalizado ?? "") === (item.nombre_personalizado ?? "")} onClick={() => guardarNombreSensor(item)}>{guardandoNombreSensor === item.id ? "Guardando…" : "Guardar nombre"}</button></div></div>{item.estado !== "RETIRADO" && <div className="node-component-field"><label htmlFor={`sensor-firmware-id-${item.id}`}>ID en el firmware</label><div><input id={`sensor-firmware-id-${item.id}`} className="form-control" maxLength={100} pattern="[A-Za-z0-9._:-]+" placeholder="Ej. dht22-1 o sen0193-1" value={idsFirmwareSensores[item.id] ?? ""} onChange={(event) => setIdsFirmwareSensores((actuales) => ({ ...actuales, [item.id]: event.target.value }))} /><button type="button" className="btn btn-outline-success btn-sm" disabled={guardandoIdFirmware === item.id || !String(idsFirmwareSensores[item.id] ?? "").trim() || String(idsFirmwareSensores[item.id] ?? "").trim() === (idsFirmwareGuardados[item.id] ?? "")} onClick={() => guardarIdFirmwareSensor(item)}>{guardandoIdFirmware === item.id ? "Guardando…" : "Guardar ID"}</button></div></div>}</div>}
+                  {item.categoria === "SENSOR" && <div className="node-component-display-name node-component-fields"><div className="node-component-field"><label htmlFor={`sensor-display-name-${item.id}`}>Nombre para mostrar</label><div><input id={`sensor-display-name-${item.id}`} className="form-control" maxLength={255} placeholder={`Por ejemplo, ${item.nombre || "Sensor"} 1 o Tomate norte`} value={nombresSensores[item.id] ?? item.nombre_personalizado ?? ""} onChange={(event) => setNombresSensores((actuales) => ({ ...actuales, [item.id]: event.target.value }))} /></div></div>{item.estado !== "RETIRADO" && <div className="node-component-field"><label htmlFor={`sensor-firmware-id-${item.id}`}>ID en el firmware</label><div><input id={`sensor-firmware-id-${item.id}`} className="form-control" maxLength={100} pattern="[A-Za-z0-9._:-]+" placeholder="Ej. dht22-1 o sen0193-1" value={idsFirmwareSensores[item.id] ?? ""} onChange={(event) => setIdsFirmwareSensores((actuales) => ({ ...actuales, [item.id]: event.target.value }))} /></div></div>}</div>}
                                     <select className="form-select node-component-type-select" value={item.tipo_id || ""} onChange={(e) => actualizarComponente(item, { tipo_id: Number(e.target.value) })} aria-label={`Tipo de ${item.tipo || item.nombre}`}>
                     {tiposComponente.filter((opcion) => opcion.categoria === item.categoria).map((opcion) => <option key={opcion.id} value={opcion.id}>{opcion.nombre}</option>)}
                   </select>

@@ -95,4 +95,43 @@ describe("DispositivosForm: confirmación de cambios de inventario", () => {
     expect(solicitado).toHaveTextContent("Confirmado: Operativo · Solicitado: En mantenimiento · esperando al gateway");
     expect(screen.queryByText(/no se envían al gateway ni al nodo/)).not.toBeInTheDocument();
   });
+
+  test("guarda el nodo y los nombres e ID de sus sensores con un solo botón", async () => {
+    fetchAuth.mockImplementation(async (url) => {
+      if (url.endsWith("/api/dispositivos/nodos/7/configuracion")) return respuesta({ firmware_node_id: 70007 });
+      if (url.endsWith("/api/gateway/v1/nodes/7/sensors")) return respuesta({ sensores: [] });
+      return respuesta({ id: 7 });
+    });
+    global.fetch = jest.fn(async (url) => {
+      if (String(url).includes("/api/catalogos/zonas")) return respuesta([]);
+      if (String(url).endsWith("/api/catalogos/tipos-dispositivo")) return respuesta([{ id: 1, nombre: "DHT22", categoria: "SENSOR" }]);
+      if (String(url).endsWith("/api/dispositivos/nodos/7/componentes")) return respuesta([{ id: 5, tipo_id: 1, tipo: "DHT22", categoria: "SENSOR", estado: "OPERATIVO", nombre_personalizado: "Ambiente" }]);
+      throw new Error(`Solicitud inesperada: ${url}`);
+    });
+    const onHide = jest.fn();
+
+    render(<DispositivosForm
+      show
+      onHide={onHide}
+      onGuardado={jest.fn()}
+      dispositivo={{ id: 7, nombre: "Nodo 7", ubicacion_id: 2, estado: "OPERATIVO", tipo_alimentacion: "CORRIENTE_DIRECTA", largo: 1, ancho: 1, altura: 1 }}
+    />);
+
+    const nombreSensor = await screen.findByLabelText("Nombre para mostrar");
+    fireEvent.change(nombreSensor, { target: { value: "Tomate norte" } });
+    fireEvent.change(screen.getByLabelText("ID en el firmware"), { target: { value: "dht22-1" } });
+    expect(screen.queryByRole("button", { name: "Guardar nombre" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Guardar ID" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => expect(onHide).toHaveBeenCalled());
+    expect(fetchAuth).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/dispositivos\/nodos\/7\/componentes\/sensor\/5$/),
+      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ nombre_personalizado: "Tomate norte" }) }),
+    );
+    expect(fetchAuth).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/gateway\/v1\/nodes\/7\/sensors$/),
+      expect.objectContaining({ method: "PUT", body: JSON.stringify({ sensor_id: 5, sensor_firmware_id: "dht22-1" }) }),
+    );
+  });
 });
