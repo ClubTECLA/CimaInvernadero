@@ -191,15 +191,16 @@ describe("DispositivosForm: confirmación de cambios de inventario", () => {
       dispositivo={{ id: 7, nombre: "Nodo 7", ubicacion_id: 2, estado: "OPERATIVO", tipo_alimentacion: "CORRIENTE_DIRECTA", largo: 1, ancho: 1, altura: 1 }}
     />);
 
-    await waitFor(() => expect(document.getElementById("sensor-firmware-hint-5")).toHaveTextContent("SEN0193 en A0 · humedad del sustrato"));
+    await waitFor(() => expect(document.getElementById("sensor-firmware-id-5")).toHaveValue("1"));
     expect(document.getElementById("sensor-firmware-hint-6")).toHaveTextContent('Guardado como "sen-6": el firmware no lo reconoce');
-    expect(screen.getAllByText("sen0193-")).toHaveLength(2);
+    expect(screen.queryByText("sen0193-")).not.toBeInTheDocument();
 
     const segundo = document.getElementById("sensor-firmware-id-6");
     expect(segundo).toHaveValue("");
-    expect(screen.getByRole("option", { name: "1 · canal A0 (en uso)" })).toBeDisabled();
+    expect(screen.getByRole("option", { name: "1, en uso" })).toBeDisabled();
     fireEvent.change(segundo, { target: { value: "2" } });
-    expect(document.getElementById("sensor-firmware-hint-6")).toHaveTextContent("SEN0193 en A1 · humedad del sustrato");
+    expect(segundo).toHaveValue("2");
+    expect(screen.queryByText(/canal A[0-9]/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
     await waitFor(() => expect(onHide).toHaveBeenCalled());

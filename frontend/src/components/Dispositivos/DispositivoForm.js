@@ -213,7 +213,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
   // Campo del ID: prefijo fijo según el modelo y solo se elige el número; otros modelos usan texto libre.
   function campoIdFirmware(item) {
     const modelo = modeloFirmware(item.tipo, item.nombre);
-    const comunes = { id: `sensor-firmware-id-${item.id}`, "aria-describedby": `sensor-firmware-hint-${item.id}` };
+    const comunes = { id: `sensor-firmware-id-${item.id}`, "aria-describedby": avisoIdFirmware(item).clase !== "is-ok" ? `sensor-firmware-hint-${item.id}` : undefined };
     if (!modelo) {
       return <input {...comunes} className="form-control" maxLength={100} pattern="[A-Za-z0-9._:-]+" placeholder="Ej. bme280-1"
         value={idsFirmwareSensores[item.id] ?? ""} onChange={(event) => setIdsFirmwareSensores((actuales) => ({ ...actuales, [item.id]: event.target.value }))} />;
@@ -221,14 +221,13 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
     const numero = numeroIdFirmware(idsFirmwareSensores[item.id], modelo);
     const usados = new Set(componentes.filter((otro) => otro.categoria === "SENSOR" && otro.estado !== "RETIRADO" && otro.id !== item.id)
       .map((otro) => normalizarIdFirmware(idsFirmwareSensores[otro.id])));
-    return <div className="input-group input-group-sm node-firmware-id-input">
-      <span className="input-group-text">{modelo.prefijo}</span>
+    return <div className="node-firmware-id-input">
       <select {...comunes} className="form-select" value={numero ?? ""}
         onChange={(event) => setIdsFirmwareSensores((actuales) => ({ ...actuales, [item.id]: event.target.value ? `${modelo.prefijo}${event.target.value}` : (idsFirmwareGuardados[item.id] ?? "") }))}>
         {numero === null && <option value="">Elija…</option>}
         {modelo.numeros.map((opcion) => {
           const enUso = usados.has(`${modelo.prefijo}${opcion.numero}`);
-          return <option key={opcion.numero} value={opcion.numero} disabled={enUso}>{opcion.texto}{enUso ? " (en uso)" : ""}</option>;
+          return <option key={opcion.numero} value={opcion.numero} disabled={enUso} aria-label={enUso ? `${opcion.numero}, en uso` : String(opcion.numero)}>{opcion.numero}</option>;
         })}
       </select>
     </div>;
@@ -755,7 +754,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
               {componentes.map((item) => (
                 <div className={`node-component-item node-component-item--${item.categoria === "ACTUADOR" ? "actuator" : "sensor"}`} key={`${item.categoria}-${item.id}`}>
                   <div className="node-component-info"><strong>{item.categoria === "ACTUADOR" ? "Actuador" : "Sensor"}</strong><small>{item.tipos_dato || item.tipo || item.nombre}</small><small className="admin-record-id">ID del dispositivo: {item.id}</small></div>
-                  {item.categoria === "SENSOR" && <div className="node-component-display-name node-component-fields"><div className="node-component-field"><label htmlFor={`sensor-display-name-${item.id}`}>Nombre para mostrar</label><div><input id={`sensor-display-name-${item.id}`} className="form-control" maxLength={255} placeholder={`Por ejemplo, ${item.nombre || "Sensor"} 1 o Tomate norte`} value={nombresSensores[item.id] ?? item.nombre_personalizado ?? ""} onChange={(event) => setNombresSensores((actuales) => ({ ...actuales, [item.id]: event.target.value }))} /></div></div>{item.estado !== "RETIRADO" && <div className="node-component-field"><label htmlFor={`sensor-firmware-id-${item.id}`}>ID en el firmware</label><div>{campoIdFirmware(item)}</div><small id={`sensor-firmware-hint-${item.id}`} className={`node-firmware-id-hint ${avisoIdFirmware(item).clase}`}>{avisoIdFirmware(item).texto}</small></div>}</div>}
+                  {item.categoria === "SENSOR" && <div className="node-component-display-name node-component-fields"><div className="node-component-field"><label htmlFor={`sensor-display-name-${item.id}`}>Nombre para mostrar</label><div><input id={`sensor-display-name-${item.id}`} className="form-control" maxLength={255} placeholder={`Por ejemplo, ${item.nombre || "Sensor"} 1 o Tomate norte`} value={nombresSensores[item.id] ?? item.nombre_personalizado ?? ""} onChange={(event) => setNombresSensores((actuales) => ({ ...actuales, [item.id]: event.target.value }))} /></div></div>{item.estado !== "RETIRADO" && <div className="node-component-field"><label htmlFor={`sensor-firmware-id-${item.id}`}>ID en el firmware</label><div>{campoIdFirmware(item)}</div>{avisoIdFirmware(item).clase !== "is-ok" && <small id={`sensor-firmware-hint-${item.id}`} className={`node-firmware-id-hint ${avisoIdFirmware(item).clase}`}>{avisoIdFirmware(item).texto}</small>}</div>}</div>}
                                     <select className="form-select node-component-type-select" value={item.tipo_id || ""} onChange={(e) => actualizarComponente(item, { tipo_id: Number(e.target.value) })} aria-label={`Tipo de ${item.tipo || item.nombre}`}>
                     {tiposComponente.filter((opcion) => opcion.categoria === item.categoria).map((opcion) => <option key={opcion.id} value={opcion.id}>{opcion.nombre}</option>)}
                   </select>
@@ -767,7 +766,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
                   {item.categoria === "SENSOR" && (cambioPendiente(configSync, "estado_sensor", item.id)
                     ? <EstadoSolicitado cambio={cambioPendiente(configSync, "estado_sensor", item.id)} />
                     : cambioPendiente(configSync, "sensor_asignado", item.id) && <span className="config-sync-badge is-pending config-sync-sensor-tag" title="Sensor guardado que el nodo aún no confirma">Pendiente de confirmar</span>)}
-                  {item.categoria === "SENSOR" && item.estado !== "RETIRADO" ? <button type="button" className="btn btn-outline-danger btn-sm node-component-remove" onClick={() => eliminarComponente(item)} aria-label={`Retirar ${item.tipo || item.nombre}`}>Retirar</button> : item.categoria !== "SENSOR" ? <button type="button" className="btn btn-outline-danger btn-sm node-component-remove" onClick={() => eliminarComponente(item)} aria-label={`Quitar ${item.tipo || item.nombre}`}>Quitar</button> : null}
+                  {item.categoria === "SENSOR" && item.estado !== "RETIRADO" ? <button type="button" className="btn btn-outline-danger btn-sm node-component-remove" onClick={() => eliminarComponente(item)} aria-label={`Retirar ${item.tipo || item.nombre}`}><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" /></svg><span>Retirar</span></button> : item.categoria !== "SENSOR" ? <button type="button" className="btn btn-outline-danger btn-sm node-component-remove" onClick={() => eliminarComponente(item)} aria-label={`Quitar ${item.tipo || item.nombre}`}><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" /></svg><span>Quitar</span></button> : null}
                 </div>
               ))}
               {!componentes.length && <small className="text-muted">Aún no hay componentes asignados.</small>}

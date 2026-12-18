@@ -497,3 +497,37 @@
 .node-firmware-ids-help { margin-top: 0.35rem; font-size: 0.76rem; }
 .node-firmware-ids-help summary { cursor: pointer; font-weight: 600; }
 .node-firmware-ids-help ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
+
+/* El número identifica la instancia del modelo; el prefijo se conserva al guardar. */
+.node-component-field .node-firmware-id-input { display: block; width: 100%; }
+.node-firmware-id-input .form-select { width: 100%; min-width: 0; }
+.node-component-item .node-component-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  min-height: 2.35rem;
+  padding: .4rem .65rem;
+  border: 1px solid #b77469;
+  border-radius: .5rem;
+  color: #a13b32;
+  background: transparent;
+  white-space: nowrap;
+}
+.node-component-item .node-component-remove:hover,
+.node-component-item .node-component-remove:focus-visible {
+  color: #fff;
+  background: #a43c34;
+  border-color: #a43c34;
+}
+:root[data-theme="dark"] .node-component-item .node-component-remove {
+  color: #f0a297;
+  border-color: #936158;
+  background: #392b28;
+}
+:root[data-theme="dark"] .node-component-item .node-component-remove:hover,
+:root[data-theme="dark"] .node-component-item .node-component-remove:focus-visible {
+  color: #fff;
+  border-color: #bf6559;
+  background: #8a3d34;
+}
