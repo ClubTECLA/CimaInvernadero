@@ -6,6 +6,7 @@ import { verificarGateway } from "../middleware/gatewayAuth.js";
 import { parseHeartbeatGraceSeconds } from "../utils/heartbeat.js";
 import { validateGatewayCommandAck } from "../utils/gatewayCommandAck.js";
 import { validateSensorMeasurementConfig } from "../utils/sensorMeasurementValidation.js";
+import { validarIdFirmwareSensor } from "../utils/sensorFirmwareIds.js";
 import { calculateGatewayAssignmentRevision, calculateGatewayManifestRevision } from "../utils/gatewayRevisions.js";
 import { computeGatewayConfigSync, rememberManifestSnapshot } from "../utils/gatewayConfigSync.js";
 import { describeSampleIntervalRange, isAllowedSampleInterval } from "../utils/sampleInterval.js";
@@ -513,7 +514,8 @@ router.put("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
 async function asignarSensorFirmware(req, res, gatewayId) {
   const nodeId = Number(req.params.nodo_id);
   const sensorId = Number(req.body.sensor_id);
-  const firmwareId = typeof req.body.sensor_firmware_id === "string" ? req.body.sensor_firmware_id.trim() : "";
+  // Siempre en minúsculas: el gateway compara el ID exacto.
+  let firmwareId = typeof req.body.sensor_firmware_id === "string" ? req.body.sensor_firmware_id.trim().toLowerCase() : "";
   if (![nodeId, sensorId, ...(gatewayId === null ? [] : [gatewayId])].every((value) => Number.isInteger(value) && value > 0) || !/^[A-Za-z0-9._:-]{1,100}$/.test(firmwareId)) {
     return res.status(400).json({ error: "nodo_id, sensor_id y sensor_firmware_id son obligatorios" });
   }
@@ -523,10 +525,14 @@ async function asignarSensorFirmware(req, res, gatewayId) {
     const [node] = await connection.query("SELECT id FROM dispositivo WHERE id=? FOR UPDATE", [nodeId]);
     const [assignment] = gatewayId === null ? [[{ id: null }]]
       : await connection.query(`SELECT id FROM gateway_node_assignment WHERE gateway_id=? AND dispositivo_id=? AND activo=1 FOR UPDATE`, [gatewayId, nodeId]);
-    const [sensor] = await connection.query("SELECT id,estado,dispositivo_id FROM sensor WHERE id=? FOR UPDATE", [sensorId]);
+    const [sensor] = await connection.query(`SELECT s.id,s.estado,s.dispositivo_id,s.nombre,t.nombre AS modelo
+      FROM sensor s LEFT JOIN tipo_dispositivo t ON t.id=s.tipo_dispositivo_id WHERE s.id=? FOR UPDATE`, [sensorId]);
     if (!node.length || !assignment.length || !sensor.length) { await connection.rollback(); return res.status(404).json({ error: "Nodo no asignado a ese gateway o sensor inexistente" }); }
     if (gatewayId === null && Number(sensor[0].dispositivo_id) !== nodeId) { await connection.rollback(); return res.status(409).json({ error: "Ese sensor no está instalado en este nodo" }); }
     if (sensor[0].estado === "RETIRADO") { await connection.rollback(); return res.status(409).json({ error: "Un sensor retirado no se puede vincular; registre o reactive la instancia física primero" }); }
+    const idValidado = validarIdFirmwareSensor(firmwareId, sensor[0].modelo, sensor[0].nombre);
+    if (!idValidado.valid) { await connection.rollback(); return res.status(400).json({ error: idValidado.error }); }
+    firmwareId = idValidado.id;
 
     // A physical sensor can belong to one active node mapping, and each firmware slot/channel
     // pair must resolve to exactly one SQL sensor within a node. Locking the node and sensor
@@ -540,11 +546,12 @@ async function asignarSensorFirmware(req, res, gatewayId) {
     }
     const [nodeMappings] = await connection.query(`SELECT id,dispositivo_id,sensor_id,sensor_firmware_id
       FROM nodo_sensor WHERE dispositivo_id=? AND activo=1 FOR UPDATE`, [nodeId]);
+    // Se compara sin distinguir mayúsculas: "DHT22-1" y "dht22-1" serían el mismo sensor para quien lo lee.
     const slotConflict = nodeMappings.find((row) => Number(row.sensor_id) !== sensorId &&
-      row.sensor_firmware_id === firmwareId);
+      String(row.sensor_firmware_id || "").toLowerCase() === firmwareId);
     if (slotConflict) {
       await connection.rollback();
-      return res.status(409).json({ error: "El ID lógico del firmware ya corresponde a otro sensor activo de este nodo" });
+      return res.status(409).json({ error: `El ID de firmware ${firmwareId} ya lo usa otro sensor de este nodo (sensor ${slotConflict.sensor_id}). Cada sensor del nodo necesita un ID distinto.`, sensor_id_en_conflicto: slotConflict.sensor_id });
     }
     const sameSensorMappings = nodeMappings.filter((row) => Number(row.sensor_id) === sensorId);
     const exactMapping = sameSensorMappings.find((row) => row.sensor_firmware_id === firmwareId);

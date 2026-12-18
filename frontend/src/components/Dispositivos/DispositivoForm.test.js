@@ -119,7 +119,7 @@ describe("DispositivosForm: confirmación de cambios de inventario", () => {
 
     const nombreSensor = await screen.findByLabelText("Nombre para mostrar");
     fireEvent.change(nombreSensor, { target: { value: "Tomate norte" } });
-    fireEvent.change(screen.getByLabelText("ID en el firmware"), { target: { value: "dht22-1" } });
+    fireEvent.change(screen.getByLabelText("ID en el firmware"), { target: { value: "1" } });
     expect(screen.queryByRole("button", { name: "Guardar nombre" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Guardar ID" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
@@ -132,6 +132,48 @@ describe("DispositivosForm: confirmación de cambios de inventario", () => {
     expect(fetchAuth).toHaveBeenCalledWith(
       expect.stringMatching(/\/api\/gateway\/v1\/nodes\/7\/sensors$/),
       expect.objectContaining({ method: "PUT", body: JSON.stringify({ sensor_id: 5, sensor_firmware_id: "dht22-1" }) }),
+    );
+  });
+
+  test("el ID en el firmware fija el prefijo del modelo, avisa de IDs viejos y no deja repetir el número", async () => {
+    fetchAuth.mockImplementation(async (url) => {
+      if (url.endsWith("/api/dispositivos/nodos/7/configuracion")) return respuesta({ firmware_node_id: 70007 });
+      if (url.endsWith("/api/gateway/v1/nodes/7/sensors")) return respuesta({ sensores: [{ sensor_id: 5, sensor_firmware_id: "sen0193-1" }, { sensor_id: 6, sensor_firmware_id: "sen-6" }] });
+      return respuesta({ id: 7 });
+    });
+    global.fetch = jest.fn(async (url) => {
+      if (String(url).includes("/api/catalogos/zonas")) return respuesta([]);
+      if (String(url).endsWith("/api/catalogos/tipos-dispositivo")) return respuesta([{ id: 1, nombre: "SEN0193", categoria: "SENSOR" }]);
+      if (String(url).endsWith("/api/dispositivos/nodos/7/componentes")) return respuesta([
+        { id: 5, tipo_id: 1, tipo: "SEN0193", categoria: "SENSOR", estado: "OPERATIVO", nombre_personalizado: "A0" },
+        { id: 6, tipo_id: 1, tipo: "SEN0193", categoria: "SENSOR", estado: "OPERATIVO", nombre_personalizado: "A1" },
+      ]);
+      throw new Error(`Solicitud inesperada: ${url}`);
+    });
+    const onHide = jest.fn();
+
+    render(<DispositivosForm
+      show
+      onHide={onHide}
+      onGuardado={jest.fn()}
+      dispositivo={{ id: 7, nombre: "Nodo 7", ubicacion_id: 2, estado: "OPERATIVO", tipo_alimentacion: "CORRIENTE_DIRECTA", largo: 1, ancho: 1, altura: 1 }}
+    />);
+
+    await waitFor(() => expect(document.getElementById("sensor-firmware-hint-5")).toHaveTextContent("SEN0193 en A0 · humedad del sustrato"));
+    expect(document.getElementById("sensor-firmware-hint-6")).toHaveTextContent('Guardado como "sen-6": el firmware no lo reconoce');
+    expect(screen.getAllByText("sen0193-")).toHaveLength(2);
+
+    const segundo = document.getElementById("sensor-firmware-id-6");
+    expect(segundo).toHaveValue("");
+    expect(screen.getByRole("option", { name: "1 · canal A0 (en uso)" })).toBeDisabled();
+    fireEvent.change(segundo, { target: { value: "2" } });
+    expect(document.getElementById("sensor-firmware-hint-6")).toHaveTextContent("SEN0193 en A1 · humedad del sustrato");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => expect(onHide).toHaveBeenCalled());
+    expect(fetchAuth).toHaveBeenCalledWith(
+      expect.stringMatching(/\/api\/gateway\/v1\/nodes\/7\/sensors$/),
+      expect.objectContaining({ method: "PUT", body: JSON.stringify({ sensor_id: 6, sensor_firmware_id: "sen0193-2" }) }),
     );
   });
 });

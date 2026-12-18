@@ -4,6 +4,7 @@ import Modal from "react-bootstrap/Modal";
 import { fetchAuth } from "../../utils/fetchAuth";
 import ConfigSyncStatus from "../ui/ConfigSyncStatus";
 import { cambioPendiente, useConfigSync } from "../../utils/configSync";
+import { IDS_FIRMWARE_CONOCIDOS, PATRON_ID_FIRMWARE, esIdFirmwareConocido, modeloFirmware, normalizarIdFirmware, numeroIdFirmware } from "../../utils/sensorFirmwareIds";
 import EstadoSolicitado from "../ui/EstadoSolicitado";
 import { API_URL, getAssetUrl } from "../../utils/api";
 import { mostrarPorcentajeBateria } from "../../utils/dispositivoFormatters";
@@ -176,13 +177,61 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
   function cambiosSensoresPendientes() {
     return componentes.filter((item) => item.categoria === "SENSOR").map((item) => {
       const nombreNuevo = nombresSensores[item.id] ?? item.nombre_personalizado ?? "";
-      const idNuevo = String(idsFirmwareSensores[item.id] ?? "").trim();
+      const idEscrito = String(idsFirmwareSensores[item.id] ?? "").trim();
+      const idNuevo = esIdFirmwareConocido(idEscrito) ? normalizarIdFirmware(idEscrito) : idEscrito;
       return {
         item,
         nombre: nombreNuevo !== (item.nombre_personalizado ?? "") ? nombreNuevo : null,
         idFirmware: item.estado !== "RETIRADO" && idNuevo && idNuevo !== (idsFirmwareGuardados[item.id] ?? "") ? idNuevo : null,
       };
     }).filter((cambio) => cambio.nombre !== null || cambio.idFirmware !== null);
+  }
+
+  function idFirmwareRepetido(item) {
+    const valor = normalizarIdFirmware(idsFirmwareSensores[item.id]);
+    if (!valor) return false;
+    return componentes.some((otro) => otro.categoria === "SENSOR" && otro.estado !== "RETIRADO" && otro.id !== item.id &&
+      normalizarIdFirmware(idsFirmwareSensores[otro.id]) === valor);
+  }
+
+  // Ayuda bajo el campo: qué sensor físico es, o por qué el ID no servirá.
+  function avisoIdFirmware(item) {
+    const valor = String(idsFirmwareSensores[item.id] ?? "").trim();
+    const guardado = idsFirmwareGuardados[item.id] ?? "";
+    const modelo = modeloFirmware(item.tipo, item.nombre);
+    if (!valor) return { clase: "is-warning", texto: "Sin ID: el gateway no publicará este sensor." };
+    if (modelo && numeroIdFirmware(valor, modelo) === null) {
+      return { clase: "is-warning", texto: `Guardado como "${guardado || valor}": el firmware no lo reconoce y sus lecturas no llegarán. Elija el número para corregirlo.` };
+    }
+    if (!PATRON_ID_FIRMWARE.test(valor)) return { clase: "is-error", texto: "Use solo letras, números, punto, guion, guion bajo o dos puntos." };
+    if (idFirmwareRepetido(item)) return { clase: "is-error", texto: "Repetido: otro sensor de este nodo ya usa este ID." };
+    const conocido = IDS_FIRMWARE_CONOCIDOS.find((opcion) => opcion.id === normalizarIdFirmware(valor));
+    if (!conocido) return { clase: "is-warning", texto: "El firmware actual no reconoce este ID: sus lecturas no llegarán." };
+    return { clase: "is-ok", texto: conocido.texto };
+  }
+
+  // Campo del ID: prefijo fijo según el modelo y solo se elige el número; otros modelos usan texto libre.
+  function campoIdFirmware(item) {
+    const modelo = modeloFirmware(item.tipo, item.nombre);
+    const comunes = { id: `sensor-firmware-id-${item.id}`, "aria-describedby": `sensor-firmware-hint-${item.id}` };
+    if (!modelo) {
+      return <input {...comunes} className="form-control" maxLength={100} pattern="[A-Za-z0-9._:-]+" placeholder="Ej. bme280-1"
+        value={idsFirmwareSensores[item.id] ?? ""} onChange={(event) => setIdsFirmwareSensores((actuales) => ({ ...actuales, [item.id]: event.target.value }))} />;
+    }
+    const numero = numeroIdFirmware(idsFirmwareSensores[item.id], modelo);
+    const usados = new Set(componentes.filter((otro) => otro.categoria === "SENSOR" && otro.estado !== "RETIRADO" && otro.id !== item.id)
+      .map((otro) => normalizarIdFirmware(idsFirmwareSensores[otro.id])));
+    return <div className="input-group input-group-sm node-firmware-id-input">
+      <span className="input-group-text">{modelo.prefijo}</span>
+      <select {...comunes} className="form-select" value={numero ?? ""}
+        onChange={(event) => setIdsFirmwareSensores((actuales) => ({ ...actuales, [item.id]: event.target.value ? `${modelo.prefijo}${event.target.value}` : (idsFirmwareGuardados[item.id] ?? "") }))}>
+        {numero === null && <option value="">Elija…</option>}
+        {modelo.numeros.map((opcion) => {
+          const enUso = usados.has(`${modelo.prefijo}${opcion.numero}`);
+          return <option key={opcion.numero} value={opcion.numero} disabled={enUso}>{opcion.texto}{enUso ? " (en uso)" : ""}</option>;
+        })}
+      </select>
+    </div>;
   }
 
   async function guardarCambiosSensores(cambios) {
@@ -370,10 +419,16 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
       return;
     }
     const cambiosSensores = esEdicion ? cambiosSensoresPendientes() : [];
-    const idInvalido = cambiosSensores.find((cambio) => cambio.idFirmware !== null && !/^[A-Za-z0-9._:-]+$/.test(cambio.idFirmware));
+    const idInvalido = cambiosSensores.find((cambio) => cambio.idFirmware !== null && !PATRON_ID_FIRMWARE.test(cambio.idFirmware));
     if (idInvalido) {
       setError("Revise el ID en el firmware de los sensores: use solo letras, números, punto, guion, guion bajo o dos puntos.");
       document.getElementById(`sensor-firmware-id-${idInvalido.item.id}`)?.focus();
+      return;
+    }
+    const idRepetido = cambiosSensores.find((cambio) => cambio.idFirmware !== null && idFirmwareRepetido(cambio.item));
+    if (idRepetido) {
+      setError(`El ID en el firmware ${idRepetido.idFirmware} está repetido. Cada sensor del nodo necesita un ID distinto.`);
+      document.getElementById(`sensor-firmware-id-${idRepetido.item.id}`)?.focus();
       return;
     }
     setGuardando(true);
@@ -671,7 +726,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
         {nodoActivoId && (
           <div className="node-components-card">
             <div className="node-components-heading">
-              <div><h3>Dispositivos y actuadores</h3><small>Asigne aquí los sensores y actuadores instalados en este nodo. Los nombres e ID se guardan con el botón de abajo.</small></div>
+              <div><h3>Dispositivos y actuadores</h3><small>Asigne aquí los sensores y actuadores instalados en este nodo. El ID en el firmware debe coincidir con el sensor físico; el nombre para mostrar va aparte. Todo se guarda con el botón de abajo.</small><details className="node-firmware-ids-help"><summary>IDs que reconoce el firmware</summary><ul>{IDS_FIRMWARE_CONOCIDOS.map((opcion) => <li key={opcion.id}><code>{opcion.id}</code> {opcion.texto}</li>)}</ul></details></div>
               <span>{componentes.length}</span>
             </div>
             <div className="hardware-note hardware-note--compact" role="note">
@@ -697,7 +752,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
               {componentes.map((item) => (
                 <div className={`node-component-item node-component-item--${item.categoria === "ACTUADOR" ? "actuator" : "sensor"}`} key={`${item.categoria}-${item.id}`}>
                   <div className="node-component-info"><strong>{item.categoria === "ACTUADOR" ? "Actuador" : "Sensor"}</strong><small>{item.tipos_dato || item.tipo || item.nombre}</small><small className="admin-record-id">ID del dispositivo: {item.id}</small></div>
-                  {item.categoria === "SENSOR" && <div className="node-component-display-name node-component-fields"><div className="node-component-field"><label htmlFor={`sensor-display-name-${item.id}`}>Nombre para mostrar</label><div><input id={`sensor-display-name-${item.id}`} className="form-control" maxLength={255} placeholder={`Por ejemplo, ${item.nombre || "Sensor"} 1 o Tomate norte`} value={nombresSensores[item.id] ?? item.nombre_personalizado ?? ""} onChange={(event) => setNombresSensores((actuales) => ({ ...actuales, [item.id]: event.target.value }))} /></div></div>{item.estado !== "RETIRADO" && <div className="node-component-field"><label htmlFor={`sensor-firmware-id-${item.id}`}>ID en el firmware</label><div><input id={`sensor-firmware-id-${item.id}`} className="form-control" maxLength={100} pattern="[A-Za-z0-9._:-]+" placeholder="Ej. dht22-1 o sen0193-1" value={idsFirmwareSensores[item.id] ?? ""} onChange={(event) => setIdsFirmwareSensores((actuales) => ({ ...actuales, [item.id]: event.target.value }))} /></div></div>}</div>}
+                  {item.categoria === "SENSOR" && <div className="node-component-display-name node-component-fields"><div className="node-component-field"><label htmlFor={`sensor-display-name-${item.id}`}>Nombre para mostrar</label><div><input id={`sensor-display-name-${item.id}`} className="form-control" maxLength={255} placeholder={`Por ejemplo, ${item.nombre || "Sensor"} 1 o Tomate norte`} value={nombresSensores[item.id] ?? item.nombre_personalizado ?? ""} onChange={(event) => setNombresSensores((actuales) => ({ ...actuales, [item.id]: event.target.value }))} /></div></div>{item.estado !== "RETIRADO" && <div className="node-component-field"><label htmlFor={`sensor-firmware-id-${item.id}`}>ID en el firmware</label><div>{campoIdFirmware(item)}</div><small id={`sensor-firmware-hint-${item.id}`} className={`node-firmware-id-hint ${avisoIdFirmware(item).clase}`}>{avisoIdFirmware(item).texto}</small></div>}</div>}
                                     <select className="form-select node-component-type-select" value={item.tipo_id || ""} onChange={(e) => actualizarComponente(item, { tipo_id: Number(e.target.value) })} aria-label={`Tipo de ${item.tipo || item.nombre}`}>
                     {tiposComponente.filter((opcion) => opcion.categoria === item.categoria).map((opcion) => <option key={opcion.id} value={opcion.id}>{opcion.nombre}</option>)}
                   </select>
