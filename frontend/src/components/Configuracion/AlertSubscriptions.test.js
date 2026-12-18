@@ -51,6 +51,8 @@ describe("configuración de alertas por ubicación", () => {
     const communicationSection = await screen.findByRole("group", { name: "Nodo sin comunicación" });
     const batterySection = screen.getByRole("group", { name: "Nodo con batería baja" });
     expect(within(communicationSection).getByLabelText(/Nodo 7/)).toBeChecked();
+    expect(within(communicationSection).queryByText("Centro")).not.toBeInTheDocument();
+    expect(within(communicationSection).queryByText("Sur")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Correo destinatario 1")).toHaveValue("admin@example.com");
     expect(within(batterySection).getByLabelText(/Nodo 7/)).toBeChecked();
     const directNode = within(batterySection).getByLabelText(/Nodo 8/);
@@ -185,11 +187,11 @@ describe("configuración de alertas por ubicación", () => {
     expect(screen.getByLabelText("Correo destinatario 1")).toHaveValue("operador@example.com");
   });
 
-  test("muestra el envío de correo de prueba y los interruptores de estado", async () => {
+  test("oculta el correo de prueba y conserva los interruptores de estado", async () => {
     render(<AlertSubscriptions />);
     await screen.findAllByText("Nodo 7");
-    expect(screen.getByLabelText("Destinatario de prueba")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Enviar prueba/ })).toBeDisabled();
+    expect(screen.queryByLabelText("Destinatario de prueba")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Enviar prueba/ })).not.toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Habilitar alertas para el correo 1" })).toBeChecked();
     expect(screen.getAllByText("Aviso activo")).toHaveLength(2);
     expect(screen.queryByText("OPERATIVO")).not.toBeInTheDocument();

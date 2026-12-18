@@ -356,7 +356,6 @@
 .alert-subscriptions__node input { width: 1.15rem; height: 1.15rem; flex: 0 0 auto; margin: 0; }
 .alert-subscriptions__node-copy { display: grid; min-width: 0; flex: 1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .14rem .65rem; }
 .alert-subscriptions__node-copy > strong { min-width: 0; color: var(--alerts-text); font-size: .9rem; }
-.alert-subscriptions__node-meta { grid-column: 1; }
 .alert-subscriptions__node-state { grid-column: 2; grid-row: 1 / span 2; justify-self: end; padding: .22rem .48rem; border: 1px solid var(--alerts-border); border-radius: 999px; font-size: .68rem !important; font-weight: 700; text-align: center; }
 .alert-subscriptions__node .alert-subscriptions__connection { grid-column: 1 / -1; margin-top: .1rem; font-size: .73rem; }
 .alert-subscriptions__connection.is-recibiendo { color: #39734d; }

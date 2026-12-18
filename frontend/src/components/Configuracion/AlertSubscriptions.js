@@ -23,7 +23,7 @@ const NODES_PER_PAGE = 3;
 const RECIPIENTS_PER_PAGE = 5;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Envío de prueba: sirve para comprobar el servicio de correo sin abrir una alerta.
-const SHOW_EMAIL_TEST = true;
+const SHOW_EMAIL_TEST = false;
 const NODE_STATE_LABELS = { OPERATIVO: "Operativo", INACTIVO: "Inactivo", "EN MANTENIMIENTO": "En mantenimiento", FALLANDO: "Sin respuesta" };
 
 async function requestJson(url, options) {
@@ -421,7 +421,6 @@ export default function AlertSubscriptions() {
                       onChange={(event) => updateEvent(item.event_type, { node_ids: event.target.checked ? [...item.node_ids, Number(node.id)] : item.node_ids.filter((id) => id !== Number(node.id)) })} />
                     <span className="alert-subscriptions__node-copy">
                       <strong>{node.nombre || `Nodo ${node.id}`}</strong>
-                      <small className="alert-subscriptions__node-meta">{node.zona || "Sin zona"}</small>
                       {nodeTags.length > 0 && <small className="alert-subscriptions__node-state">{nodeTags.join(" · ")}</small>}
                       {node.estado_comunicacion && <small className={`alert-subscriptions__connection is-${node.estado_comunicacion.toLowerCase()}`}>
                         {CONNECTION_LABELS[node.estado_comunicacion] || "Estado de comunicación no disponible"}
