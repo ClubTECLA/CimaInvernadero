@@ -59,6 +59,8 @@ En Configuración → Gateways → Detectados aparecen las placas que el gateway
 - **Aceptar y vincular:** asocia la MAC a la ficha de un nodo. La API asigna el ID de placa (de la ficha o uno nuevo) y el gateway se lo entrega.
 - **Rechazar:** solo oculta la placa de la lista, aunque el gateway la siga oyendo. No toca nodos, vínculos ni lecturas. Las rechazadas quedan aparte y se deshacen con **Restaurar** (`POST /v1/gateways/:id/candidates/restore`).
 
+Después de vincular, cada sensor del nodo necesita su **ID en el firmware** (Nodos → Editar): `dht22-1`, `veml7700-1` o `sen0193-1` … `sen0193-4`, exactamente como lo reporta el nodo. Un ID distinto (por ejemplo `dht-4`) hace que el gateway descarte esas lecturas. Detalle en `integracion-gateway.md`, sección "ID de firmware de los sensores".
+
 ## 7. Reemplazar placa o mover un nodo de gateway
 
 - **Reemplazar placa:** en el nodo vinculado, indique la MAC nueva. Se cierra el vínculo anterior (queda en el historial), se actualiza la ficha y se crea el vínculo nuevo. Los sensores y las lecturas se conservan.

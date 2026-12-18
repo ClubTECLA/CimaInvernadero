@@ -15,7 +15,23 @@ Cada equipo tiene varios números distintos. Confundirlos es la falla más comú
 | `nodo_id` | ID SQL del nodo (el "ID del nodo" de la tarjeta en la web) | Tabla `dispositivo`. No viaja por radio. |
 | `firmware_node_id` | ID técnico de la placa (el "ID automático" en la ficha) | Lo asigna la API (de la ficha o reservando uno nuevo, `utils/firmwareNodeId.js`); viaja en el manifiesto y el nodo lo guarda en su NVS. |
 | `mac_address` | MAC Wi-Fi del nodo. Es lo que identifica a la placa al vincularla | `dispositivo` y vínculo. Cambia si se cambia la placa. No sirve como autenticación. |
-| `sensor_firmware_id` + `canal` | Nombre del sensor dentro de la placa (por ejemplo `sen0193-1`, `ads1115:a0`) | `nodo_sensor`. El gateway lo traduce a `sensor_id`. |
+| `sensor_firmware_id` | Nombre del sensor dentro de la placa (`dht22-1`, `veml7700-1`, `sen0193-1` … `sen0193-4`) | `nodo_sensor`. El gateway lo traduce a `sensor_id`; ver la sección siguiente. |
+
+## ID de firmware de los sensores
+
+Cada sensor registrado en la web (Nodos → Editar → Dispositivos y actuadores → **ID en el firmware**) debe tener exactamente uno de estos identificadores. La tabla está fija en el gateway (`firmware/gateway/src/telemetria/puente_telemetria.c`, comparación exacta con `strcmp`, distingue mayúsculas):
+
+| ID en el firmware | Sensor | Cuándo existe en el nodo |
+|---|---|---|
+| `dht22-1` | DHT22 (temperatura y humedad del aire) | DHT22 activado en `menuconfig` |
+| `veml7700-1` | VEML7700 (luz) | VEML7700 activado en `menuconfig` |
+| `sen0193-1` … `sen0193-4` | SEN0193 en los canales A0 … A3 del ADS1115 | ADS1115 y cada canal activados en `menuconfig` |
+
+- Solo se puede usar un ID que el nodo realmente reporte según lo activado en `menuconfig`.
+- Es único **dentro de cada nodo**: varios nodos pueden tener `dht22-1`. El nombre para mostrar del sensor es libre.
+- El nodo se identifica por su MAC; no hay un número de nodo en `menuconfig` que deba coincidir.
+- Si el ID no coincide (por ejemplo `dht-4`, `DHT22-1` o `sen-8`), las lecturas llegan al gateway pero **se descartan** sin publicarse. La web antes no avisaba; revisar este dato primero cuando un sensor no muestra datos y el nodo sí se comunica.
+- Si se agrega un tipo de sensor nuevo al firmware, hay que agregar su ID a esa tabla del gateway y documentarlo aquí y en la web.
 
 ## Rutas que usa el gateway
 
@@ -52,6 +68,7 @@ Con token de usuario: registrar, editar y borrar gateways (`/v1/gateways`), list
 
 | Síntoma | Causa probable | Dónde revisar |
 |---|---|---|
+| Un sensor no muestra datos pero el nodo sí se comunica | El ID en el firmware no coincide con la tabla (por ejemplo `dht-4`). Las lecturas se descartan. | Ficha del nodo en la web; sección "ID de firmware de los sensores". |
 | Ningún dato nuevo de ningún nodo | Gateway sin Wi-Fi, URL de la API mal escrita o clave inválida (401). | LED del gateway, página local (pestaña Conexión), registros de Railway. |
 | Un nodo sin datos, los demás bien | Nodo dormido o sin batería, fuera de alcance, no vinculado o con ID/MAC distintos a la ficha. | Página local del gateway (último reporte, señal), ficha del nodo. |
 | "Pendiente" que no se confirma | El gateway no ha descargado el manifiesto o no tiene red. | `GET /v1/config-sync`, tabla `gateway_manifest_receipt`. |
