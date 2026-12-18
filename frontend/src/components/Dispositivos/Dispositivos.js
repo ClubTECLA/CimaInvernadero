@@ -32,6 +32,7 @@ import {
   estadoEtiquetas,
   mostrarAntiguedad,
   esMedicionVieja,
+  formatearValorLectura,
 } from "../../utils/dispositivoFormatters";
 
 const INTERVALO_ACTUALIZACION_NODOS_MS = 15000;
@@ -47,14 +48,6 @@ function nivelBateria(dispositivo) {
   if (!tienePorcentajeBateria(dispositivo)) return "";
   const porcentaje = Number(dispositivo.bateria_porcentaje);
   return porcentaje <= 20 ? "is-low" : porcentaje <= 50 ? "is-medium" : "is-high";
-}
-
-function formatearValorLectura(valor) {
-  if (valor === null || valor === undefined || String(valor).trim() === "") return "Sin lectura";
-  const numerico = Number(valor);
-  return Number.isFinite(numerico)
-    ? new Intl.NumberFormat("es-MX", { maximumSignificantDigits: 5, useGrouping: false }).format(numerico)
-    : String(valor);
 }
 
 function origenLectura(lectura, nodoId) {

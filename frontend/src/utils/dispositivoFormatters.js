@@ -108,3 +108,17 @@ export function esMedicionVieja(fecha, dispositivo, ahora = Date.now()) {
   if (!instante) return true;
   return (Number(ahora) - instante.getTime()) / 1000 > plazoMedicionActualSegundos(dispositivo);
 }
+
+// Conserva valores pequeños sin mostrar largas expansiones decimales.
+export function formatearValorLectura(valor) {
+  if (valor === null || valor === undefined || String(valor).trim() === "") return "Sin lectura";
+  const numero = Number(valor);
+  if (!Number.isFinite(numero)) return String(valor);
+  const magnitud = Math.abs(numero);
+  return new Intl.NumberFormat("es-MX", {
+    useGrouping: false,
+    ...(magnitud > 0 && magnitud < 0.01
+      ? { maximumSignificantDigits: 2 }
+      : { maximumFractionDigits: 2 }),
+  }).format(numero);
+}

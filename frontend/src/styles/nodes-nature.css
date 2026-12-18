@@ -579,23 +579,29 @@
 .monitorin-nodes .node-reading-measure {
   display: flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: .4rem;
+  gap: .3rem .55rem;
   text-align: left;
 }
-.monitorin-nodes .node-reading-measure b { font-size: .96rem; }
+.monitorin-nodes .node-reading-measure b {
+  flex: 0 0 auto;
+  overflow: visible;
+  font-size: .96rem;
+  white-space: nowrap;
+}
 .monitorin-nodes .node-reading-measure b small { font-size: .7rem; }
 .monitorin-nodes .node-reading-measure time {
   display: inline-flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: .22rem;
-  overflow: hidden;
+  justify-content: flex-start;
+  gap: .15rem .3rem;
+  overflow: visible;
   font-size: .65rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 @container (max-width: 680px) {
@@ -681,5 +687,5 @@
 .monitorin-nodes .node-reading-measure time { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .1rem .3rem; }
 .monitorin-nodes .node-reading-age { font-weight: 700; }
 .monitorin-nodes .node-reading-date { opacity: .8; }
-.monitorin-nodes .node-reading-row.is-stale .node-reading-measure b { opacity: .7; }
+.monitorin-nodes .node-reading-row.is-stale .node-reading-measure b { opacity: 1; }
 .monitorin-nodes .node-reading-row.is-stale .node-reading-age { color: #c9952b; }
