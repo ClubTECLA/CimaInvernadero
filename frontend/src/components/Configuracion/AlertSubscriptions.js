@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FiAlertTriangle, FiBattery, FiBell, FiChevronDown, FiChevronLeft, FiChevronRight, FiMail, FiMapPin, FiRefreshCw, FiWifiOff } from "react-icons/fi";
+import { FiAlertTriangle, FiBattery, FiBell, FiChevronDown, FiChevronLeft, FiChevronRight, FiMail, FiMapPin, FiRefreshCw, FiTrash2, FiWifiOff } from "react-icons/fi";
 import { useLocation } from "../../context/LocationContext";
 import { API_URL } from "../../utils/api";
 import { fetchAuth } from "../../utils/fetchAuth";
@@ -22,8 +22,9 @@ const CONNECTION_LABELS = {
 const NODES_PER_PAGE = 3;
 const RECIPIENTS_PER_PAGE = 5;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-// Cambiar a true cuando se quiera volver a mostrar el envío de prueba.
-const SHOW_EMAIL_TEST = false;
+// Envío de prueba: sirve para comprobar el servicio de correo sin abrir una alerta.
+const SHOW_EMAIL_TEST = true;
+const NODE_STATE_LABELS = { OPERATIVO: "Operativo", INACTIVO: "Inactivo", "EN MANTENIMIENTO": "En mantenimiento", FALLANDO: "Sin respuesta" };
 
 async function requestJson(url, options) {
   const response = await fetchAuth(url, options);
@@ -308,10 +309,9 @@ export default function AlertSubscriptions() {
           <div className="alert-subscriptions__recipient-panel">
             <div className="alert-subscriptions__recipient-heading">
               <div><strong><FiMail aria-hidden="true" /> Destinatarios de {location?.nombre}</strong>
-                <small>Administre quién recibe avisos y qué eventos están activos en esta ubicación.</small></div>
+                <small>Quién recibe los avisos de esta ubicación.</small></div>
               <button type="button" className="alert-subscriptions__recipient-add" onClick={addRecipient} disabled={saving || editingRecipientIndex !== null}>Añadir correo</button>
             </div>
-            <p className="alert-subscriptions__provider-note">Por ahora, Monitorin envía las alertas desde una cuenta Gmail. Puede registrar cualquier dirección de correo válida como destinataria.</p>
             <div className="alert-subscriptions__recipient-table-wrap">
               <table className="alert-subscriptions__recipient-table">
                 <thead><tr><th scope="col">Correo</th><th scope="col">Recibe estos avisos</th><th scope="col">Estado</th><th scope="col"><span className="visually-hidden">Acciones</span></th></tr></thead>
@@ -336,15 +336,15 @@ export default function AlertSubscriptions() {
                       {!events.some((item) => item.enabled && item.node_ids.length) && <small className="alert-subscriptions__no-events">Sin avisos activos en esta ubicación</small>}
                     </div></td>
                     <td data-label="Estado"><label className="alert-subscriptions__recipient-status">
-                      <input type="checkbox" checked={recipient.enabled} onChange={(event) => setRecipients((current) => current.map((item, row) => row === index ? { ...item, enabled: event.target.checked } : item))} aria-label={`Habilitar alertas para el correo ${index + 1}`} disabled={saving} />
-                      <span>{recipient.enabled ? "Habilitado" : "Deshabilitado"}</span>
+                      <input type="checkbox" role="switch" className="alert-subscriptions__switch" checked={recipient.enabled} onChange={(event) => setRecipients((current) => current.map((item, row) => row === index ? { ...item, enabled: event.target.checked } : item))} aria-label={`Habilitar alertas para el correo ${index + 1}`} disabled={saving} />
+                      <span>{recipient.enabled ? "Activo" : "En pausa"}</span>
                     </label></td>
                     <td data-label="Acciones"><div className="alert-subscriptions__recipient-actions">
                       {isEditing ? <>
                         <button type="button" className="alert-subscriptions__primary-action" onClick={() => saveRecipient(index)} disabled={saving || loading} aria-label={`Guardar correo destinatario ${index + 1}`}>{saving ? "Guardando…" : "Guardar"}</button>
                         <button type="button" className="alert-subscriptions__recipient-cancel" onClick={cancelRecipientEdit} disabled={saving}>Cancelar</button>
                       </> : <button type="button" className="alert-subscriptions__recipient-edit" onClick={() => startEditingRecipient(index)} disabled={saving || editingRecipientIndex !== null} aria-label={`Editar correo destinatario ${index + 1}`}>Editar</button>}
-                      <button type="button" className="alert-subscriptions__recipient-remove" onClick={() => removeRecipient(index)} aria-label={`Quitar correo destinatario ${index + 1}`} title="Quitar correo" disabled={saving}>×</button>
+                      <button type="button" className="alert-subscriptions__recipient-remove" onClick={() => removeRecipient(index)} aria-label={`Quitar correo destinatario ${index + 1}`} title="Quitar correo" disabled={saving}><FiTrash2 aria-hidden="true" /></button>
                     </div></td>
                   </tr>;
                   })}
@@ -362,7 +362,7 @@ export default function AlertSubscriptions() {
               nextLabel="Más correos"
               pageText={`${firstRecipientIndex + 1}–${Math.min(firstRecipientIndex + RECIPIENTS_PER_PAGE, recipients.length)} de ${recipients.length}`}
             />}
-            <small>Los eventos y nodos seleccionados abajo se aplican a los correos habilitados. Puede agregar tantos destinatarios como necesite. Al reactivar un correo, recibirá alertas nuevas; no se reenvían incidencias que ya estaban abiertas.</small>
+            <small className="alert-subscriptions__recipient-note">Los avisos que active abajo llegan a todos los correos activos. Un correo que se reactiva solo recibe alertas nuevas.</small>
           </div>
 
           <div className="alert-subscriptions__event-list">
@@ -377,9 +377,10 @@ export default function AlertSubscriptions() {
                 </legend>
                 <p className="alert-subscriptions__event-description">{meta.description}</p>
                 <label className="alert-subscriptions__toggle">
-                  <input type="checkbox" checked={item.enabled} onChange={(event) => updateEvent(item.event_type, { enabled: event.target.checked })} />
+                  <input type="checkbox" role="switch" checked={item.enabled} onChange={(event) => updateEvent(item.event_type, { enabled: event.target.checked })} />
                   <span className="alert-subscriptions__toggle-track" aria-hidden="true" />
-                  <strong>Activar aviso</strong>
+                  <strong>{item.enabled ? "Aviso activo" : "Aviso apagado"}</strong>
+                  <small>{item.enabled ? "Se enviará correo" : "No se enviará correo"}</small>
                 </label>
                 {batteryEvent && <label className="alert-subscriptions__threshold">Avisar cuando la batería llegue a
                   <span><input type="number" min="1" max="50" step="1" value={item.battery_threshold} onChange={(event) => updateEvent(item.event_type, { battery_threshold: Number(event.target.value) })} disabled={!item.enabled} /> % o menos</span>
@@ -394,7 +395,7 @@ export default function AlertSubscriptions() {
                   const lastNode = Math.min((page + 1) * NODES_PER_PAGE, snapshot.nodos.length);
                   return <>
                   <div className="alert-subscriptions__nodes-title">
-                    <div><strong>Nodos a vigilar</strong><small>Los nodos inactivos o en mantenimiento se omiten.</small></div>
+                    <div><strong>Nodos a vigilar</strong><small>{item.enabled ? "Los inactivos o en mantenimiento se omiten." : "Active el aviso para elegir nodos."}</small></div>
                     <div className="alert-subscriptions__node-selection-actions">
                       <span>{item.node_ids.length} de {eligibleNodes.length}</span>
                       <button type="button" onClick={() => updateEvent(item.event_type, {
@@ -408,14 +409,20 @@ export default function AlertSubscriptions() {
                   {pageNodes.map((node) => {
                     const selected = item.node_ids.includes(Number(node.id));
                     const disabled = !item.enabled || (batteryEvent && node.tipo_alimentacion !== "BATERIA");
-                    const nodeState = node.estado_administrativo || node.estado || "Sin estado";
+                    const nodeStateKey = String(node.estado_administrativo || node.estado || "").toUpperCase();
+                    // Solo se marca lo que impide la alerta: estado distinto de operativo o nodo sin batería.
+                    const nodeTags = [
+                      nodeStateKey && nodeStateKey !== "OPERATIVO" ? NODE_STATE_LABELS[nodeStateKey] || nodeStateKey.toLowerCase() : null,
+                      !nodeStateKey ? "Sin estado" : null,
+                      batteryEvent && node.tipo_alimentacion !== "BATERIA" ? "Sin batería" : null,
+                    ].filter(Boolean);
                     return <label key={node.id} className={`alert-subscriptions__node${selected ? " is-selected" : ""}${disabled ? " is-disabled" : ""}`}>
                     <input type="checkbox" checked={selected} disabled={disabled}
                       onChange={(event) => updateEvent(item.event_type, { node_ids: event.target.checked ? [...item.node_ids, Number(node.id)] : item.node_ids.filter((id) => id !== Number(node.id)) })} />
                     <span className="alert-subscriptions__node-copy">
                       <strong>{node.nombre || `Nodo ${node.id}`}</strong>
                       <small className="alert-subscriptions__node-meta">{node.zona || "Sin zona"}</small>
-                      <small className="alert-subscriptions__node-state">{nodeState}{batteryEvent && node.tipo_alimentacion !== "BATERIA" ? " · Sin batería" : ""}</small>
+                      {nodeTags.length > 0 && <small className="alert-subscriptions__node-state">{nodeTags.join(" · ")}</small>}
                       {node.estado_comunicacion && <small className={`alert-subscriptions__connection is-${node.estado_comunicacion.toLowerCase()}`}>
                         {CONNECTION_LABELS[node.estado_comunicacion] || "Estado de comunicación no disponible"}
                       </small>}

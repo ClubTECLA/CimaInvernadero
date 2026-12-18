@@ -185,11 +185,15 @@ describe("configuración de alertas por ubicación", () => {
     expect(screen.getByLabelText("Correo destinatario 1")).toHaveValue("operador@example.com");
   });
 
-  test("oculta temporalmente el envío de correo de prueba", async () => {
+  test("muestra el envío de correo de prueba y los interruptores de estado", async () => {
     render(<AlertSubscriptions />);
     await screen.findAllByText("Nodo 7");
-    expect(screen.queryByRole("button", { name: /Enviar prueba/ })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Destinatario de prueba")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Destinatario de prueba")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Enviar prueba/ })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "Habilitar alertas para el correo 1" })).toBeChecked();
+    expect(screen.getAllByText("Aviso activo")).toHaveLength(2);
+    expect(screen.queryByText("OPERATIVO")).not.toBeInTheDocument();
+    expect(screen.getByText("En mantenimiento · Sin batería")).toBeInTheDocument();
   });
 
   test("permite reintentar entregas fallidas de una alerta activa", async () => {
