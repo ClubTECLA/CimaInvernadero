@@ -140,7 +140,7 @@ router.get("/nodos/:id/componentes", async (req, res) => {
       LEFT JOIN tipo_dispositivo t ON t.id = s.tipo_dispositivo_id
       LEFT JOIN tipo_dispositivo_tipo_dato m ON m.tipo_dispositivo_id = t.id
       LEFT JOIN tipo_dato td ON td.id = m.tipo_dato_id
-      WHERE s.dispositivo_id = ?
+      WHERE s.dispositivo_id = ? AND s.estado <> 'RETIRADO'
       GROUP BY s.id
       UNION ALL
       SELECT a.id, a.dispositivo_id AS nodo_id, a.tipo_dispositivo_id AS tipo_id,
@@ -392,12 +392,30 @@ router.delete("/nodos/:nodoId/componentes/:categoria/:id", verificarToken, async
   if (!componente) return res.status(400).json({ error: "La categoría debe ser sensor o actuador" });
   try {
     if (componente.tabla === "sensor") {
-      const [result] = await pool.query(`UPDATE sensor SET estado='RETIRADO'
-        WHERE id=? AND dispositivo_id=?`, [req.params.id, req.params.nodoId]);
-      if (!result.affectedRows) return res.status(404).json({ error: "Sensor no encontrado en este nodo" });
-      await pool.query(`UPDATE nodo_sensor SET activo=0, retirado_en=NOW()
-        WHERE sensor_id=? AND dispositivo_id=? AND activo=1`, [req.params.id, req.params.nodoId]);
-      return res.json({ message: "Sensor retirado; sus lecturas e historial se conservan" });
+      const connection = await pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const [result] = await connection.query(
+          `UPDATE sensor SET estado='RETIRADO' WHERE id=? AND dispositivo_id=?`,
+          [req.params.id, req.params.nodoId],
+        );
+        if (!result.affectedRows) {
+          await connection.rollback();
+          return res.status(404).json({ error: "Sensor no encontrado en este nodo" });
+        }
+        await connection.query(`UPDATE nodo_sensor SET activo=0, retirado_en=NOW()
+          WHERE sensor_id=? AND dispositivo_id=? AND activo=1`, [req.params.id, req.params.nodoId]);
+        await connection.query(`UPDATE actuador a JOIN actuador_regla r ON r.actuador_id=a.id
+          SET a.control_automatico_activo=0 WHERE r.sensor_id=? AND a.dispositivo_id=?`,
+          [req.params.id, req.params.nodoId]);
+        await connection.commit();
+        return res.json({ message: "Sensor retirado de la lista activa; sus lecturas e historial se conservan" });
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally {
+        connection.release();
+      }
     }
     const [result] = await pool.query(
       `DELETE FROM ${componente.tabla} WHERE id = ? AND dispositivo_id = ?`,

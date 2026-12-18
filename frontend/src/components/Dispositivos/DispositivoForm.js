@@ -156,7 +156,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
     try {
       const respuesta = await fetch(`${API_URL}/api/dispositivos/nodos/${id}/componentes`);
       const datos = await leerRespuesta(respuesta, "No fue posible cargar los dispositivos del nodo");
-      setComponentes(datos);
+      setComponentes(datos.filter((item) => item.estado !== "RETIRADO"));
       setNombresSensores((actuales) => Object.fromEntries(datos.filter((item) => item.categoria === "SENSOR").map((item) => [item.id, actuales[item.id] ?? item.nombre_personalizado ?? ""])));
     } catch (errorCarga) {
       setError(errorCarga.message);
@@ -364,7 +364,10 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
   }
 
   async function eliminarComponente(componente) {
-    if (!window.confirm(`¿Eliminar ${componente.tipo || "este componente"} del nodo?`)) return;
+    const pregunta = componente.categoria === "SENSOR"
+      ? `¿Retirar ${componente.tipo || "este sensor"} del nodo? Sus lecturas se conservarán.`
+      : `¿Eliminar ${componente.tipo || "este componente"} del nodo?`;
+    if (!window.confirm(pregunta)) return;
     const categoria = componente.categoria === "ACTUADOR" ? "actuador" : "sensor";
     setComponentSaveStatus("");
     setError(null);
@@ -372,7 +375,7 @@ function DispositivosForm({ show, onHide, onGuardado, dispositivo, ubicacionId }
       const respuesta = await fetchAuth(`${API_URL}/api/dispositivos/nodos/${nodoActivoId}/componentes/${categoria}/${componente.id}`, { method: "DELETE" });
       await leerRespuesta(respuesta, "No fue posible eliminar el componente");
       await cargarComponentes(nodoActivoId);
-      setComponentSaveStatus("Componente retirado. El gateway dejará de publicarlo en su siguiente consulta.");
+      setComponentSaveStatus(categoria === "sensor" ? "Sensor retirado de la lista activa. Su historial se conserva." : "Componente eliminado.");
     } catch (errorComponente) {
       setError(errorComponente.message);
     }

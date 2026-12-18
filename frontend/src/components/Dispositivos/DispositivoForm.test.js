@@ -65,6 +65,38 @@ describe("DispositivosForm: confirmación de cambios de inventario", () => {
     ));
   });
 
+  test("retira un sensor de la lista activa y conserva el historial", async () => {
+    const confirm = jest.spyOn(window, "confirm").mockReturnValue(true);
+    let retirado = false;
+    fetchAuth.mockImplementation(async (url, options = {}) => {
+      if (url.endsWith("/configuracion")) return respuesta({ firmware_node_id: 70007 });
+      if (url.endsWith("/componentes/sensor/5") && options.method === "DELETE") {
+        retirado = true;
+        return respuesta({ message: "Sensor retirado" });
+      }
+      if (url.endsWith("/config-sync")) return respuesta({ nodos: [] });
+      throw new Error("Solicitud inesperada");
+    });
+    global.fetch = jest.fn(async (url) => {
+      if (String(url).includes("/api/catalogos/zonas")) return respuesta([]);
+      if (String(url).endsWith("/api/catalogos/tipos-dispositivo")) return respuesta([{ id: 1, nombre: "DHT22", categoria: "SENSOR" }]);
+      if (String(url).endsWith("/nodos/7/componentes")) return respuesta([
+        { id: 5, tipo_id: 1, tipo: "DHT22", categoria: "SENSOR", estado: retirado ? "RETIRADO" : "OPERATIVO" },
+      ]);
+      throw new Error("Solicitud inesperada");
+    });
+    try {
+      render(<DispositivosForm show onHide={jest.fn()} onGuardado={jest.fn()}
+        dispositivo={{ id: 7, nombre: "Nodo 7", ubicacion_id: 2, estado: "OPERATIVO", tipo_alimentacion: "CORRIENTE_DIRECTA", largo: 1, ancho: 1, altura: 1 }} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Retirar DHT22" }));
+      expect(await screen.findByText(/Sensor retirado de la lista activa/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Retirar DHT22" })).not.toBeInTheDocument();
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Sus lecturas se conservarán"));
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
   test("muestra qué estado de sensor sigue pendiente de confirmar por gateway y nodo", async () => {
     fetchAuth.mockImplementation(async (url) => {
       if (url.endsWith("/api/dispositivos/nodos/7/configuracion")) return respuesta({ firmware_node_id: 70007 });
