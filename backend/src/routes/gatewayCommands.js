@@ -32,6 +32,16 @@ function leerMac(value) {
   return normalizarMacGateway(value);
 }
 
+// Explica por qué una MAC no se aceptó, sin términos técnicos.
+function mensajeMacInvalida(valor, quien) {
+  const texto = String(valor ?? "").trim();
+  if (!texto) return `Escriba la MAC de radio de ${quien}.`;
+  const formatoValido = /^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/i.test(texto);
+  if (formatoValido && /^(?:00:){5}00$/.test(texto)) return "La MAC 00:00:00:00:00:00 no corresponde a ningún equipo.";
+  if (formatoValido) return `La MAC ${texto.toUpperCase()} es de grupo (el primer par es impar) y no puede ser de ${quien}.`;
+  return `“${texto}” no es una MAC válida. Debe tener 6 pares de 0-9 o A-F separados por dos puntos, por ejemplo 38:3E:51:70:78:2C.`;
+}
+
 function comandoPublico(fila) {
   const configRevisionTarget = fila.config_revision_target_u32 === null || fila.config_revision_target_u32 === undefined
     ? null
@@ -94,15 +104,15 @@ function comandoPublico(fila) {
 router.post("/v1/gateways", verificarToken, async (req, res) => {
   const nombre = typeof req.body.nombre === "string" ? req.body.nombre.trim() : "";
   const macAddress = req.body.mac_address == null || req.body.mac_address === "" ? null : leerMac(req.body.mac_address);
-  if (!nombre || nombre.length > 120) return res.status(400).json({ error: "nombre es obligatorio (máximo 120 caracteres)" });
-  if (req.body.mac_address != null && req.body.mac_address !== "" && !macAddress) return res.status(400).json({ error: "mac_address debe ser una MAC unicast válida (formato 24:6F:28:AB:CD:EF)" });
+  if (!nombre || nombre.length > 120) return res.status(400).json({ campo: "nombre", error: "Escriba el nombre del gateway (máximo 120 caracteres)." });
+  if (req.body.mac_address != null && req.body.mac_address !== "" && !macAddress) return res.status(400).json({ campo: "mac_address", error: mensajeMacInvalida(req.body.mac_address, "un gateway") });
   const apiBaseUrl = configuredApiBaseUrl();
   if (!apiBaseUrl) return res.status(503).json({ error: "No se puede registrar el gateway hasta configurar GATEWAY_API_BASE_URL con la URL pública de la API." });
   const locationValue = req.body.ubicacion_id;
   const locationId = locationValue === undefined || locationValue === null || locationValue === "" ? null : Number(locationValue);
   const physicalReference = req.body.referencia_fisica == null ? null : String(req.body.referencia_fisica).trim();
-  if (locationId !== null && (!Number.isInteger(locationId) || locationId < 1)) return res.status(400).json({ error: "ubicacion_id debe ser un ID positivo o null" });
-  if (physicalReference !== null && physicalReference.length > 255) return res.status(400).json({ error: "referencia_fisica no debe superar 255 caracteres" });
+  if (locationId !== null && (!Number.isInteger(locationId) || locationId < 1)) return res.status(400).json({ campo: "ubicacion_id", error: "La ubicación elegida no es válida. Elija otra de la lista." });
+  if (physicalReference !== null && physicalReference.length > 255) return res.status(400).json({ campo: "referencia_fisica", error: "La referencia de montaje no puede pasar de 255 caracteres." });
   const apiKey = randomBytes(32).toString("base64url");
   try {
     if (locationId !== null) {
@@ -182,10 +192,10 @@ router.patch("/v1/gateways/:gateway_id", verificarToken, async (req, res) => {
   const physicalReference = req.body.referencia_fisica == null ? null : String(req.body.referencia_fisica).trim();
   const macAddress = req.body.mac_address == null || req.body.mac_address === "" ? null : leerMac(req.body.mac_address);
   if (!Number.isInteger(gatewayId) || gatewayId < 1) return res.status(400).json({ error: "gateway_id inválido" });
-  if (!nombre || nombre.length > 120) return res.status(400).json({ error: "nombre es obligatorio (máximo 120 caracteres)" });
-  if (locationId !== null && (!Number.isInteger(locationId) || locationId < 1)) return res.status(400).json({ error: "ubicacion_id debe ser un ID positivo o null" });
-  if (physicalReference !== null && physicalReference.length > 255) return res.status(400).json({ error: "referencia_fisica no debe superar 255 caracteres" });
-  if (Object.prototype.hasOwnProperty.call(req.body, "mac_address") && req.body.mac_address != null && req.body.mac_address !== "" && !macAddress) return res.status(400).json({ error: "mac_address debe ser una MAC unicast válida (formato 24:6F:28:AB:CD:EF)" });
+  if (!nombre || nombre.length > 120) return res.status(400).json({ campo: "nombre", error: "Escriba el nombre del gateway (máximo 120 caracteres)." });
+  if (locationId !== null && (!Number.isInteger(locationId) || locationId < 1)) return res.status(400).json({ campo: "ubicacion_id", error: "La ubicación elegida no es válida. Elija otra de la lista." });
+  if (physicalReference !== null && physicalReference.length > 255) return res.status(400).json({ campo: "referencia_fisica", error: "La referencia de montaje no puede pasar de 255 caracteres." });
+  if (Object.prototype.hasOwnProperty.call(req.body, "mac_address") && req.body.mac_address != null && req.body.mac_address !== "" && !macAddress) return res.status(400).json({ campo: "mac_address", error: mensajeMacInvalida(req.body.mac_address, "un gateway") });
   try {
     const [gateway] = await pool.query("SELECT id FROM gateway WHERE id=?", [gatewayId]);
     if (!gateway.length) return res.status(404).json({ error: "No existe el gateway indicado" });
@@ -381,7 +391,7 @@ async function marcarCandidato(req, res, rechazar) {
   const gatewayId = Number(req.params.gateway_id);
   if (!Number.isInteger(gatewayId) || gatewayId < 1) return res.status(400).json({ error: "gateway_id inválido" });
   const mac = leerMac(req.body?.mac_address);
-  if (!mac) return res.status(400).json({ error: "mac_address inválida" });
+  if (!mac) return res.status(400).json({ campo: "mac_address", error: mensajeMacInvalida(req.body?.mac_address, "la placa") });
   try {
     const [result] = await pool.query(`UPDATE gateway_discovery_candidate SET rechazado_en=${rechazar ? "NOW()" : "NULL"}
       WHERE gateway_id=? AND mac_address=?`, [gatewayId, mac]);
@@ -418,9 +428,19 @@ router.put("/v1/gateways/:gateway_id/nodes", verificarToken, async (req, res) =>
   const parsedSampleInterval = requestedSampleInterval == null ? null : Number(requestedSampleInterval);
   const reemplazarPlaca = req.body.reemplazar_placa === true;
   const moverGateway = req.body.mover_gateway === true;
-  if (!Number.isInteger(gatewayId) || gatewayId < 1 || !Number.isInteger(nodeId) || nodeId < 1 || (firmwareNodeIdEnviado && (!Number.isInteger(firmwareNodeId) || firmwareNodeId < 1 || firmwareNodeId > 4294967295)) || !mac || !Number.isInteger(pollInterval) || pollInterval < 60 || pollInterval > 86400 ||
-      (parsedSampleInterval !== null && !isAllowedSampleInterval(parsedSampleInterval))) {
-    return res.status(400).json({ error: `gateway_id, nodo_id SQL, firmware_node_id uint32 positivo, mac_address, management_poll_interval_seconds (60-86400) y sample_interval_s (${describeSampleIntervalRange()}) deben ser válidos` });
+  // Un mensaje por campo, en palabras de quien usa la pantalla.
+  const errorCampo = (campo, error) => res.status(400).json({ campo, error });
+  if (!Number.isInteger(gatewayId) || gatewayId < 1) return errorCampo("gateway_id", "El gateway indicado no es válido. Actualice la página e inténtelo de nuevo.");
+  if (!Number.isInteger(nodeId) || nodeId < 1) return errorCampo("nodo_id", "Elija el nodo que quiere vincular.");
+  if (!mac) return errorCampo("mac_address", mensajeMacInvalida(req.body.mac_address, "la placa"));
+  if (firmwareNodeIdEnviado && (!Number.isInteger(firmwareNodeId) || firmwareNodeId < 1 || firmwareNodeId > 4294967295)) {
+    return errorCampo("firmware_node_id", "El ID de placa debe ser un número entero entre 1 y 4294967295.");
+  }
+  if (!Number.isInteger(pollInterval) || pollInterval < 60 || pollInterval > 86400) {
+    return errorCampo("management_poll_interval_seconds", "El intervalo de consulta debe ser un número entero entre 60 y 86400 segundos.");
+  }
+  if (parsedSampleInterval !== null && !isAllowedSampleInterval(parsedSampleInterval)) {
+    return errorCampo("sample_interval_s", `El intervalo entre lecturas debe estar entre ${describeSampleIntervalRange()}.`);
   }
   const connection = await pool.getConnection();
   try {

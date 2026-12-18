@@ -642,3 +642,8 @@
 .gateway-rejected ul { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 0.4rem; }
 .gateway-rejected li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; color: var(--ui-muted); }
 .gateway-rejected li button { background: transparent; color: var(--ui-primary); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-md); padding: 0.3rem 0.75rem; cursor: pointer; }
+
+/* Mensajes junto al formulario que se usó: error en línea y texto de espera. */
+.gateway-feedback-inline { margin-top: 0.5rem; padding: 0.55rem 0.75rem; font-size: 0.88rem; }
+.gateway-feedback-wait { margin: 0.4rem 0 0; color: var(--ui-muted); font-size: 0.85rem; }
+.gateway-admin input[aria-invalid="true"] { border-color: #d98e88; }

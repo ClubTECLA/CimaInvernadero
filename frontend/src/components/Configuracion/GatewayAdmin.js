@@ -15,6 +15,22 @@ const REGISTROS_POR_PAGINA = 5;
 
 function normalizeMac(value) { return String(value || "").replace(/[:-]/g, "").toUpperCase(); }
 
+// Revisa la MAC antes de enviarla y la deja como la espera la API (AA:BB:CC:DD:EE:FF).
+// Acepta también 383E5170782C o 38-3E-51-70-78-2C.
+export function validarMac(valor, { opcional = false, quien = "la placa" } = {}) {
+  const texto = String(valor || "").trim().toUpperCase();
+  if (!texto) return opcional ? { mac: null } : { error: `Escriba la MAC de radio de ${quien}.` };
+  if (!/^[0-9A-F]{2}([:-]?)[0-9A-F]{2}(\1[0-9A-F]{2}){4}$/.test(texto)) {
+    return { error: `“${texto}” no es una MAC válida. Debe tener 6 pares de 0-9 o A-F separados por dos puntos, por ejemplo 38:3E:51:70:78:2C.` };
+  }
+  const hex = texto.replace(/[:-]/g, "");
+  if (/^0+$/.test(hex)) return { error: "La MAC 00:00:00:00:00:00 no corresponde a ningún equipo." };
+  if (Number.parseInt(hex.slice(0, 2), 16) & 1) {
+    return { error: `La MAC ${hex.match(/.{2}/g).join(":")} es de grupo (el primer par es impar) y no puede ser de ${quien}. Revise el primer par.` };
+  }
+  return { mac: hex.match(/.{2}/g).join(":") };
+}
+
 async function gatewayJson(url, options) {
   let response;
   try {
@@ -130,6 +146,10 @@ export default function GatewayAdmin() {
   const [manualMac, setManualMac] = useState("");
   const [moveOffer, setMoveOffer] = useState(null);
   const [replacingAssignment, setReplacingAssignment] = useState(null);
+  // Qué acción está en curso (para el texto de espera del botón) y en qué formulario mostrar el error.
+  const [accion, setAccion] = useState("");
+  const [feedbackAt, setFeedbackAt] = useState("");
+  const feedbackTopRef = useRef(null);
   const gatewayIdRef = useRef(gatewayId);
   gatewayIdRef.current = gatewayId;
 
@@ -297,19 +317,56 @@ export default function GatewayAdmin() {
     const timer = setInterval(() => { refreshGateway(gatewayId, { silent: true }); }, INTERVALO_SYNC_PENDIENTE_MS);
     return () => clearInterval(timer);
   }, [gatewayId, hasPendingConfig, refreshGateway]);
-  async function createGateway(event) {
-    event.preventDefault();
-    if (!gatewayName.trim()) return;
+  useEffect(() => {
+    if ((notice || (error && !feedbackAt)) && !loading) feedbackTopRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+  }, [notice, error, feedbackAt, loading]);
+
+  function empezar(clave) {
     setBusy(true);
+    setAccion(clave);
     setError("");
     setNotice("");
+    setFeedbackAt("");
+  }
+
+  function terminar() {
+    setBusy(false);
+    setAccion("");
+  }
+
+  // Error de un formulario: se muestra junto a ese formulario y se enfoca el campo, si se indica.
+  function errorEn(lugar, mensaje, campoId) {
+    setNotice("");
+    setError(mensaje);
+    setFeedbackAt(lugar);
+    if (campoId) requestAnimationFrame(() => document.getElementById(campoId)?.focus());
+  }
+
+  function limpiarErrorDe(lugar) {
+    if (feedbackAt === lugar) { setError(""); setFeedbackAt(""); }
+  }
+
+  function feedbackEn(lugar) {
+    return feedbackAt === lugar && error ? <p className="gateway-feedback gateway-feedback-error gateway-feedback-inline" role="alert">{error}</p> : null;
+  }
+
+  function esperaEn(prefijo, texto) {
+    return accion.startsWith(prefijo) ? <p className="gateway-feedback-wait" role="status">{texto}</p> : null;
+  }
+
+  async function createGateway(event) {
+    event.preventDefault();
+    if (!gatewayName.trim()) return errorEn("register", "Escriba el nombre del gateway.", "gateway-new-name");
+    const macGateway = validarMac(newGatewayMacAddress, { opcional: true, quien: "un gateway" });
+    if (macGateway.error) return errorEn("register", macGateway.error, "gateway-new-mac");
+    empezar("register");
     try {
       const created = await gatewayJson(`${gatewayApi}/gateways`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nombre: gatewayName.trim(),
-          mac_address: newGatewayMacAddress.trim() || null,
+          mac_address: macGateway.mac,
           ubicacion_id: newGatewayLocationId ? Number(newGatewayLocationId) : null,
           referencia_fisica: newGatewayPhysicalReference.trim() || null,
         }),
@@ -325,9 +382,9 @@ export default function GatewayAdmin() {
       await refreshGateway(selected || String(created.gateway_id));
       setNotice("Gateway registrado. Guarde la clave ahora: la API solo la entrega una vez.");
     } catch (err) {
-      setError(err.message || "No fue posible registrar el gateway.");
+      errorEn("register", err.message || "No fue posible registrar el gateway.");
     } finally {
-      setBusy(false);
+      terminar();
     }
   }
 
@@ -343,35 +400,34 @@ export default function GatewayAdmin() {
   async function saveGatewayPhysicalLocation(event) {
     event.preventDefault();
     if (!selectedGateway) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
+    const macGateway = validarMac(gatewayMacAddress, { opcional: true, quien: "un gateway" });
+    if (macGateway.error) return errorEn("location", macGateway.error, "gateway-physical-mac");
+    empezar("location");
     try {
       await gatewayJson(`${gatewayApi}/gateways/${gatewayId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nombre: selectedGateway.nombre,
-          mac_address: gatewayMacAddress.trim().toUpperCase(),
+          mac_address: macGateway.mac || "",
           ubicacion_id: gatewayLocationId ? Number(gatewayLocationId) : null,
           referencia_fisica: gatewayPhysicalReference.trim() || null,
         }),
       });
-      setNotice("Datos del gateway actualizados. No cambia las zonas de sus nodos ni sus asignaciones de radio.");
+      if (macGateway.mac) setGatewayMacAddress(macGateway.mac);
+      setNotice("Datos del gateway guardados. No cambian las zonas de sus nodos ni sus vínculos.");
       await refreshInventory(gatewayId);
     } catch (err) {
-      setError(err.message || "No fue posible guardar la ubicación del gateway.");
+      errorEn("location", err.message || "No fue posible guardar los datos del gateway.");
     } finally {
-      setBusy(false);
+      terminar();
     }
   }
 
   async function deleteGateway() {
     if (!selectedGateway) return;
     const deletedId = String(selectedGateway.gateway_id);
-    setBusy(true);
-    setError("");
-    setNotice("");
+    empezar("delete");
     try {
       await gatewayJson(`${gatewayApi}/gateways/${deletedId}`, { method: "DELETE" });
       setGateways((current) => current.filter((item) => String(item.gateway_id) !== deletedId));
@@ -384,18 +440,16 @@ export default function GatewayAdmin() {
       setNotice("Gateway eliminado.");
       await refreshInventory("__select_first__");
     } catch (err) {
-      setError(err.message || "No fue posible eliminar el gateway.");
+      errorEn("delete", err.message || "No fue posible eliminar el gateway.");
     } finally {
-      setBusy(false);
+      terminar();
     }
   }
 
   // Un solo camino para vincular: con la ficha tal cual, reemplazando la placa (ID y MAC) o
   // trasladando el nodo desde otro gateway. La API hace cada caso en una transacción.
-  async function linkNode({ nodoId, macAddress, reemplazar = false, mover = false, nombre = "" }) {
-    setBusy(true);
-    setError("");
-    setNotice("");
+  async function linkNode({ nodoId, macAddress, reemplazar = false, mover = false, nombre = "", lugar = "" }) {
+    empezar(`link:${lugar}`);
     setMoveOffer(null);
     try {
       const result = await gatewayJson(`${gatewayApi}/gateways/${gatewayId}/nodes`, {
@@ -422,18 +476,16 @@ export default function GatewayAdmin() {
       setGatewayView("nodes");
     } catch (err) {
       if (err.codigo === "VINCULADO_A_OTRO_GATEWAY") {
-        setMoveOffer({ nodoId, macAddress, reemplazar, nombre, gatewayNombre: err.detalle?.gateway_nombre || "otro gateway" });
+        setMoveOffer({ nodoId, macAddress, reemplazar, nombre, lugar, gatewayNombre: err.detalle?.gateway_nombre || "otro gateway" });
       }
-      setError(err.message || "No fue posible vincular el nodo.");
+      errorEn(lugar, err.message || "No fue posible vincular el nodo.");
     } finally {
-      setBusy(false);
+      terminar();
     }
   }
 
   async function markCandidate(macAddress, reject) {
-    setBusy(true);
-    setError("");
-    setNotice("");
+    empezar(`mark:${macAddress}`);
     try {
       await gatewayJson(`${gatewayApi}/gateways/${gatewayId}/candidates/${reject ? "reject" : "restore"}`, {
         method: "POST",
@@ -447,9 +499,9 @@ export default function GatewayAdmin() {
       setSqlNodeId("");
       await refreshGateway(gatewayId, { silent: true });
     } catch (err) {
-      setError(err.message || "No fue posible actualizar la placa detectada.");
+      errorEn("", err.message || "No fue posible actualizar la placa detectada.");
     } finally {
-      setBusy(false);
+      terminar();
     }
   }
 
@@ -461,36 +513,44 @@ export default function GatewayAdmin() {
     event.preventDefault();
     if (!selectedCandidate || !sqlNodeId || (!candidateIdentityMatches && !replaceBoard)) return;
     await linkNode({ nodoId: sqlNodeId, macAddress: selectedCandidate.mac_address,
-      reemplazar: !candidateIdentityMatches, nombre: nodeName(sqlNodeId) });
+      reemplazar: !candidateIdentityMatches, nombre: nodeName(sqlNodeId), lugar: "candidate" });
   }
 
   async function assignKnownNode(event) {
     event.preventDefault();
-    if (!gatewayId || !manualSqlNodeId || !manualMac.trim() || (manualIdentityDiffers && !replaceBoard)) return;
-    await linkNode({ nodoId: manualSqlNodeId, macAddress: manualMac.trim(),
-      reemplazar: manualIdentityDiffers, nombre: nodeName(manualSqlNodeId) });
+    if (!gatewayId || !manualSqlNodeId) return errorEn("manual", "Elija el nodo que quiere vincular.", "gateway-manual-node");
+    const macPlaca = validarMac(manualMac);
+    if (macPlaca.error) return errorEn("manual", macPlaca.error, "gateway-manual-mac");
+    if (manualIdentityDiffers && !replaceBoard) return errorEn("manual", "Marque la casilla para confirmar que esta placa reemplaza a la de la ficha.");
+    await linkNode({ nodoId: manualSqlNodeId, macAddress: macPlaca.mac,
+      reemplazar: manualIdentityDiffers, nombre: nodeName(manualSqlNodeId), lugar: "manual" });
   }
 
   async function replaceAssignedBoard(event) {
     event.preventDefault();
     if (!replacingAssignment) return;
-    await linkNode({ nodoId: replacingAssignment.nodo_id, macAddress: replacingAssignment.mac_address.trim(),
-      reemplazar: true, nombre: replacingAssignment.nombre });
+    const lugar = `replace-${replacingAssignment.nodo_id}`;
+    const campo = `replace-mac-${replacingAssignment.nodo_id}`;
+    const macPlaca = validarMac(replacingAssignment.mac_address);
+    if (macPlaca.error) return errorEn(lugar, macPlaca.error, campo);
+    if (normalizeMac(macPlaca.mac) === normalizeMac(replacingAssignment.mac_actual)) {
+      return errorEn(lugar, "Esa es la MAC de la placa actual. Escriba la de la placa nueva.", campo);
+    }
+    await linkNode({ nodoId: replacingAssignment.nodo_id, macAddress: macPlaca.mac,
+      reemplazar: true, nombre: replacingAssignment.nombre, lugar });
   }
 
   async function revokeAssignment(assignment) {
-    setBusy(true);
-    setError("");
-    setNotice("");
+    empezar(`revoke:${assignment.nodo_id}`);
     try {
       await gatewayJson(`${gatewayApi}/gateways/${gatewayId}/nodes/${assignment.nodo_id}`, { method: "DELETE" });
       setNotice(`${assignment.nombre || "Nodo"} desvinculado. El historial se conserva y el gateway dejará de atenderlo en su siguiente consulta.`);
       await refreshGateway();
       await refreshInventory(gatewayId);
     } catch (err) {
-      setError(err.message || "No fue posible revocar el vínculo.");
+      errorEn(`row-${assignment.nodo_id}`, err.message || "No fue posible desvincular el nodo.");
     } finally {
-      setBusy(false);
+      terminar();
     }
   }
 
@@ -545,7 +605,7 @@ export default function GatewayAdmin() {
             </label>
             <label className="gateway-register-field">
               <span>Dirección MAC del gateway <small>(opcional)</small></span>
-              <input id="gateway-new-mac" value={newGatewayMacAddress} maxLength={17} onChange={(event) => setNewGatewayMacAddress(event.target.value.toUpperCase())} placeholder="24:6F:28:AB:CD:EF" autoCapitalize="characters" autoComplete="off" />
+              <input id="gateway-new-mac" value={newGatewayMacAddress} maxLength={17} onChange={(event) => { setNewGatewayMacAddress(event.target.value.toUpperCase()); limpiarErrorDe("register"); }} placeholder="24:6F:28:AB:CD:EF" autoCapitalize="characters" autoComplete="off" />
             </label>
             <label className="gateway-register-field">
               <span>Ubicación física <small>(opcional)</small></span>
@@ -559,11 +619,12 @@ export default function GatewayAdmin() {
               <input id="gateway-new-reference" value={newGatewayPhysicalReference} maxLength={255} onChange={(event) => setNewGatewayPhysicalReference(event.target.value)} placeholder="Ej. pared norte, cerca de la entrada" />
             </label>
           </form>
+          {feedbackEn("register")}
           <p className="gateway-help">La MAC puede registrarse aquí o aprenderse en un heartbeat autenticado; el firmware debe reportarla. La clave aparecerá una sola vez. Téngala lista para entregarla de forma segura a quien instalará el equipo.</p>
         </Modal.Body>
         <Modal.Footer>
-          <button type="button" className="gateway-register-cancel" onClick={() => setRegisterOpen(false)} disabled={busy}>Cancelar</button>
-          <button type="submit" form="gateway-register-form" disabled={busy || !gatewayName.trim()}>{busy ? "Registrando…" : "Registrar gateway"}</button>
+          <button type="button" className="gateway-register-cancel" onClick={() => { setRegisterOpen(false); limpiarErrorDe("register"); }} disabled={busy}>Cancelar</button>
+          <button type="submit" form="gateway-register-form" disabled={busy}>{busy ? "Registrando…" : "Registrar gateway"}</button>
         </Modal.Footer>
       </Modal>
       <header className="gateway-admin-heading">
@@ -586,8 +647,8 @@ export default function GatewayAdmin() {
         <strong>{error.startsWith("No fue posible conectar") ? "No hay conexión con el servidor" : "No fue posible cargar la información"}</strong>
         <p>{error}</p>
         <button type="button" onClick={refreshAll} disabled={loading || busy}>{loading ? "Conectando…" : "Reintentar conexión"}</button>
-      </div> : error && !gatewayDetailsUnavailable && <p className="gateway-feedback gateway-feedback-error" role="alert">{error}</p>}
-      {notice && <p className="gateway-feedback gateway-feedback-success" role="status">{notice}</p>}
+      </div> : error && !feedbackAt && !gatewayDetailsUnavailable && <p ref={feedbackTopRef} className="gateway-feedback gateway-feedback-error" role="alert">{error}</p>}
+      {notice && <p ref={feedbackTopRef} className="gateway-feedback gateway-feedback-success" role="status">{notice}</p>}
       {oneTimeKey && <div className="gateway-secret" role="region" aria-labelledby="gateway-secret-title">
         <strong id="gateway-secret-title">Guarde esta clave ahora; no volverá a mostrarse</strong>
         <code>{oneTimeKey.api_key}</code>
@@ -657,7 +718,7 @@ export default function GatewayAdmin() {
               <p className="gateway-panel-help">Nodos que este gateway atiende ahora. Los sensores de cada nodo se editan en Nodos → Editar.</p>
               {moveOffer && <div className="gateway-move-offer" role="status">
                 <span>{moveOffer.nombre || "El nodo"} está vinculado a “{moveOffer.gatewayNombre}”.</span>
-                <button type="button" disabled={busy} onClick={() => linkNode({ ...moveOffer, mover: true })}>Mover a este gateway</button>
+                <button type="button" disabled={busy} onClick={() => linkNode({ ...moveOffer, mover: true })}>{accion.startsWith("link:") && busy ? "Moviendo…" : "Mover a este gateway"}</button>
               </div>}
               {!activeAssignments.length ? <div className="gateway-workspace-empty"><p>Este gateway no tiene nodos vinculados.</p><button type="button" onClick={() => setGatewayView("detected")}>Vincular un nodo</button></div> : <>
                 <div className="gateway-assignment-list">
@@ -684,21 +745,24 @@ export default function GatewayAdmin() {
                         <small>Vinculado desde {formatDate(item.vigente_desde)}</small>
                       </div>
                       <div className="gateway-assignment-actions">
-                        <button type="button" className="gateway-secondary-action" disabled={busy} onClick={() => setReplacingAssignment(replacing ? null : { nodo_id: item.nodo_id, nombre: item.nombre, mac_address: "" })}>{replacing ? "Cancelar" : "Reemplazar placa"}</button>
+                        <button type="button" className="gateway-secondary-action" disabled={busy} onClick={() => { limpiarErrorDe(`replace-${item.nodo_id}`); setReplacingAssignment(replacing ? null : { nodo_id: item.nodo_id, nombre: item.nombre, mac_address: "", mac_actual: item.mac_address }); }}>{replacing ? "Cancelar" : "Reemplazar placa"}</button>
                         <button type="button" className="gateway-revoke" disabled={busy} onClick={() => setPendingConfirmation({
                           title: "Desvincular nodo",
                           message: `“${item.nombre || `Nodo ${item.nodo_id}`}” dejará de estar vinculado a este gateway.`,
                           detail: "El historial se conserva. Podrá vincularlo de nuevo aquí o en otro gateway.",
                           confirmLabel: "Desvincular",
                           onConfirm: () => revokeAssignment(item),
-                        })}>Desvincular</button>
+                        })}>{accion === `revoke:${item.nodo_id}` ? "Desvinculando…" : "Desvincular"}</button>
                       </div>
+                      {feedbackEn(`row-${item.nodo_id}`)}
                       {item.config_sync && <div className="gateway-assignment-sync"><ConfigSyncStatus sync={item.config_sync} titulo={`Configuración de ${item.nombre || "este nodo"}`} /></div>}
                       {replacing && <form className="gateway-replace-form" onSubmit={replaceAssignedBoard}>
                         <p>Escriba la MAC de radio de la placa nueva. Se cierra el vínculo con la placa {item.mac_address}, se actualiza la ficha y el gateway le entrega a la nueva el ID {item.firmware_node_id}. Sensores e historial se conservan.</p>
                         <label htmlFor={`replace-mac-${item.nodo_id}`}>MAC de radio nueva</label>
-                        <input id={`replace-mac-${item.nodo_id}`} maxLength={17} value={replacingAssignment.mac_address} onChange={(event) => setReplacingAssignment((current) => ({ ...current, mac_address: event.target.value.toUpperCase() }))} placeholder="38:3E:51:70:78:2C" autoComplete="off" spellCheck="false" required />
-                        <button type="submit" disabled={busy || !replacingAssignment.mac_address.trim() || normalizeMac(replacingAssignment.mac_address) === normalizeMac(item.mac_address)}>Reemplazar placa</button>
+                        <input id={`replace-mac-${item.nodo_id}`} maxLength={17} value={replacingAssignment.mac_address} onChange={(event) => { setReplacingAssignment((current) => ({ ...current, mac_address: event.target.value.toUpperCase() })); limpiarErrorDe(`replace-${item.nodo_id}`); }} placeholder="38:3E:51:70:78:2C" autoComplete="off" spellCheck="false" aria-invalid={feedbackAt === `replace-${item.nodo_id}` && Boolean(error)} />
+                        <button type="submit" disabled={busy}>{accion === `link:replace-${item.nodo_id}` ? "Reemplazando…" : "Reemplazar placa"}</button>
+                        {feedbackEn(`replace-${item.nodo_id}`)}
+                        {esperaEn(`link:replace-${item.nodo_id}`, "Guardando la placa nueva…")}
                       </form>}
                     </article>;
                   })}
@@ -722,7 +786,7 @@ export default function GatewayAdmin() {
               <p className="gateway-panel-help">Placas que el gateway escucha y cuya MAC aún no está vinculada.</p>
               {moveOffer && <div className="gateway-move-offer" role="status">
                 <span>{moveOffer.nombre || "El nodo"} está vinculado a “{moveOffer.gatewayNombre}”.</span>
-                <button type="button" disabled={busy} onClick={() => linkNode({ ...moveOffer, mover: true })}>Mover a este gateway</button>
+                <button type="button" disabled={busy} onClick={() => linkNode({ ...moveOffer, mover: true })}>{accion.startsWith("link:") && busy ? "Moviendo…" : "Mover a este gateway"}</button>
               </div>}
               {!candidates.length ? <p className="gateway-empty">Aún no se detectan placas. Compruebe que el gateway y el nodo estén encendidos, o vincule la placa con su MAC abajo.</p> : <>
                 <div className="gateway-candidate-list">
@@ -733,7 +797,7 @@ export default function GatewayAdmin() {
                     const suggested = candidate.nodo_misma_mac?.nodo_id || "";
                     return <article className={`gateway-candidate${selected ? " selected" : ""}`} key={key}>
                       <div className="gateway-candidate-details"><span className={`gateway-identity-tag is-${tag.tone}`}>{tag.text}</span><strong>MAC {candidate.mac_address}</strong><details className="gateway-technical-details"><summary>Más datos del equipo</summary><span>ID que reporta la placa: {candidate.firmware_node_id}</span><span>Firmware: {candidate.firmware_version || "No reportado"} · Protocolo: {candidate.wire_version || "No reportado"}</span><span>Componentes reportados: {capabilitiesText(candidate.capabilities)}</span><span>Última detección: {formatDate(candidate.last_seen_at)}</span></details></div>
-                      <div className="gateway-candidate-actions"><button type="button" className="gateway-select-candidate" onClick={() => { setSelectedCandidateKey(selected ? "" : key); setSqlNodeId(selected ? "" : String(suggested)); setReplaceBoard(false); setMoveOffer(null); }}>{selected ? "Cancelar" : "Aceptar y vincular"}</button><button type="button" className="gateway-reject-candidate" disabled={busy} onClick={() => markCandidate(candidate.mac_address, true)}>Rechazar</button></div>
+                      <div className="gateway-candidate-actions"><button type="button" className="gateway-select-candidate" onClick={() => { setSelectedCandidateKey(selected ? "" : key); setSqlNodeId(selected ? "" : String(suggested)); setReplaceBoard(false); setMoveOffer(null); }}>{selected ? "Cancelar" : "Aceptar y vincular"}</button><button type="button" className="gateway-reject-candidate" disabled={busy} onClick={() => markCandidate(candidate.mac_address, true)}>{accion === `mark:${candidate.mac_address}` ? "Rechazando…" : "Rechazar"}</button></div>
                     </article>;
                   })}
                 </div>
@@ -743,7 +807,7 @@ export default function GatewayAdmin() {
                 <summary>Placas rechazadas ({rejectedCandidates.length})</summary>
                 <ul>{rejectedCandidates.map((item) => <li key={item.mac_address}>
                   <span>MAC {item.mac_address} · rechazada {formatDate(item.rechazado_en)}</span>
-                  <button type="button" disabled={busy} onClick={() => markCandidate(item.mac_address, false)}>Restaurar</button>
+                  <button type="button" disabled={busy} onClick={() => markCandidate(item.mac_address, false)}>{accion === `mark:${item.mac_address}` ? "Restaurando…" : "Restaurar"}</button>
                 </li>)}</ul>
               </details>}
 
@@ -769,7 +833,9 @@ export default function GatewayAdmin() {
                       <label className="gateway-confirm-check"><input type="checkbox" checked={replaceBoard} onChange={(event) => setReplaceBoard(event.target.checked)} /> Usar la placa detectada para este nodo. Si tenía otra, se cierra su vínculo y se conservan sensores e historial.</label>
                     </>) : null}
                 </div>}
-                <button type="submit" disabled={busy || !sqlNodeId || identityLoading || Boolean(identityError) || (!candidateIdentityMatches && !replaceBoard)}>{candidateIdentityMatches || !registeredIdentity ? "Vincular" : "Reemplazar placa y vincular"}</button>
+                <button type="submit" disabled={busy || !sqlNodeId || identityLoading || Boolean(identityError) || (!candidateIdentityMatches && !replaceBoard)}>{accion === "link:candidate" ? "Vinculando…" : candidateIdentityMatches || !registeredIdentity ? "Vincular" : "Reemplazar placa y vincular"}</button>
+                {feedbackEn("candidate")}
+                {esperaEn("link:candidate", "Vinculando la placa…")}
               </form>}
 
               <details className="gateway-manual-assignment-card">
@@ -786,10 +852,12 @@ export default function GatewayAdmin() {
                   </select>
                   {manualSqlNodeId && (identityLoading ? <span className="gateway-help">Consultando la ficha…</span> : identityError ? <span role="alert">{identityError}</span> : <>
                     <label htmlFor="gateway-manual-mac">MAC de radio</label>
-                    <input id="gateway-manual-mac" maxLength={17} value={manualMac} onChange={(event) => setManualMac(event.target.value.toUpperCase())} placeholder="24:6F:28:AB:CD:EF" autoComplete="off" spellCheck="false" required />
+                    <input id="gateway-manual-mac" maxLength={17} value={manualMac} onChange={(event) => { setManualMac(event.target.value.toUpperCase()); limpiarErrorDe("manual"); }} placeholder="24:6F:28:AB:CD:EF" autoComplete="off" spellCheck="false" aria-invalid={feedbackAt === "manual" && Boolean(error)} />
                     {manualIdentityDiffers && <label className="gateway-confirm-check"><input type="checkbox" checked={replaceBoard} onChange={(event) => setReplaceBoard(event.target.checked)} /> Esta MAC es distinta a la de la ficha ({registeredIdentity?.mac_address || "sin MAC"}). Usarla como la placa de este nodo.</label>}
                   </>)}
-                  <button type="submit" disabled={busy || !manualSqlNodeId || identityLoading || Boolean(identityError) || !manualMac.trim() || (manualIdentityDiffers && !replaceBoard)}>{manualIdentityDiffers ? "Reemplazar placa y vincular" : "Vincular nodo"}</button>
+                  <button type="submit" disabled={busy || !manualSqlNodeId || identityLoading || Boolean(identityError) || !manualMac.trim() || (manualIdentityDiffers && !replaceBoard)}>{accion === "link:manual" ? "Vinculando…" : manualIdentityDiffers ? "Reemplazar placa y vincular" : "Vincular nodo"}</button>
+                  {feedbackEn("manual")}
+                  {esperaEn("link:manual", "Vinculando la placa…")}
                 </form>
               </details>
             </section>}
@@ -808,10 +876,11 @@ export default function GatewayAdmin() {
                     <input id="gateway-physical-reference" value={gatewayPhysicalReference} maxLength={255} onChange={(event) => setGatewayPhysicalReference(event.target.value)} placeholder="Ej. cuarto de control, pared norte" />
                   </label>
                   <label className="gateway-location-field" htmlFor="gateway-physical-mac"><span>Dirección MAC del gateway <small>(opcional)</small></span>
-                    <input id="gateway-physical-mac" value={gatewayMacAddress} maxLength={17} onChange={(event) => setGatewayMacAddress(event.target.value.toUpperCase())} placeholder="24:6F:28:AB:CD:EF" autoCapitalize="characters" autoComplete="off" />
+                    <input id="gateway-physical-mac" value={gatewayMacAddress} maxLength={17} onChange={(event) => { setGatewayMacAddress(event.target.value.toUpperCase()); limpiarErrorDe("location"); }} placeholder="24:6F:28:AB:CD:EF" autoCapitalize="characters" autoComplete="off" />
                   </label>
-                  <button type="submit" disabled={busy}>Guardar datos</button>
+                  <button type="submit" disabled={busy}>{accion === "location" ? "Guardando…" : "Guardar datos"}</button>
                 </form>
+                {feedbackEn("location")}
                 <p className="gateway-help">La MAC puede capturarse aquí o reportarse en el heartbeat autenticado, si el firmware lo implementa. Debe coincidir con la interfaz Wi‑Fi STA del C5.</p>
                 <details className="gateway-technical-details"><summary>Información técnica</summary><span>Identificador del gateway: {gatewayId}</span></details>
               </details>
@@ -824,7 +893,8 @@ export default function GatewayAdmin() {
                   detail: "Solo es posible si el gateway no tiene vínculos, actividad ni historial guardado.",
                   confirmLabel: "Eliminar gateway",
                   onConfirm: deleteGateway,
-                })} disabled={busy}>Eliminar gateway</button>
+                })} disabled={busy}>{accion === "delete" ? "Eliminando…" : "Eliminar gateway"}</button>
+                {feedbackEn("delete")}
               </details>
             </section>}
             </>}

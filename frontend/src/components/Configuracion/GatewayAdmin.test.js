@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import GatewayAdmin from "./GatewayAdmin";
+import GatewayAdmin, { validarMac } from "./GatewayAdmin";
 import { useLocation } from "../../context/LocationContext";
 import { fetchJson } from "../../utils/api";
 import { fetchAuth } from "../../utils/fetchAuth";
@@ -501,5 +501,54 @@ describe("GatewayAdmin: identidad registrada en el nodo", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Mover a este gateway" }));
     await waitFor(() => expect(enviados[1]).toEqual({ nodo_id: 6, mac_address: "38:3E:51:70:78:2C", reemplazar_placa: true, mover_gateway: true }));
+  });
+
+  test("una MAC mal escrita se explica junto al formulario y no se envía", async () => {
+    useLocation.mockReturnValue({ ubicaciones: [] });
+    fetchJson.mockResolvedValue([]);
+    const enviados = [];
+    fetchAuth.mockImplementation(async (url, options = {}) => {
+      if (url.endsWith("/api/gateway/v1/gateways")) return respuesta({ gateways: [{ gateway_id: 4, nombre: "Gateway principal", activo: 1 }] });
+      if (url.endsWith("/api/gateway/v1/gateways/4/nodes") && options.method === "PUT") {
+        enviados.push(JSON.parse(options.body));
+        return respuesta({ asignacion_id: 11, placa_reemplazada: true, mac_address: "38:3E:51:70:78:2C" }, 201);
+      }
+      if (url.endsWith("/api/gateway/v1/gateways/4/nodes")) return respuesta({ assignments: [
+        { asignacion_id: 3, nodo_id: 6, nombre: "Nodo 2", activo: 1, firmware_node_id: 2, mac_address: "E0:8C:FE:5D:04:EC" },
+      ] });
+      if (url.endsWith("/api/gateway/v1/gateways/4/candidates")) return respuesta({ candidates: [] });
+      throw new Error(`Solicitud inesperada: ${url}`);
+    });
+
+    render(<GatewayAdmin />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reemplazar placa" }));
+    const campo = screen.getByLabelText("MAC de radio nueva");
+    fireEvent.change(campo, { target: { value: "12312312312312" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Reemplazar placa" }).at(-1));
+    const error = await screen.findByRole("alert");
+    expect(error).toHaveTextContent("“12312312312312” no es una MAC válida");
+    expect(error.closest("form")).toHaveClass("gateway-replace-form");
+    expect(campo).toHaveAttribute("aria-invalid", "true");
+    expect(enviados).toHaveLength(0);
+
+    fireEvent.change(campo, { target: { value: "E0:8C:FE:5D:04:EC" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Reemplazar placa" }).at(-1));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Esa es la MAC de la placa actual");
+    expect(enviados).toHaveLength(0);
+
+    fireEvent.change(campo, { target: { value: "383e5170782c" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Reemplazar placa" }).at(-1));
+    await waitFor(() => expect(enviados[0]).toEqual({ nodo_id: 6, mac_address: "38:3E:51:70:78:2C", reemplazar_placa: true }));
+    expect(await screen.findByText(/Nodo 2 vinculado: la ficha ahora usa la MAC 38:3E:51:70:78:2C/)).toHaveAttribute("role", "status");
+  });
+
+  test("validarMac acepta varios formatos y explica cada error", () => {
+    expect(validarMac("38-3e-51-70-78-2c")).toEqual({ mac: "38:3E:51:70:78:2C" });
+    expect(validarMac("", { opcional: true })).toEqual({ mac: null });
+    expect(validarMac("").error).toBe("Escriba la MAC de radio de la placa.");
+    expect(validarMac("01:00:5E:00:00:01").error).toMatch(/es de grupo/);
+    expect(validarMac("00:00:00:00:00:00").error).toMatch(/no corresponde a ningún equipo/);
+    expect(validarMac("38:3E:51:70:78").error).toMatch(/no es una MAC válida/);
   });
 });
