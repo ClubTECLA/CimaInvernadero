@@ -49,6 +49,17 @@ La detección de comunicación y la alerta usan el intervalo de lectura de cada 
 
 La pantalla **Configuración → Alertas** incluye una prueba de correo que no abre una incidencia. Se verifican por separado los transportes con dobles locales; la entrega real requiere añadir las credenciales del proveedor al backend y pulsar **Enviar prueba** en el entorno desplegado.
 
+## Si el correo deja de enviarse después de una semana
+
+Casi siempre es el refresh token de Gmail: si la app de Google Auth Platform está en estado **Testing**, Google lo invalida a los 7 días. La prueba de **Configuración → Alertas** lo indica con el mensaje "el token de Gmail venció o se revocó" (código `GMAIL_TOKEN_EXPIRED` en el log del backend).
+
+1. En Google Cloud Console → Google Auth Platform → **Público (Audience)**, pulse **Publicar app** para pasarla a **En producción**. Con el alcance `gmail.send` Google mostrará "app no verificada" al autorizar; como solo la usa la cuenta dueña, puede continuar con "Configuración avanzada → Ir a … (no seguro)".
+2. Genere un refresh token **nuevo** en OAuth Playground (el emitido en Testing seguirá venciendo), con credenciales propias, alcance `https://www.googleapis.com/auth/gmail.send` y acceso offline.
+3. Reemplace `GMAIL_OAUTH_REFRESH_TOKEN` en las variables del servicio backend de Railway y deje que se redespliegue.
+4. Envíe una prueba desde **Configuración → Alertas** y, si había alertas `FAILED`, use **Reintentar**.
+
+El token también se invalida si se cambia la contraseña de la cuenta, se quita el acceso en myaccount.google.com/permissions o pasa seis meses sin usarse.
+
 ## Operación y pruebas
 
 Pruebas unitarias de reglas y validación:

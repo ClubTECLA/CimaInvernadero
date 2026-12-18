@@ -238,6 +238,6 @@ test("no expone el cuerpo del error de OAuth cuando Google rechaza el refresh to
 
   await assert.rejects(
     enviarCorreo({ to: "operador@example.test", subject: "Prueba", text: "Mensaje" }),
-    (error) => error.code === "GMAIL_TOKEN_HTTP_400" && !error.message.includes("private token detail"),
+    (error) => error.code === "GMAIL_TOKEN_EXPIRED" && !error.message.includes("private token detail"),
   );
 });

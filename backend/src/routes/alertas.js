@@ -266,6 +266,15 @@ router.post("/activas/:incidenciaId/reintentar", async (req, res) => {
   }
 });
 
+// Mensaje para el administrador según la causa; nunca incluye credenciales.
+function mensajeErrorCorreo(codigo) {
+  if (codigo === "GMAIL_TOKEN_EXPIRED") return "Google rechazó el permiso para enviar correos: el token de Gmail venció o se revocó. Genere uno nuevo y actualice GMAIL_OAUTH_REFRESH_TOKEN en el servidor (vea docs/ALERTAS_CORREO.md).";
+  if (/^GMAIL_TOKEN_HTTP_401$/.test(codigo)) return "Google no reconoce el cliente OAuth. Revise GMAIL_OAUTH_CLIENT_ID y GMAIL_OAUTH_CLIENT_SECRET en el servidor.";
+  if (/^GMAIL_SEND_HTTP_403$/.test(codigo)) return "Google no permite enviar con esta cuenta. Revise que el token tenga el permiso gmail.send y que GMAIL_FROM sea la misma cuenta que lo autorizó.";
+  if (/NETWORK_ERROR$/.test(codigo)) return "El servidor no pudo conectarse con el servicio de correo. Inténtelo de nuevo en unos minutos.";
+  return "No se pudo enviar el correo de prueba. Revise la configuración del servicio de correo.";
+}
+
 router.post("/correo-prueba", async (req, res) => {
   if (!correoConfigurado()) return res.status(503).json({ error: "El servidor aún no tiene un servicio de correo configurado" });
   const recipient = String(req.body?.correo || "").trim().toLowerCase();
@@ -278,8 +287,9 @@ router.post("/correo-prueba", async (req, res) => {
     });
     res.json({ ok: true });
   } catch (error) {
-    console.error("Falló el envío de correo de prueba:", String(error?.code || "EMAIL_SEND_ERROR"));
-    res.status(502).json({ error: "No se pudo enviar el correo de prueba. Revise la configuración del servicio de correo." });
+    const codigo = String(error?.code || "EMAIL_SEND_ERROR");
+    console.error("Falló el envío de correo de prueba:", codigo);
+    res.status(502).json({ codigo, error: mensajeErrorCorreo(codigo) });
   }
 });
 

@@ -106,7 +106,12 @@ async function getGmailAccessToken(config) {
   } catch {
     throw emailError("GMAIL_TOKEN_NETWORK_ERROR");
   }
-  if (!response.ok) throw emailError(`GMAIL_TOKEN_HTTP_${response.status}`);
+  if (!response.ok) {
+    // invalid_grant: el refresh token venció o se revocó (por ejemplo, app de Google en modo Testing: 7 días).
+    const detalle = await response.json().catch(() => null);
+    if (response.status === 400 && detalle?.error === "invalid_grant") throw emailError("GMAIL_TOKEN_EXPIRED");
+    throw emailError(`GMAIL_TOKEN_HTTP_${response.status}`);
+  }
   const payload = await response.json().catch(() => null);
   if (!payload?.access_token || !Number.isFinite(Number(payload.expires_in))) throw emailError("GMAIL_TOKEN_INVALID_RESPONSE");
 
